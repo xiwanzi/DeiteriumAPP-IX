@@ -175,6 +175,8 @@ func eraseAccountPresentationTx(ctx context.Context, tx *sql.Tx, u User) error {
 		{`DELETE m FROM social_messages_v2 m JOIN social_conversations_v2 c ON c.conversation_id=m.conversation_id WHERE c.user_lo=? OR c.user_hi=?`, []any{u.ID, u.ID}},
 		{`DELETE m FROM social_members_v2 m JOIN social_conversations_v2 c ON c.conversation_id=m.conversation_id WHERE c.user_lo=? OR c.user_hi=?`, []any{u.ID, u.ID}},
 		{`DELETE FROM social_conversations_v2 WHERE user_lo=? OR user_hi=?`, []any{u.ID, u.ID}},
+		{`DELETE FROM social_friend_requests_v2 WHERE from_user_id=? OR to_user_id=?`, []any{u.ID, u.ID}},
+		{`DELETE FROM social_friends_v2 WHERE user_lo=? OR user_hi=?`, []any{u.ID, u.ID}},
 		{`DELETE FROM social_follows_v2 WHERE follower_id=? OR followed_id=?`, []any{u.ID, u.ID}},
 		{`DELETE FROM game_chat_messages WHERE sender_id=?`, []any{u.ID}},
 		{`DELETE FROM game_chat_recipients WHERE player_uuid=?`, []any{u.ServerUUID}},

@@ -114,6 +114,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerAssetsV2(mux)
 	s.registerChatMedia(mux)
 	s.registerGameChat(mux)
+	s.registerChatFriends(mux)
 	s.registerKeybindings(mux)
 	s.registerGameTitles(mux)
 	s.registerSupplyAdmin(mux)

@@ -1,56 +1,215 @@
 package cafe.deuterium.chat;
 
-import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
-import com.lowdragmc.lowdraglib2.gui.ui.*;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.*;
+import com.atom.lib.client.render.MinecraftRenderBridge;
+import io.github.humbleui.skija.Canvas;
+import io.github.humbleui.types.Rect;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
-final class MediaViewer extends ModularUIScreen {
-    private final ChatMessage message;private final Screen previous;private final String previousPanel;
-    private final UIElement root;private final Button minus,plus,fit,collect,close;private final Label percentage;
-    private float zoom=1,panX,panY;private long clickAt;private int lastPercent;private boolean collected;
-    private final Runnable confirm,dismiss;private boolean submitted,disposed;
-    MediaViewer(ChatMessage message,Screen previous){this(message,previous,null,null);}
-    MediaViewer(ChatMessage message,Screen previous,Runnable confirm,Runnable dismiss){this(message,previous,new UIElement(),confirm,dismiss);}
-    private MediaViewer(ChatMessage message,Screen previous,UIElement root,Runnable confirm,Runnable dismiss){
-        super(ModularUI.of(UI.of(root.layout(l->l.widthPercent(100).heightPercent(100)),size->WebPixels.size())),Component.literal("图片"));
-        ChatSounds.play("card");WebPixels.apply(root);this.message=message;this.previous=QuickChatHooks.returnTo(previous);this.root=root;this.confirm=confirm;this.dismiss=dismiss;previousPanel=previous instanceof ChatScreenFull full?ChatPanels.state(full.view.root):"";
-        minus=ChatStyle.button("−",()->setZoom(zoom/1.3f));plus=ChatStyle.button("+",()->setZoom(zoom*1.3f));
-        fit=ChatStyle.button("适应窗口",()->{setZoom(1);panX=panY=0;});collect=ChatStyle.button(confirm==null?"收藏为贴纸":"发送",()->{if(confirm==null)ChatClient.INSTANCE.media.collect(message.media);else{submitted=true;confirm.run();onClose();}});close=ChatStyle.iconButton("close",this::onClose);
-        ChatStyle.sound(minus,"");ChatStyle.sound(plus,"");ChatStyle.sound(fit,"");ChatStyle.sound(close,"");ChatStyle.sound(collect,confirm==null?"card":"send");minus.textStyle(st->st.fontSize(19/3f));plus.textStyle(st->st.fontSize(19/3f));fit.textStyle(st->st.fontSize(11/3f));
-        minus.setId("viewer-minus");plus.setId("viewer-plus");fit.setId("viewer-fit");collect.setId("viewer-collect");close.setId("viewer-close");
-        percentage=ChatStyle.label("100%",11/3f,ChatStyle.TEXT);root.addChildren(minus,percentage,plus,fit,collect,close);root.addChild(ChatStyle.rect(ChatStyle.label("sticker".equals(ChatMessage.str(message.media,"type"))?"贴纸":"图片",5,ChatStyle.TEXT),32/3f,8,100,8));
-        collect.textStyle(st->st.fontSize(4));collect.buttonStyle(st->st.baseTexture(new RoundTexture(1,0x08C8D9BE,1/3f,0x3BBDCEBC)).hoverTexture(new RoundTexture(1,0x14C8D9BE,1/3f,0x77E0E9CC)));
-        for(var control:java.util.List.of(minus,plus))control.buttonStyle(st->st.baseTexture(new RoundTexture(1,0,1/3f,0x2BC3D0BB)).hoverTexture(new RoundTexture(1,0x14C7D5BB,1/3f,0x67D8E1C8)));
-        var notice=ChatStyle.label("滚轮缩放 · 拖动查看",4,0xFFB8CFB8);notice.lss("position","absolute");notice.getLayout().left(32/3f).bottom(7).width(160).height(6);root.addChild(notice);
+/** Fullscreen AtomLib Skija media viewer (100%–600% wheel zoom, drag pan, double-click 200%, sticker collect / confirm send). */
+final class MediaViewer extends Screen {
+    private final ChatMessage message;
+    private final Screen previous;
+    private final Runnable confirm, dismiss;
+    private float zoom = 1f, panX, panY;
+    private long clickAt;
+    private boolean submitted, disposed;
+    private float headerH = 52f, footerH = 48f;
+    private float lastPpu = 1f, lastDensity = 1f, lastLogicalW = 1f, lastLogicalH = 1f;
+    private Rect btnClose, btnAction, btnMinus, btnPlus, btnFit;
+
+    MediaViewer(ChatMessage message, Screen previous) { this(message, previous, null, null); }
+
+    MediaViewer(ChatMessage message, Screen previous, Runnable confirm, Runnable dismiss) {
+        super(Component.literal("图片"));
+        this.message = message;
+        this.previous = QuickChatHooks.returnTo(previous);
+        this.confirm = confirm;
+        this.dismiss = dismiss;
+        ChatSounds.play("card");
     }
-    @Override public void init(){WebPixels.apply(root);super.init();int width=WebPixels.width(),height=WebPixels.height();float start=width-248/3f;
-        ChatStyle.rect(minus,start,height-46.5f/3f,11,11);ChatStyle.rect(percentage,start+49/3f,height-36/3f,14,5);ChatStyle.rect(plus,start+107/3f,height-46.5f/3f,11,11);ChatStyle.rect(fit,start+156/3f,height-46.5f/3f,20,11);
-        ChatStyle.rect(collect,width-187/3f,17/3f,100/3f,34/3f);ChatStyle.rect(close,width-70/3f,5,38/3f,38/3f);}
-    private void setZoom(float value){zoom=Math.clamp(value,1,6);}
-    @Override public void render(GuiGraphics g,int x,int y,float tick){
-        ChatBackdrop.draw(g,0,0,width,height,3,1);g.fill(0,0,width,height,0xFC10181C);
-        g.pose().pushPose();g.pose().scale(3f/(float)Minecraft.getInstance().getWindow().getGuiScale(),3f/(float)Minecraft.getInstance().getWindow().getGuiScale(),1);int width=WebPixels.width(),height=WebPixels.height();
-        float iw=message.media.get("width").getAsFloat(),ih=message.media.get("height").getAsFloat();float areaW=width-56/3f,areaH=height-184/3f;
-        float gui=3;float maxPixels="sticker".equals(ChatMessage.str(message.media,"type"))?320:Math.max(iw,ih);float natural=Math.min(1,maxPixels/Math.max(iw,ih))/gui;float scale=Math.min(natural,Math.min(areaW/iw,areaH/ih));float w=iw*scale*zoom,h=ih*scale*zoom;
-        panX=Math.clamp(panX,-Math.max(0,(w-areaW)/2),Math.max(0,(w-areaW)/2));panY=Math.clamp(panY,-Math.max(0,(h-areaH)/2),Math.max(0,(h-areaH)/2));
-        g.enableScissor(0,68/3,width,height-20);ChatClient.INSTANCE.media.draw(g,message,(width-w)/2+panX,96/3f+(areaH-h)/2+panY,w,h,255,true);g.disableScissor();
-        int percent=Math.round(zoom*100);if(percent!=lastPercent){percentage.setText(Component.literal(percent+"%"));lastPercent=percent;}
-        boolean saved=false;String id=ChatMessage.str(message.media,"mediaId");for(var e:ChatClient.INSTANCE.media.stickers())if(ChatMessage.str(e.getAsJsonObject(),"mediaId").equals(id))saved=true;
-        if(confirm==null&&saved!=collected){collected=saved;collect.setText(saved?"已收藏":"收藏为贴纸",false);collect.setActive(!saved);}
-        g.fill(0,height-20,width,height,0x8811191B);g.pose().pushPose();g.pose().scale(1/3f,1/3f,1);g.fill(0,68,width*3,69,0x1BC6D7C3);g.fill(0,height*3-60,width*3,height*3-59,0x19C6D7C3);g.pose().popPose();g.pose().popPose();minus.setActive(zoom>1);plus.setActive(zoom<6);super.render(g,x,y,tick);
+
+    private void setZoom(float value) { zoom = Math.clamp(value, 1f, 6f); }
+
+    private boolean isCollected() {
+        if (confirm != null || message.media == null) return false;
+        String id = ChatMessage.str(message.media, "mediaId");
+        for (var e : ChatClient.INSTANCE.media.stickers()) {
+            if (ChatMessage.str(e.getAsJsonObject(), "mediaId").equals(id)) return true;
+        }
+        return false;
     }
-    @Override public boolean mouseScrolled(double x,double y,double dx,double dy){setZoom((float)(zoom*Math.pow(1.15,dy)));return true;}
-    @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){float unit=(float)Minecraft.getInstance().getWindow().getGuiScale()/3; if(button==0&&y*unit>=68/3f&&y*unit<WebPixels.height()-20){panX+=dx*unit;panY+=dy*unit;return true;}return super.mouseDragged(x,y,button,dx,dy);}
-    @Override public boolean mouseClicked(double x,double y,int button){
-        float unit=(float)Minecraft.getInstance().getWindow().getGuiScale()/3;if(y*unit<68/3f||y*unit>=WebPixels.height()-20)return super.mouseClicked(x,y,button);
-        if(button==0){long now=System.currentTimeMillis();if(now-clickAt<280){setZoom(zoom>1?1:2);panX=panY=0;}clickAt=now;return true;}return false;
+
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        ChatBackdrop.drawMediaBackdrop(g);
+        var window = Minecraft.getInstance().getWindow();
+        float ppu = ChatBackdrop.pixelsPerUnit();
+        float density = ChatBackdrop.physicalBaseDensity();
+        float logicalW = window.getWidth() / density;
+        float logicalH = window.getHeight() / density;
+        float mx = (mouseX * ppu) / density;
+        float my = (mouseY * ppu) / density;
+        lastPpu = ppu;
+        lastDensity = density;
+        lastLogicalW = logicalW;
+        lastLogicalH = logicalH;
+
+        var rt = ChatAtomRuntime.get();
+        boolean sticker = message.media != null && "sticker".equals(ChatMessage.str(message.media, "type"));
+        boolean collected = isCollected();
+
+        btnClose  = Rect.makeXYWH(logicalW - 46f, (headerH - 32f) * 0.5f, 32f, 32f);
+        btnAction = Rect.makeXYWH(logicalW - 156f, (headerH - 30f) * 0.5f, 98f, 30f);
+        float zRight = logicalW - 24f;
+        btnFit   = Rect.makeXYWH(zRight - 72f, logicalH - footerH + 9f, 72f, 30f);
+        btnPlus  = Rect.makeXYWH(zRight - 108f, logicalH - footerH + 9f, 30f, 30f);
+        btnMinus = Rect.makeXYWH(zRight - 190f, logicalH - footerH + 9f, 30f, 30f);
+
+        MinecraftRenderBridge.get().drawFrame((canvas, borrowed) -> {
+            int saved = canvas.save();
+            try {
+                canvas.scale(density, density);
+                // Dark frosted veil
+                ChatAtomRuntime.fillRRect(canvas, 0, 0, logicalW, logicalH, 0, 0xE60E1114);
+
+                // Media stage
+                float areaX = 24f, areaY = headerH + 12f;
+                float areaW = Math.max(40f, logicalW - 48f);
+                float areaH = Math.max(40f, logicalH - headerH - footerH - 24f);
+                if (message.media != null) {
+                    float iw = message.media.has("width") ? Math.max(1f, message.media.get("width").getAsFloat()) : 256f;
+                    float ih = message.media.has("height") ? Math.max(1f, message.media.get("height").getAsFloat()) : 256f;
+                    float maxDim = sticker ? 260f : Math.max(iw, ih);
+                    float fitScale = Math.min(maxDim / Math.max(iw, ih), Math.min(areaW / iw, areaH / ih));
+                    float w = iw * fitScale * zoom, h = ih * fitScale * zoom;
+                    panX = Math.clamp(panX, -Math.max(0f, (w - areaW) * 0.5f), Math.max(0f, (w - areaW) * 0.5f));
+                    panY = Math.clamp(panY, -Math.max(0f, (h - areaH) * 0.5f), Math.max(0f, (h - areaH) * 0.5f));
+
+                    int stageSave = canvas.save();
+                    try {
+                        canvas.clipRect(Rect.makeXYWH(0, headerH, logicalW, logicalH - headerH - footerH));
+                        ChatClient.INSTANCE.media.drawSkia(canvas, message,
+                            areaX + (areaW - w) * 0.5f + panX,
+                            areaY + (areaH - h) * 0.5f + panY,
+                            w, h, sticker ? 12f : 10f, 255, true);
+                    } finally {
+                        canvas.restoreToCount(stageSave);
+                    }
+                }
+
+                // Header bar
+                ChatAtomRuntime.fillRRect(canvas, 0, headerH - 1f, logicalW, 1f, 0, 0x1AD2DCD8);
+                rt.drawText(canvas, sticker ? "贴纸" : "图片", rt.uiFont(), 15f, ChatStyle.TEXT, 24f, (headerH - 18f) * 0.5f);
+
+                // Action button (收藏为贴纸 / 发送)
+                boolean actHover = contains(btnAction, mx, my) && !collected;
+                if (confirm != null) {
+                    ChatAtomRuntime.fillRRect(canvas, btnAction.getLeft(), btnAction.getTop(), btnAction.getWidth(), btnAction.getHeight(), 15f, actHover ? 0xFFFFFFFF : 0xFFEDEEEB);
+                    rt.drawTextCentered(canvas, "发送图片", rt.uiFont(), 12.5f, 0xFF1E2221, btnAction.getLeft(), btnAction.getTop(), btnAction.getWidth(), btnAction.getHeight());
+                } else {
+                    int bg = collected ? 0x0BFFFFFF : (actHover ? 0x24FFFFFF : 0x14FFFFFF);
+                    int fg = collected ? ChatStyle.SUBTLE : ChatStyle.TEXT;
+                    ChatAtomRuntime.fillRRect(canvas, btnAction.getLeft(), btnAction.getTop(), btnAction.getWidth(), btnAction.getHeight(), 15f, bg);
+                    rt.drawTextCentered(canvas, collected ? "已收藏" : "收藏为贴纸", rt.uiFont(), 12.5f, fg, btnAction.getLeft(), btnAction.getTop(), btnAction.getWidth(), btnAction.getHeight());
+                }
+
+                // Close circle button
+                ChatAtomRuntime.drawCloseCircle(canvas, btnClose.getLeft() + 16f, btnClose.getTop() + 16f, 16f, contains(btnClose, mx, my), false);
+
+                // Footer bar
+                ChatAtomRuntime.fillRRect(canvas, 0, logicalH - footerH, logicalW, footerH, 0, 0xA6101315);
+                ChatAtomRuntime.fillRRect(canvas, 0, logicalH - footerH, logicalW, 1f, 0, 0x1AD2DCD8);
+                rt.drawText(canvas, "滚轮缩放 · 拖动查看 · 双击切换 200%", rt.uiFont(), 12f, 0xFFB4C2BC, 24f, logicalH - footerH + 17f);
+
+                drawPillBtn(canvas, rt, btnMinus, "−", zoom > 1.01f, mx, my);
+                rt.drawTextCentered(canvas, Math.round(zoom * 100) + "%", rt.monoFont(), 12f, ChatStyle.TEXT, btnMinus.getRight(), logicalH - footerH + 9f, btnPlus.getLeft() - btnMinus.getRight(), 30f);
+                drawPillBtn(canvas, rt, btnPlus, "+", zoom < 5.99f, mx, my);
+                drawPillBtn(canvas, rt, btnFit, "适应窗口", true, mx, my);
+            } finally {
+                canvas.restoreToCount(saved);
+            }
+        });
     }
-    @Override public boolean keyPressed(int key,int scan,int mods){if(key==GLFW.GLFW_KEY_ESCAPE){ChatSounds.play("close");onClose();return true;}return super.keyPressed(key,scan,mods);}
-    @Override public void onClose(){if(previous instanceof ChatScreenFull){var full=new ChatScreenFull(false);Minecraft.getInstance().setScreen(full);ChatPanels.restore(full.view.root,previousPanel,full.view::switchScope);}else Minecraft.getInstance().setScreen(previous);}
-    @Override public void removed(){if(!disposed){disposed=true;if(dismiss!=null&&!submitted)dismiss.run();}super.removed();}
+
+    private void drawPillBtn(Canvas c, ChatAtomRuntime rt, Rect r, String label, boolean enabled, float mx, float my) {
+        boolean hov = enabled && contains(r, mx, my);
+        int bg = !enabled ? 0x08FFFFFF : (hov ? 0x24FFFFFF : 0x12FFFFFF);
+        int fg = !enabled ? 0x55ECEEEB : ChatStyle.TEXT;
+        ChatAtomRuntime.fillRRect(c, r.getLeft(), r.getTop(), r.getWidth(), r.getHeight(), r.getHeight() * 0.5f, bg);
+        rt.drawTextCentered(c, label, rt.uiFont(), 12.5f, fg, r.getLeft(), r.getTop(), r.getWidth(), r.getHeight());
+    }
+
+    private static boolean contains(Rect r, double x, double y) {
+        return r != null && x >= r.getLeft() && x <= r.getRight() && y >= r.getTop() && y <= r.getBottom();
+    }
+
+    private float lx(double x) { return (float) ((x * lastPpu) / Math.max(0.01f, lastDensity)); }
+    private float ly(double y) { return (float) ((y * lastPpu) / Math.max(0.01f, lastDensity)); }
+
+    @Override
+    public boolean mouseScrolled(double x, double y, double dx, double dy) {
+        setZoom((float) (zoom * Math.pow(1.15, dy)));
+        return true;
+    }
+
+    @Override
+    public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        float py = ly(y);
+        if (button == 0 && py >= headerH && py < lastLogicalH - footerH) {
+            panX += (float) ((dx * lastPpu) / Math.max(0.01f, lastDensity));
+            panY += (float) ((dy * lastPpu) / Math.max(0.01f, lastDensity));
+            return true;
+        }
+        return super.mouseDragged(x, y, button, dx, dy);
+    }
+
+    @Override
+    public boolean mouseClicked(double x, double y, int button) {
+        if (button != 0) return super.mouseClicked(x, y, button);
+        float px = lx(x), py = ly(y);
+        if (contains(btnClose, px, py)) { ChatSounds.play("close"); onClose(); return true; }
+        if (contains(btnAction, px, py)) {
+            if (confirm != null) { ChatSounds.play("send"); submitted = true; confirm.run(); onClose(); }
+            else if (!isCollected() && message.media != null) { ChatSounds.play("card"); ChatClient.INSTANCE.media.collect(message.media); }
+            return true;
+        }
+        if (contains(btnMinus, px, py) && zoom > 1.01f) { ChatSounds.play("click"); setZoom(zoom / 1.3f); return true; }
+        if (contains(btnPlus, px, py) && zoom < 5.99f) { ChatSounds.play("click"); setZoom(zoom * 1.3f); return true; }
+        if (contains(btnFit, px, py)) { ChatSounds.play("click"); setZoom(1f); panX = panY = 0; return true; }
+        if (py >= headerH && py < lastLogicalH - footerH) {
+            long now = System.currentTimeMillis();
+            if (now - clickAt < 280) { setZoom(zoom > 1.1f ? 1f : 2f); panX = panY = 0; }
+            clickAt = now;
+            return true;
+        }
+        return super.mouseClicked(x, y, button);
+    }
+
+    @Override
+    public boolean keyPressed(int key, int scan, int mods) {
+        if (key == GLFW.GLFW_KEY_ESCAPE) { ChatSounds.play("close"); onClose(); return true; }
+        return super.keyPressed(key, scan, mods);
+    }
+
+    @Override
+    public void onClose() {
+        if (previous instanceof ChatScreenFull) {
+            Minecraft.getInstance().setScreen(new ChatScreenFull(false));
+        } else {
+            Minecraft.getInstance().setScreen(previous);
+        }
+    }
+
+    @Override
+    public void removed() {
+        if (!disposed) {
+            disposed = true;
+            if (dismiss != null && !submitted) dismiss.run();
+        }
+        super.removed();
+    }
 }

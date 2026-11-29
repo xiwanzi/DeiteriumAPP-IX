@@ -25,14 +25,19 @@ func gameChatRoute(r *http.Request) bool {
 		return m == "GET" || m == "POST"
 	case "chat/player-names", "chat/player-directory", "chat/presence", "chat/online-players":
 		return m == "GET"
-	case "chat/stickers", "chat/conversations", "chat/follows":
+	case "chat/stickers", "chat/conversations", "chat/follows", "chat/friend-requests":
 		return m == "GET" || m == "POST"
+	case "chat/friends":
+		return m == "GET"
 	case "chat/media/uploads":
 		return m == "POST"
 	}
 	parts := strings.Split(p, "/")
 	if len(parts) == 3 && parts[0] == "chat" {
-		return ((parts[1] == "sends" || parts[1] == "avatars") && m == "GET") || ((parts[1] == "stickers" || parts[1] == "follows") && m == "DELETE")
+		return ((parts[1] == "sends" || parts[1] == "avatars") && m == "GET") || ((parts[1] == "stickers" || parts[1] == "follows" || parts[1] == "friends" || parts[1] == "friend-requests") && m == "DELETE")
+	}
+	if len(parts) == 4 && parts[0] == "chat" && parts[1] == "friend-requests" {
+		return (parts[3] == "approve" || parts[3] == "reject") && m == "POST"
 	}
 	if len(parts) == 4 && parts[0] == "chat" && parts[1] == "conversations" {
 		return (parts[3] == "messages" && (m == "GET" || m == "POST")) || (parts[3] == "read" && m == "POST")

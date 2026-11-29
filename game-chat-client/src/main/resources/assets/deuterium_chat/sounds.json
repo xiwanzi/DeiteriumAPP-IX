@@ -1,1 +1,54 @@
-{"ui.open": {"sounds": [{"name": "deuterium_chat:ui/open", "preload": true}]}, "ui.click": {"sounds": [{"name": "deuterium_chat:ui/click", "preload": true}]}, "ui.send": {"sounds": [{"name": "deuterium_chat:ui/send", "preload": true}]}, "ui.card": {"sounds": [{"name": "deuterium_chat:ui/card", "preload": true}]}, "ui.panel": {"sounds": [{"name": "deuterium_chat:ui/panel", "preload": true}]}, "ui.close": {"sounds": [{"name": "deuterium_chat:ui/close", "preload": true}]}, "ui.receive": {"sounds": [{"name": "deuterium_chat:ui/message_pop", "preload": true}]}}
+{
+  "ui.open": {
+    "sounds": [{ "name": "deuterium_chat:ui/open", "preload": true }]
+  },
+  "ui.panel": {
+    "sounds": [{ "name": "deuterium_chat:ui/panel", "preload": true }]
+  },
+  "ui.tab": {
+    "sounds": [{ "name": "deuterium_chat:ui/tab", "preload": true }]
+  },
+  "ui.subtab": {
+    "sounds": [{ "name": "deuterium_chat:ui/subtab", "preload": true }]
+  },
+  "ui.card": {
+    "sounds": [{ "name": "deuterium_chat:ui/card", "preload": true }]
+  },
+  "ui.click": {
+    "sounds": [{ "name": "deuterium_chat:ui/click", "preload": true }]
+  },
+  "ui.capsule": {
+    "sounds": [
+      { "name": "deuterium_chat:ui/capsule_1", "preload": true },
+      { "name": "deuterium_chat:ui/capsule_2", "preload": true },
+      { "name": "deuterium_chat:ui/capsule_3", "preload": true }
+    ]
+  },
+  "ui.emoji": {
+    "sounds": [{ "name": "deuterium_chat:ui/emoji", "preload": true }]
+  },
+  "ui.confirm": {
+    "sounds": [{ "name": "deuterium_chat:ui/confirm", "preload": true }]
+  },
+  "ui.deny": {
+    "sounds": [{ "name": "deuterium_chat:ui/deny", "preload": true }]
+  },
+  "ui.close": {
+    "sounds": [{ "name": "deuterium_chat:ui/close", "preload": true }]
+  },
+  "ui.delete": {
+    "sounds": [{ "name": "deuterium_chat:ui/delete", "preload": true }]
+  },
+  "ui.hover": {
+    "sounds": [
+      { "name": "deuterium_chat:ui/hover_1", "preload": true },
+      { "name": "deuterium_chat:ui/hover_2", "preload": true }
+    ]
+  },
+  "ui.send": {
+    "sounds": [{ "name": "deuterium_chat:ui/send", "preload": true }]
+  },
+  "ui.receive": {
+    "sounds": [{ "name": "deuterium_chat:ui/message_pop", "preload": true }]
+  }
+}
