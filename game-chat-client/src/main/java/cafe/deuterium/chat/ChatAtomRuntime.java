@@ -248,7 +248,8 @@ final class ChatAtomRuntime {
     // ---- Crisp Vector Icons (resolution-independent at 100%..150% scale) ----
 
     static void drawIconWorld(Canvas c, float cx, float cy, float r, int color) {
-        try (var p = stroke(1.55f, color)) {
+        float sw = Math.max(0.70f, r * 0.142f);
+        try (var p = stroke(sw, color)) {
             c.drawCircle(cx, cy, r, p);
             c.drawLine(cx - r, cy, cx + r, cy, p);
             c.drawOval(Rect.makeXYWH(cx - r * 0.48f, cy - r, r * 0.96f, r * 2), p);
@@ -256,19 +257,21 @@ final class ChatAtomRuntime {
     }
 
     static void drawIconNearby(Canvas c, float cx, float cy, float r, int color) {
+        float sw = Math.max(0.70f, r * 0.142f);
         try (var p = new Paint().setAntiAlias(true).setColor(color)) {
-            c.drawCircle(cx, cy, r * 0.24f, p);
+            c.drawCircle(cx, cy, Math.max(0.75f, r * 0.20f), p);
         }
-        try (var p = stroke(1.55f, color)) {
-            c.drawArc(cx - r * 0.62f, cy - r * 0.62f, cx + r * 0.62f, cy + r * 0.62f, -45, 90, false, p);
-            c.drawArc(cx - r * 0.62f, cy - r * 0.62f, cx + r * 0.62f, cy + r * 0.62f, 135, 90, false, p);
+        try (var p = stroke(sw, color)) {
+            c.drawArc(cx - r * 0.58f, cy - r * 0.58f, cx + r * 0.58f, cy + r * 0.58f, -45, 90, false, p);
+            c.drawArc(cx - r * 0.58f, cy - r * 0.58f, cx + r * 0.58f, cy + r * 0.58f, 135, 90, false, p);
             c.drawArc(cx - r, cy - r, cx + r, cy + r, -48, 96, false, p);
             c.drawArc(cx - r, cy - r, cx + r, cy + r, 132, 96, false, p);
         }
     }
 
     static void drawIconTeam(Canvas c, float cx, float cy, float r, int color) {
-        try (var p = stroke(1.55f, color)) {
+        float sw = Math.max(0.70f, r * 0.142f);
+        try (var p = stroke(sw, color)) {
             c.drawCircle(cx - r * 0.22f, cy - r * 0.36f, r * 0.32f, p);
             c.drawArc(cx - r * 0.95f, cy + r * 0.12f, cx + r * 0.52f, cy + r * 1.15f, 180, 180, false, p);
             c.drawArc(cx + r * 0.08f, cy - r * 0.62f, cx + r * 0.68f, cy - r * 0.02f, -75, 150, false, p);
@@ -277,9 +280,10 @@ final class ChatAtomRuntime {
     }
 
     static void drawIconFriends(Canvas c, float cx, float cy, float r, int color) {
+        float sw = Math.max(0.70f, r * 0.142f);
         String d = "M%.2f %.2f A%.2f %.2f 0 1 1 %.2f %.2f L%.2f %.2f Z".formatted(
             cx - r * 0.72f, cy + r * 0.56f, r, r, cx - r * 0.35f, cy + r * 0.88f, cx - r * 0.94f, cy + r * 0.92f);
-        try (var p = stroke(1.55f, color); var path = Path.makeFromSVGString(d)) {
+        try (var p = stroke(sw, color); var path = Path.makeFromSVGString(d)) {
             c.drawPath(path, p);
         }
     }
@@ -402,10 +406,10 @@ final class ChatAtomRuntime {
         }
     }
 
-    /** Subtle 290-degree open-arc hairline ring (elevates circular Back & Close controls). */
-    static void drawOpenRing(Canvas c, float cx, float cy, float radius, float width, int color, float startDeg) {
+    /** Clean complete 360-degree hairline ring (no broken gap that could look clipped). */
+    static void drawFullRing(Canvas c, float cx, float cy, float radius, float width, int color) {
         try (var p = stroke(width, color)) {
-            c.drawArc(cx - radius, cy - radius, cx + radius, cy + radius, startDeg, 290f, false, p);
+            c.drawCircle(cx, cy, radius, p);
         }
     }
 

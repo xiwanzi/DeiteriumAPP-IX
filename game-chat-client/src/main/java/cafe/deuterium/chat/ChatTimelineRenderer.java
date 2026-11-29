@@ -219,11 +219,16 @@ final class ChatTimelineRenderer {
         float mw = 0, mh = 0;
         if (m.media != null) {
             boolean sticker = "sticker".equals(ChatMessage.str(m.media, "type"));
-            mw = Math.min(sticker ? 76f : (hud ? 168f : 224f), availWidth);
-            float iw = m.media.has("width") ? Math.max(1f, m.media.get("width").getAsFloat()) : 1f;
-            float ih = m.media.has("height") ? Math.max(1f, m.media.get("height").getAsFloat()) : 1f;
-            mh = sticker ? mw : Math.min(hud ? 102f : 138f, mw * ih / iw);
-            if (!sticker) mw = Math.min(mw, mh * iw / ih);
+            float iw = m.media.has("width") ? Math.max(0f, m.media.get("width").getAsFloat()) : 0f;
+            float ih = m.media.has("height") ? Math.max(0f, m.media.get("height").getAsFloat()) : 0f;
+            if (iw <= 0f || ih <= 0f) {
+                int[] dims = ChatClient.INSTANCE.media.cachedDimensions(m, false);
+                if (dims != null) { iw = dims[0]; ih = dims[1]; }
+                else { iw = 1f; ih = 1f; }
+            }
+            float[] fitted = fitMediaSize(sticker, hud, iw, ih, availWidth);
+            mw = fitted[0];
+            mh = fitted[1];
         }
 
         float textW = 0;
@@ -242,6 +247,15 @@ final class ChatTimelineRenderer {
         Row built = new Row(m, lines, totalH, mw, mh, bodyW, bodyH, emoji);
         cache.put(m.id, built);
         return built;
+    }
+
+    static float[] fitMediaSize(boolean sticker, boolean hud, float iw, float ih, float availWidth) {
+        float w = Math.max(1f, iw);
+        float h = Math.max(1f, ih);
+        float maxW = Math.min(sticker ? (hud ? 88f : 112f) : (hud ? 168f : 224f), Math.max(24f, availWidth));
+        float maxH = sticker ? (hud ? 88f : 112f) : (hud ? 102f : 138f);
+        float scale = Math.min(maxW / w, maxH / h);
+        return new float[]{Math.max(12f, w * scale), Math.max(12f, h * scale)};
     }
 
     private List<WrappedLine> wrapComponent(ChatAtomRuntime rt, Component component, float fontSize, float maxWidth, int defaultColor) {
@@ -429,7 +443,7 @@ final class ChatTimelineRenderer {
         if (m.media != null) {
             if (!r.lines.isEmpty()) { cursor += 7f; mediaY = cursor; }
             boolean sticker = "sticker".equals(ChatMessage.str(m.media, "type"));
-            ChatClient.INSTANCE.media.drawSkia(c, m, textX, cursor, r.mediaW, r.mediaH, sticker ? 8f : 11f, alpha, false);
+            ChatClient.INSTANCE.media.drawSkia(c, m, textX, cursor, r.mediaW, r.mediaH, sticker ? 8f : 11f, alpha, false, true);
             cursor += r.mediaH;
         }
 

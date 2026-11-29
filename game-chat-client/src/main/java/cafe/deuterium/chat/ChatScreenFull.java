@@ -226,8 +226,8 @@ public final class ChatScreenFull extends Screen {
         rt.drawTextCentered(c, "Esc", rt.monoFont(), 10.5f, 0xFFEFF1EC, escChip.getLeft(), escChip.getTop(), escChip.getWidth(), escChip.getHeight());
         ChatAtomRuntime.drawCloseCircle(c, closeBtn.getLeft() + 17f, closeBtn.getTop() + 17f, 17f, inside(closeBtn, mx, my), false);
         boolean closeHov = inside(closeBtn, mx, my);
-        ChatAtomRuntime.drawOpenRing(c, closeBtn.getLeft() + 17f, closeBtn.getTop() + 17f, 20.5f, 1.15f,
-            closeHov ? ChatAppearance.accent().withAlpha(0xEA) : 0x52F2F5F3, closeHov ? -23f : -55f);
+        ChatAtomRuntime.drawFullRing(c, closeBtn.getLeft() + 17f, closeBtn.getTop() + 17f, 20.5f, 1.15f,
+            closeHov ? ChatAppearance.accent().withAlpha(0xEA) : 0x52F2F5F3);
         addZone(closeBtn, this::onClose);
 
         // ---- Left Channel Rail ----
@@ -416,8 +416,8 @@ public final class ChatScreenFull extends Screen {
             Rect backR = Rect.makeXYWH(x, y + 7f, 32f, 32f);
             boolean backHov = inside(backR, mx, my);
             ChatAtomRuntime.fillRRect(c, backR.getLeft(), backR.getTop(), 32f, 32f, 16f, backHov ? 0x1EFFFFFF : 0x0EFFFFFF);
-            ChatAtomRuntime.drawOpenRing(c, backR.getLeft() + 16f, backR.getTop() + 16f, 14.5f, 1.15f,
-                backHov ? ChatAppearance.accentArgb() : 0x57EBF0EE, backHov ? -76f : -48f);
+            ChatAtomRuntime.drawFullRing(c, backR.getLeft() + 16f, backR.getTop() + 16f, 14.5f, 1.15f,
+                backHov ? ChatAppearance.accentArgb() : 0x57EBF0EE);
             ChatAtomRuntime.drawIconBack(c, backR.getLeft() + 16f, backR.getTop() + 16f, 7f, backHov ? 0xFFFFFFFF : ChatStyle.TEXT);
             addZone(backR, () -> switchScope("settings".equals(scope) ? lastNonSettingsScope : "friends"));
             titleX += 42f;

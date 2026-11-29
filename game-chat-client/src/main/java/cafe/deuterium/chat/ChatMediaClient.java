@@ -328,45 +328,79 @@ final class ChatMediaClient {
         client.submit(a -> a.request("DELETE", "/api/v1/chat/stickers/" + id, null), r -> refreshStickers());
     }
 
-    /** Draws a chat image or sticker directly onto a Skija Canvas with clean rounded corners. */
+    int[] cachedDimensions(ChatMessage message, boolean full) {
+        JsonObject media = message == null ? null : message.media;
+        if (media == null) return null;
+        if (media.has("builtin")) {
+            int index = media.get("builtin").getAsInt();
+            if (index >= 1 && index <= 14) {
+                Image img = ChatAtomRuntime.get().resourceImage("/assets/deuterium_chat/textures/chat-native/sns_sticker_%03d.png".formatted(index));
+                if (img != null && img.getWidth() > 0 && img.getHeight() > 0) {
+                    return new int[]{img.getWidth(), img.getHeight()};
+                }
+            }
+            return new int[]{256, 256};
+        }
+        String id = ChatMessage.str(media, "mediaId");
+        ImageEntry entry = images.get(id + (full ? ":full" : ":thumb"));
+        if (entry != null && entry.skiaImage != null && entry.skiaImage.getWidth() > 0 && entry.skiaImage.getHeight() > 0) {
+            return new int[]{entry.skiaImage.getWidth(), entry.skiaImage.getHeight()};
+        }
+        return null;
+    }
+
+    /** Draws a chat image or sticker onto a Skija Canvas preserving exact aspect ratio (centered contain). */
     void drawSkia(Canvas canvas, ChatMessage message, float x, float y, float w, float h, float radius, int alpha, boolean full) {
+        drawSkia(canvas, message, x, y, w, h, radius, alpha, full, false);
+    }
+
+    /** Draws a chat image or sticker onto a Skija Canvas preserving exact aspect ratio with clean rounded corners. */
+    void drawSkia(Canvas canvas, ChatMessage message, float x, float y, float w, float h, float radius, int alpha, boolean full, boolean alignLeft) {
         JsonObject media = message.media;
         if (media == null || w <= 0 || h <= 0) return;
         int a = Math.clamp(alpha, 0, 255);
+        if (media.has("builtin")) {
+            int index = media.get("builtin").getAsInt();
+            if (index >= 1 && index <= 14) {
+                Image img = ChatAtomRuntime.get().resourceImage("/assets/deuterium_chat/textures/chat-native/sns_sticker_%03d.png".formatted(index));
+                if (img != null) drawFitted(canvas, img, x, y, w, h, radius, a, alignLeft);
+            }
+            return;
+        }
+        String id = ChatMessage.str(media, "mediaId");
+        String key = id + (full ? ":full" : ":thumb");
+        ImageEntry entry = images.get(key);
+        if (entry == null) {
+            entry = new ImageEntry();
+            images.put(key, entry);
+            load(entry, message, full);
+        }
+        entry.used = System.nanoTime();
+        if (entry.skiaImage != null) {
+            drawFitted(canvas, entry.skiaImage, x, y, w, h, radius, a, alignLeft);
+        } else {
+            ChatAtomRuntime.fillRRect(canvas, x, y, w, h, radius, ((a / 5) << 24) | 0x71807C);
+            ChatAtomRuntime.get().drawTextCentered(canvas, entry.failure.isEmpty() ? "加载中…" : "图片不可用",
+                ChatAtomRuntime.get().uiFont(), 11.5f, (a << 24) | 0xB1BDB6, x, y, w, h);
+        }
+    }
+
+    private static void drawFitted(Canvas canvas, Image img, float x, float y, float w, float h, float radius, int alpha, boolean alignLeft) {
+        float iw = Math.max(1f, img.getWidth());
+        float ih = Math.max(1f, img.getHeight());
+        float scale = Math.min(w / iw, h / ih);
+        float dw = iw * scale;
+        float dh = ih * scale;
+        float dx = alignLeft ? x : x + (w - dw) * 0.5f;
+        float dy = y + (h - dh) * 0.5f;
         int saved = canvas.save();
         try {
-            if (radius > 0) canvas.clipRRect(RRect.makeXYWH(x, y, w, h, radius), true);
-            if (media.has("builtin")) {
-                int index = media.get("builtin").getAsInt();
-                if (index >= 1 && index <= 14) {
-                    Image img = ChatAtomRuntime.get().resourceImage("/assets/deuterium_chat/textures/chat-native/sns_sticker_%03d.png".formatted(index));
-                    if (img != null) {
-                        try (var paint = new Paint().setAlpha(a)) {
-                            canvas.drawImageRect(img, Rect.makeXYWH(0, 0, img.getWidth(), img.getHeight()), Rect.makeXYWH(x, y, w, h), SamplingMode.LINEAR, paint, true);
-                        }
-                    }
-                }
-                return;
+            if (radius > 0) {
+                float r = Math.min(radius, Math.min(dw, dh) * 0.5f);
+                canvas.clipRRect(RRect.makeXYWH(dx, dy, dw, dh, r), true);
             }
-            String id = ChatMessage.str(media, "mediaId");
-            String key = id + (full ? ":full" : ":thumb");
-            ImageEntry entry = images.get(key);
-            if (entry == null) {
-                entry = new ImageEntry();
-                images.put(key, entry);
-                load(entry, message, full);
-            }
-            entry.used = System.nanoTime();
-            if (entry.skiaImage != null) {
-                try (var paint = new Paint().setAlpha(a)) {
-                    canvas.drawImageRect(entry.skiaImage,
-                        Rect.makeXYWH(0, 0, entry.skiaImage.getWidth(), entry.skiaImage.getHeight()),
-                        Rect.makeXYWH(x, y, w, h), SamplingMode.LINEAR, paint, true);
-                }
-            } else {
-                ChatAtomRuntime.fillRRect(canvas, x, y, w, h, radius, ((a / 5) << 24) | 0x71807C);
-                ChatAtomRuntime.get().drawTextCentered(canvas, entry.failure.isEmpty() ? "加载中…" : "图片不可用",
-                    ChatAtomRuntime.get().uiFont(), 11.5f, (a << 24) | 0xB1BDB6, x, y, w, h);
+            try (var paint = new Paint().setAlpha(alpha)) {
+                canvas.drawImageRect(img, Rect.makeXYWH(0, 0, iw, ih), Rect.makeXYWH(dx, dy, dw, dh), SamplingMode.LINEAR, paint, true);
             }
         } finally {
             canvas.restoreToCount(saved);
@@ -400,6 +434,11 @@ final class ChatMediaClient {
                         entry.busy = false;
                         resident += pixels.bytes;
                         evict();
+                        if (message.media != null && (!message.media.has("width") || !message.media.has("height")) && pixels.width > 0 && pixels.height > 0) {
+                            message.media.addProperty("width", pixels.width);
+                            message.media.addProperty("height", pixels.height);
+                            ChatStore.INSTANCE.changed();
+                        }
                     }
                 });
             } catch (Exception e) {

@@ -107,27 +107,29 @@ final class QuickChatBar {
         float textW;
         try {
             var rt = ChatAtomRuntime.get();
-            textW = rt.layoutSingle(lbl, rt.uiFont(), 8.5f, 0xFFFFFFFF).size().width();
+            textW = rt.layoutSingle(lbl, rt.uiFont(), 7.8f, 0xFFFFFFFF).size().width();
         } catch (Exception ignored) {
-            textW = lbl.length() * 8f;
+            textW = lbl.length() * 7.5f;
         }
         return Math.clamp(textW + 25f, 42f, 98f);
     }
 
     /** Repositions vanilla ChatScreen's EditBox neatly between the channel pill and the right expand button. */
     static void layoutInput(EditBox input) {
+        layoutInput(input, computePillWidth(activeScope()));
+    }
+
+    private static void layoutInput(EditBox input, float pillW) {
         if (input == null) return;
         var mc = Minecraft.getInstance();
         int sw = mc.getWindow().getGuiScaledWidth();
         int sh = mc.getWindow().getGuiScaledHeight();
         float barX = 4f, barY = sh - 22f, barW = Math.max(120f, sw - 8f);
-        String sc = activeScope();
-        float pillW = computePillWidth(sc);
         float pillX = barX + 4f;
         float inputX = pillX + pillW + 10f;
         float expandW = 14f;
         float expandX = barX + barW - 4f - expandW;
-        float hintReserve = barW >= 340f ? 84f : 4f;
+        float hintReserve = barW >= 340f ? 90f : 4f;
         int boxW = Math.max(48, Math.round(expandX - hintReserve - inputX - 4f));
         input.setX(Math.round(inputX));
         input.setY(Math.round(barY + 5f));
@@ -135,19 +137,18 @@ final class QuickChatBar {
         input.setHeight(12);
     }
 
-    /** Draws the clean dark frosted bar, current channel pill, separator, placeholder, hint, and expand button. */
+    /** Draws the clean dark frosted bar, current channel pill, separator, placeholder, hint, and expand button in a single GPU pass. */
     static void renderBar(GuiGraphics g, EditBox input, int mouseX, int mouseY) {
         var mc = Minecraft.getInstance();
         int sw = mc.getWindow().getGuiScaledWidth();
         int sh = mc.getWindow().getGuiScaledHeight();
         float barX = 4f, barY = sh - 22f, barW = Math.max(120f, sw - 8f), barH = 18f;
 
-        layoutInput(input);
-        ChatBackdrop.drawQuickGlass(g, barX, barY, barW, barH, 6f);
-
         String sc = activeScope();
         String lbl = scopeLabel(sc);
         float pillW = computePillWidth(sc);
+        layoutInput(input, pillW);
+
         pillRect = Rect.makeXYWH(barX + 4f, barY + 2f, pillW, 14f);
         expandRect = Rect.makeXYWH(barX + barW - 18f, barY + 2f, 14f, 14f);
         String currentText = input != null ? input.getValue() : "";
@@ -156,43 +157,59 @@ final class QuickChatBar {
 
         float ppu = ChatBackdrop.pixelsPerUnit();
         g.flush();
-        MinecraftRenderBridge.get().drawFrame((canvas, borrowed) -> {
+        var bridge = MinecraftRenderBridge.get();
+        var outcome = bridge.drawBackdrop(
+            new com.atom.lib.geometry.Rect(barX, barY, barW, barH),
+            ppu,
+            new BackdropStyle(10f, 6f, 1f, 0xDC101215),
+            ChatBackdrop.nextFrameId(),
+            0.72f
+        );
+        bridge.drawFrame((canvas, borrowed) -> {
             int saved = canvas.save();
             try {
                 canvas.scale(ppu, ppu);
                 var rt = ChatAtomRuntime.get();
+
+                // 0. Dark frosted glass bar surface
+                int tint = outcome.drawn() ? 0xD2101215 : 0xEB101215;
+                ChatAtomRuntime.fillRRect(canvas, barX, barY, barW, barH, 6f, tint);
+                ChatAtomRuntime.strokeRRect(canvas, barX, barY, barW, barH, 6f, 0.75f, 0x16FFFFFF);
 
                 // 1. Current channel pill
                 boolean pillHov = inside(pillRect, mouseX, mouseY);
                 int fg = pillFg(sc);
                 ChatAtomRuntime.fillRRect(canvas, pillRect.getLeft(), pillRect.getTop(), pillRect.getWidth(), pillRect.getHeight(), 4.5f, pillBg(sc, pillHov));
                 ChatAtomRuntime.strokeRRect(canvas, pillRect.getLeft(), pillRect.getTop(), pillRect.getWidth(), pillRect.getHeight(), 4.5f, 0.75f, pillRing(sc));
-                drawScopeIcon(canvas, sc, pillRect.getLeft() + 7.5f, pillRect.getTop() + 7f, 3.8f, fg);
-                rt.drawTextEllipsis(canvas, lbl, rt.uiFont(), 7.8f, fg, pillRect.getLeft() + 14f, pillRect.getTop() + 2.6f, Math.max(16f, pillRect.getWidth() - 24f));
-                drawSmallChevron(canvas, pillRect.getRight() - 6.5f, pillRect.getTop() + 7f, 2.5f, fg, menuOpen);
+                drawScopeIcon(canvas, sc, pillRect.getLeft() + 7.5f, pillRect.getTop() + pillRect.getHeight() * 0.5f, 4.0f, fg);
+                var pillLayout = rt.layoutEllipsis(lbl, rt.uiFont(), 7.8f, fg, Math.max(16f, pillRect.getWidth() - 24f));
+                rt.text().draw(canvas, pillLayout, pillRect.getLeft() + 14.2f, pillRect.getTop() + (pillRect.getHeight() - pillLayout.size().height()) * 0.5f);
+                drawSmallChevron(canvas, pillRect.getRight() - 6.5f, pillRect.getTop() + pillRect.getHeight() * 0.5f, 2.3f, fg, menuOpen);
 
                 // 2. Subtle vertical separator
                 float sepX = pillRect.getRight() + 4.5f;
                 ChatAtomRuntime.fillRRect(canvas, sepX, barY + 4.5f, 0.75f, 9f, 0f, 0x20FFFFFF);
 
-                // 3. Subtle placeholder when input is empty
+                // 3 & 4. Unified placeholder & right-side shortcut hint on exact same horizontal centerline & color
+                final int hintColor = 0xA89BA7A4;
+                final float hintSize = 7.5f;
                 if (currentText.isEmpty() && input != null) {
                     String ph = "发送消息到「" + lbl + "」…  输入 / 使用指令，Tab 切频道";
-                    float phMax = Math.max(24f, input.getWidth() - 4f);
-                    rt.drawTextEllipsis(canvas, ph, rt.uiFont(), 7.8f, 0x7A9AA5A2, input.getX() + 1f, barY + 4.6f, phMax);
+                    float phMax = Math.max(24f, input.getWidth() - 10f);
+                    var phLayout = rt.layoutEllipsis(ph, rt.uiFont(), hintSize, hintColor, phMax);
+                    rt.text().draw(canvas, phLayout, input.getX() + 7f, barY + (barH - phLayout.size().height()) * 0.5f);
                 }
 
-                // 4. Right-side shortcut hint (when wide enough)
                 if (barW >= 340f) {
                     String hint = isCmd ? "Tab 补全 · Enter 执行" : "Tab 切频道 · Enter 发送";
-                    float hw = rt.layoutSingle(hint, rt.monoFont(), 6.8f, 0xFF8B9795).size().width();
-                    rt.drawText(canvas, hint, rt.monoFont(), 6.8f, 0xFF8B9795, expandRect.getLeft() - hw - 6f, barY + 5.2f);
+                    var hintLayout = rt.layoutSingle(hint, rt.uiFont(), hintSize, hintColor);
+                    rt.text().draw(canvas, hintLayout, expandRect.getLeft() - hintLayout.size().width() - 6f, barY + (barH - hintLayout.size().height()) * 0.5f);
                 }
 
                 // 5. Expand-to-full-chat button
                 boolean expHov = inside(expandRect, mouseX, mouseY);
                 ChatAtomRuntime.fillRRect(canvas, expandRect.getLeft(), expandRect.getTop(), expandRect.getWidth(), expandRect.getHeight(), 4f, expHov ? 0x22FFFFFF : 0x0EFFFFFF);
-                drawExpandIcon(canvas, expandRect.getLeft() + 7f, expandRect.getTop() + 7f, 3.6f, expHov ? 0xFFFFFFFF : 0xFFAAB6B3);
+                drawExpandIcon(canvas, expandRect.getLeft() + 7f, expandRect.getTop() + 7f, 3.5f, expHov ? 0xFFFFFFFF : 0xFFAAB6B3);
             } finally {
                 canvas.restoreToCount(saved);
             }
@@ -210,7 +227,7 @@ final class QuickChatBar {
         int shownFriends = Math.min(3, friends.size());
         float mw = 136f;
         float rowH = 17f;
-        float mh = 16f + CYCLE_SCOPES.length * rowH + (shownFriends > 0 ? 18f + shownFriends * rowH : 0f) + 6f;
+        float mh = 20f + CYCLE_SCOPES.length * rowH + (shownFriends > 0 ? 18f + shownFriends * rowH : 0f) + 6f;
         float mx0 = Math.max(4f, pillRect.getLeft());
         float my0 = Math.max(8f, pillRect.getTop() - mh - 6f);
         menuRect = Rect.makeXYWH(mx0, my0, mw, mh);
@@ -247,10 +264,10 @@ final class QuickChatBar {
                     canvas.restoreToCount(cSave);
                 }
 
-                float cy = my0 + 5f;
+                float cy = my0 + 8f;
                 rt.drawText(canvas, "切换发言频道", rt.uiFont(), 6.8f, ChatStyle.SUBTLE, mx0 + 7f, cy);
                 rt.drawText(canvas, "Tab", rt.monoFont(), 6.5f, ChatStyle.SUBTLE, mx0 + mw - 19f, cy + 0.3f);
-                cy += 11f;
+                cy += 12f;
 
                 for (int i = 0; i < CYCLE_SCOPES.length; i++) {
                     String sc = CYCLE_SCOPES[i];
@@ -260,10 +277,11 @@ final class QuickChatBar {
                     if (act) ChatAtomRuntime.fillRRect(canvas, r.getLeft(), r.getTop(), r.getWidth(), r.getHeight(), 5f, ChatAppearance.accentSoft());
                     else if (hov) ChatAtomRuntime.fillRRect(canvas, r.getLeft(), r.getTop(), r.getWidth(), r.getHeight(), 5f, 0x12FFFFFF);
                     int col = act ? ChatAppearance.accentArgb() : (hov ? 0xFFFFFFFF : 0xFFDCE2DF);
-                    drawScopeIcon(canvas, sc, r.getLeft() + 8f, r.getTop() + r.getHeight() * 0.5f, 3.8f, col);
-                    rt.drawText(canvas, CYCLE_LABELS[i], rt.uiFont(), 7.8f, col, r.getLeft() + 16f, r.getTop() + 3.5f);
-                    float metaW = rt.layoutSingle(CYCLE_META[i], rt.uiFont(), 6.5f, ChatStyle.SUBTLE).size().width();
-                    rt.drawText(canvas, CYCLE_META[i], rt.uiFont(), 6.5f, act ? ChatAppearance.accentMuted() : ChatStyle.SUBTLE, r.getRight() - metaW - 6f, r.getTop() + 4.3f);
+                    drawScopeIcon(canvas, sc, r.getLeft() + 8.5f, r.getTop() + r.getHeight() * 0.5f, 4.0f, col);
+                    var lblL = rt.layoutSingle(CYCLE_LABELS[i], rt.uiFont(), 7.8f, col);
+                    rt.text().draw(canvas, lblL, r.getLeft() + 16.5f, r.getTop() + (r.getHeight() - lblL.size().height()) * 0.5f);
+                    var metaL = rt.layoutSingle(CYCLE_META[i], rt.uiFont(), 6.5f, act ? ChatAppearance.accentMuted() : ChatStyle.SUBTLE);
+                    rt.text().draw(canvas, metaL, r.getRight() - metaL.size().width() - 6f, r.getTop() + (r.getHeight() - metaL.size().height()) * 0.5f);
                     menuZones.add(new MenuZone(r, sc, null));
                     cy += rowH;
                 }
@@ -281,12 +299,13 @@ final class QuickChatBar {
                         boolean hov = inside(r, mouseX, mouseY);
                         if (act) ChatAtomRuntime.fillRRect(canvas, r.getLeft(), r.getTop(), r.getWidth(), r.getHeight(), 5f, ChatAppearance.accentSoft());
                         else if (hov) ChatAtomRuntime.fillRRect(canvas, r.getLeft(), r.getTop(), r.getWidth(), r.getHeight(), 5f, 0x12FFFFFF);
-                        ChatAtomRuntime.drawStatusDiamond(canvas, r.getLeft() + 8f, r.getTop() + r.getHeight() * 0.5f, 4.2f, f.online());
+                        ChatAtomRuntime.drawStatusDiamond(canvas, r.getLeft() + 8.5f, r.getTop() + r.getHeight() * 0.5f, 4.2f, f.online());
                         int col = act ? ChatAppearance.accentArgb() : ChatStyle.PINK;
-                        rt.drawTextEllipsis(canvas, f.name(), rt.uiFont(), 7.8f, col, r.getLeft() + 16f, r.getTop() + 3.5f, r.getWidth() - 42f);
+                        var nameL = rt.layoutEllipsis(f.name(), rt.uiFont(), 7.8f, col, r.getWidth() - 42f);
+                        rt.text().draw(canvas, nameL, r.getLeft() + 16.5f, r.getTop() + (r.getHeight() - nameL.size().height()) * 0.5f);
                         String st = f.online() ? "在线" : "离线";
-                        float sw2 = rt.layoutSingle(st, rt.uiFont(), 6.5f, ChatStyle.SUBTLE).size().width();
-                        rt.drawText(canvas, st, rt.uiFont(), 6.5f, ChatStyle.SUBTLE, r.getRight() - sw2 - 6f, r.getTop() + 4.3f);
+                        var stL = rt.layoutSingle(st, rt.uiFont(), 6.5f, ChatStyle.SUBTLE);
+                        rt.text().draw(canvas, stL, r.getRight() - stL.size().width() - 6f, r.getTop() + (r.getHeight() - stL.size().height()) * 0.5f);
                         menuZones.add(new MenuZone(r, f.id(), f));
                         cy += rowH;
                     }
@@ -376,7 +395,7 @@ final class QuickChatBar {
     }
 
     private static void drawSmallChevron(Canvas c, float cx, float cy, float r, int color, boolean up) {
-        try (var p = new Paint().setAntiAlias(true).setMode(PaintMode.STROKE).setStrokeCap(PaintStrokeCap.ROUND).setStrokeJoin(PaintStrokeJoin.ROUND).setStrokeWidth(1.1f).setColor(color)) {
+        try (var p = new Paint().setAntiAlias(true).setMode(PaintMode.STROKE).setStrokeCap(PaintStrokeCap.ROUND).setStrokeJoin(PaintStrokeJoin.ROUND).setStrokeWidth(0.90f).setColor(color)) {
             float dy = up ? -r * 0.45f : r * 0.45f;
             c.drawLine(cx - r, cy - dy, cx, cy + dy, p);
             c.drawLine(cx, cy + dy, cx + r, cy - dy, p);
@@ -384,7 +403,7 @@ final class QuickChatBar {
     }
 
     private static void drawExpandIcon(Canvas c, float cx, float cy, float r, int color) {
-        try (var p = new Paint().setAntiAlias(true).setMode(PaintMode.STROKE).setStrokeCap(PaintStrokeCap.ROUND).setStrokeJoin(PaintStrokeJoin.ROUND).setStrokeWidth(1.15f).setColor(color)) {
+        try (var p = new Paint().setAntiAlias(true).setMode(PaintMode.STROKE).setStrokeCap(PaintStrokeCap.ROUND).setStrokeJoin(PaintStrokeJoin.ROUND).setStrokeWidth(0.95f).setColor(color)) {
             // Top-right corner + diagonal
             c.drawLine(cx + 0.5f, cy - r, cx + r, cy - r, p);
             c.drawLine(cx + r, cy - r, cx + r, cy - 0.5f, p);

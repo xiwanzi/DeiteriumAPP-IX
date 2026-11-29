@@ -38,4 +38,12 @@ class ChatMediaTest {
         assertEquals("附近",ChatPresentation.suffix("nearby","Mek"));assertEquals("私聊",ChatPresentation.suffix("private","Login"));assertEquals("团队",ChatPresentation.suffix("team","Amiya"));
         assertEquals(255,ChatPresentation.hudAlpha(8000));assertEquals(127,ChatPresentation.hudAlpha(9000));assertEquals(0,ChatPresentation.hudAlpha(10000));
     }
+    @Test void stickerDisplayPreservesAspectRatioInHudAndFullChat(){
+        float[] portraitFull=ChatTimelineRenderer.fitMediaSize(true,false,200f,400f,400f);
+        assertEquals(56f,portraitFull[0],0.01f);assertEquals(112f,portraitFull[1],0.01f);
+        float[] landscapeHud=ChatTimelineRenderer.fitMediaSize(true,true,400f,200f,300f);
+        assertEquals(88f,landscapeHud[0],0.01f);assertEquals(44f,landscapeHud[1],0.01f);
+        float[] squareHud=ChatTimelineRenderer.fitMediaSize(true,true,256f,256f,300f);
+        assertEquals(88f,squareHud[0],0.01f);assertEquals(88f,squareHud[1],0.01f);
+    }
 }
