@@ -63,7 +63,8 @@ public final class DeuteriumChat {
         float logicalW = physW / canvasScale;
         float logicalH = physH / canvasScale;
         boolean quick = mc.screen instanceof ChatScreen;
-        float bottomPad = quick ? 72f / uiScale : 54f / uiScale;
+        float ppu = ChatBackdrop.pixelsPerUnit();
+        float bottomPad = quick ? ((26f * ppu) / canvasScale + 8f) : 54f / uiScale;
         float hudW = Math.min(480f, logicalW * 0.44f);
         float hudH = Math.min(logicalH * 0.60f, logicalH - bottomPad - 14f);
         if (hudW <= 40f || hudH <= 40f) return;

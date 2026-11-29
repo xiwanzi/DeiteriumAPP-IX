@@ -153,6 +153,7 @@ final class ChatClient {
     }
 
     boolean send(String text) { return sendTo(text, ChatStore.INSTANCE.current); }
+    boolean sendToScope(String text, String scope) { return sendTo(text, scope); }
 
     private boolean sendTo(String text, String scope) {
         var mc = Minecraft.getInstance();
