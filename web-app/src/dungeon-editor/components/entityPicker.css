@@ -1,0 +1,30 @@
+/* scoped */
+.dungeon-editor-studio {
+.entity-type-button { width:100%; }
+.entity-thumbnail { width:34px; height:34px; flex:none; display:grid; place-items:center; object-fit:contain; image-rendering:pixelated; }
+.entity-thumbnail--large { width:min(112px,100%); height:112px; margin:0 auto; }
+.entity-thumbnail--large .icon { width:34px; height:34px; opacity:.6; }
+.entity-picker-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(135px,25%); gap:12px; min-height:0; flex:1; }
+.reward-picker-body > .entity-picker-layout { flex-shrink:1; }
+.entity-picker-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(76px,1fr)); gap:5px; }
+.entity-picker-card { min-height:67px; }
+.entity-source-tabs [aria-pressed=true] { background:var(--raised); }
+.entity-picker-preview { display:flex; flex-direction:column; justify-content:center; align-items:center; gap:4px;
+  text-align:center; overflow:auto; padding:8px; border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--field); }
+.entity-picker-preview small { color:var(--muted); overflow-wrap:anywhere; font-size:.75em; }
+.entity-stat-table { width:100%; border-collapse:collapse; margin:9px 0; font-size:.84em; font-variant-numeric:tabular-nums; }
+.entity-stat-table :is(th,td) { padding:5px 7px; text-align:left; border-bottom:1px solid var(--line); }
+.entity-stat-table thead { color:var(--muted); }
+.entity-stat-table tbody th { font-weight:500; }
+.entity-stat-table td:last-child { font-weight:600; }
+.entity-attribute-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 8px; margin-top:10px; }
+.entity-attribute-fields .field { margin-bottom:4px; }
+.entity-attribute-fields .field label { min-height:1.5em; }
+.entity-attribute-fields .entity-number-label { display:flex; align-items:baseline; justify-content:space-between; gap:4px; }
+.entity-number-label small { font-size:.82em; color:var(--muted); white-space:nowrap; }
+@media(max-width:480px) {
+  .entity-picker-layout { grid-template-columns:minmax(0,1fr) minmax(96px,31%); gap:6px; }
+  .entity-thumbnail--large { height:80px; }
+}
+
+}

@@ -30,8 +30,20 @@ type Node struct {
 	Economy              bool   `json:"economy,omitempty"`
 }
 
+type DungeonEditorConfig struct {
+	DataDir              string   `json:"dataDir,omitempty"`
+	ResourcesDir         string   `json:"resourcesDir,omitempty"`
+	ResourceArchives     []string `json:"resourceArchives,omitempty"`
+	AuthorityURL         string   `json:"authorityUrl,omitempty"`
+	AuthorityNode        string   `json:"authorityNode,omitempty"`
+	AuthorityCA          string   `json:"authorityCa,omitempty"`
+	AuthorityTokenSHA256 string   `json:"authorityTokenSha256,omitempty"`
+	AuthorityToken       string   `json:"-"`
+}
+
 type Config struct {
-	SupplyEditorTokenSHA256     string      `json:"supplyEditorTokenSha256,omitempty"`
+	DungeonEditor               DungeonEditorConfig `json:"dungeonEditor,omitempty"`
+	SupplyEditorTokenSHA256     string              `json:"supplyEditorTokenSha256,omitempty"`
 	SupplyEditorNode            string      `json:"supplyEditorNode,omitempty"`
 	ItemCatalogURL              string      `json:"itemCatalogUrl,omitempty"`
 	ItemCatalogToken            string      `json:"-"`
@@ -78,6 +90,7 @@ func Load(path string) (Config, error) {
 	}
 	c.DMEventToken = os.Getenv("DEUTERIUM_DM_EVENT_TOKEN")
 	c.ItemCatalogToken = strings.TrimSpace(os.Getenv("DEUTERIUM_ITEM_CATALOG_TOKEN"))
+	c.DungeonEditor.AuthorityToken = strings.TrimSpace(os.Getenv("DEUTERIUM_DUNGEON_AUTHORITY_TOKEN"))
 	return c, c.Validate()
 }
 
@@ -201,6 +214,53 @@ func (c Config) Validate() error {
 		if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
 			(u.Scheme != "https" && !(u.Scheme == "http" && loopback(u.Hostname()))) {
 			return errors.New("itemCatalogUrl must use HTTPS or loopback HTTP")
+		}
+	}
+	if err := c.validateDungeonEditor(hashes); err != nil {
+		return err
+	}
+	return nil
+}
+
+var dungeonNodeID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$`)
+
+func (c Config) validateDungeonEditor(nodeHashes map[string]bool) error {
+	de := c.DungeonEditor
+	if de.AuthorityURL != "" {
+		u, err := url.Parse(de.AuthorityURL)
+		if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
+			(u.Path != "" && u.Path != "/") ||
+			(u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || loopback(u.Hostname())))) {
+			return errors.New("dungeonEditor.authorityUrl must use HTTPS or loopback HTTP")
+		}
+		if !dungeonNodeID.MatchString(de.AuthorityNode) {
+			return errors.New("dungeonEditor.authorityNode is required when authorityUrl is set")
+		}
+	} else if de.AuthorityNode != "" && !dungeonNodeID.MatchString(de.AuthorityNode) {
+		return errors.New("invalid dungeonEditor.authorityNode")
+	}
+	var tokenHash string
+	if de.AuthorityTokenSHA256 != "" {
+		raw, err := hex.DecodeString(de.AuthorityTokenSHA256)
+		if err != nil || len(raw) != 32 || strings.ToLower(de.AuthorityTokenSHA256) != de.AuthorityTokenSHA256 {
+			return errors.New("invalid dungeonEditor.authorityTokenSha256")
+		}
+		tokenHash = de.AuthorityTokenSHA256
+	}
+	if de.AuthorityToken != "" {
+		if len(de.AuthorityToken) < 16 || len(de.AuthorityToken) > 512 || strings.ContainsAny(de.AuthorityToken, " \r\n\t") {
+			return errors.New("DEUTERIUM_DUNGEON_AUTHORITY_TOKEN must contain 16-512 non-whitespace bytes")
+		}
+		digest := store.Digest([]byte(de.AuthorityToken))
+		if tokenHash != "" && tokenHash != digest {
+			return errors.New("DEUTERIUM_DUNGEON_AUTHORITY_TOKEN does not match dungeonEditor.authorityTokenSha256")
+		}
+		tokenHash = digest
+	}
+	if tokenHash != "" {
+		if nodeHashes[tokenHash] || tokenHash == c.SupplyEditorTokenSHA256 ||
+			tokenHash == c.YSMIdentityTokenSHA256 || tokenHash == c.AdmissionGatewayTokenSHA256 {
+			return errors.New("dungeon editor authority requires a dedicated credential")
 		}
 	}
 	return nil

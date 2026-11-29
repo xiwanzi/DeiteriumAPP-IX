@@ -4,6 +4,7 @@ import { Button, Field, Modal } from "./components.jsx";
 import { defaultWeightForStars, extractTaczMeta, supplyGrades } from "./supply-model.js";
 import { mutateSupply, pendingSupplyRequest, retrySupply } from "./supply-requests.js";
 import SupplyItemTooltip from "./SupplyItemTooltip.jsx";
+import "./supply-admin.css";
 
 const PAGE_SIZE = 63;
 const RESOURCE_ID = /^[a-z0-9_.-]+:[a-z0-9_./-]+$/;
@@ -86,9 +87,13 @@ export default function SupplyItemPickerModal({
   remaining = 100,
   initialMode = "creative",
   targetName = "",
+  pickMode = "supply",
+  initialStack = null,
+  onPickReward,
   onAdded,
   close,
 }) {
+  const rewardMode = pickMode === "reward";
   const binding = Boolean(targetName);
   const savedState = useRef(loadPickerState()).current;
   const [mode, setMode] = useState(initialMode); // creative | inventory | library | manual
@@ -130,9 +135,9 @@ export default function SupplyItemPickerModal({
   const [selectedLib, setSelectedLib] = useState(null);
 
   // --- Mode 4: Manual Item ID / SNBT ---
-  const [manualItemId, setManualItemId] = useState("");
+  const [manualItemId, setManualItemId] = useState(() => initialStack?.itemId || "");
   const [manualName, setManualName] = useState("");
-  const [manualStackData, setManualStackData] = useState("");
+  const [manualStackData, setManualStackData] = useState(() => initialStack?.stackData || "");
 
   const usingServerCatalog = mode === "creative" && creativeSource === "server";
   const activeSnapshot = snapshotList.find((s) => s.name === selectedSnapshot) || snapshotList[0] || null;
@@ -314,6 +319,42 @@ export default function SupplyItemPickerModal({
     setError("");
     setNotice("");
     try {
+      if (rewardMode) {
+        if (mode === "creative") {
+          if (!selectedCreative) throw new Error("请先在物品网格中点击选中一件物品。");
+          await onPickReward?.(
+            { itemId: selectedCreative.itemId, stackData: selectedCreative.stackData || "" },
+            selectedCreative.count || 1,
+            selectedCreative.preview?.name || selectedCreative.name,
+          );
+          close();
+          return;
+        }
+        if (mode === "inventory") {
+          if (!selectedSlot || !selectedSlot.itemId) throw new Error("请先在玩家背包中选中一件非空物品。");
+          await onPickReward?.(
+            { itemId: selectedSlot.itemId, stackData: selectedSlot.stackData || "" },
+            selectedSlot.amount || 1,
+            selectedSlot.name || selectedSlot.itemId,
+          );
+          close();
+          return;
+        }
+        if (mode === "manual") {
+          const trimmedId = String(manualItemId || "").trim();
+          if (!RESOURCE_ID.test(trimmedId) || trimmedId === "minecraft:air") {
+            throw new Error("物品 ID 格式无效（例如 minecraft:diamond 或 tacz:modern_kinetic_gun）。");
+          }
+          await onPickReward?.(
+            { itemId: trimmedId, stackData: String(manualStackData || "").trim() },
+            1,
+            String(manualName || "").trim() || undefined,
+          );
+          close();
+          return;
+        }
+        return;
+      }
       if (mode === "creative") {
         if (!selectedCreative) throw new Error("请先在物品网格中点击选中一件物品。");
         const saved = await importAndCommit(
@@ -383,9 +424,9 @@ export default function SupplyItemPickerModal({
   };
 
   const canConfirm = (() => {
-    if (busy || (!binding && remaining <= 0)) return false;
+    if (busy || (!rewardMode && !binding && remaining <= 0)) return false;
     if (mode === "creative") return Boolean(selectedCreative);
-    if (mode === "inventory") return Boolean(selectedSlot) && !pendingInv;
+    if (mode === "inventory") return Boolean(selectedSlot) && (rewardMode || !pendingInv);
     if (mode === "library") return Boolean(selectedLib);
     if (mode === "manual") return Boolean(manualItemId.trim());
     return false;
@@ -421,25 +462,30 @@ export default function SupplyItemPickerModal({
     return null;
   })();
 
-  const confirmText = busy
-    ? "正在入库…"
-    : binding
-      ? mode === "library"
-        ? "绑定此物品版本"
-        : "入库并绑定此奖品"
-      : mode === "library"
-        ? "加入当前奖池"
-        : "入库并加入奖池";
+  const confirmText = rewardMode
+    ? busy
+      ? "正在应用…"
+      : "使用此物品"
+    : busy
+      ? "正在入库…"
+      : binding
+        ? mode === "library"
+          ? "绑定此物品版本"
+          : "入库并绑定此奖品"
+        : mode === "library"
+          ? "加入当前奖池"
+          : "入库并加入奖池";
 
   const renderSlotButton = (slot) => {
-    const done = addedSlots.has(`${slot.slot}:${slot.fingerprint}`);
+    const done = !rewardMode && addedSlots.has(`${slot.slot}:${slot.fingerprint}`);
+    const slotDisabled = rewardMode ? busy || !(slot.amount > 0 && slot.itemId) : busy || !slot.savable || done;
     return (
       <button
         type="button"
         key={slot.slot}
         className={`supply-inventory-slot ${selectedSlot?.slot === slot.slot ? "selected" : ""}`}
         aria-pressed={selectedSlot?.slot === slot.slot}
-        disabled={busy || !slot.savable || done}
+        disabled={slotDisabled}
         title={slot.reason || `${slot.name}\n${slot.itemId}`}
         onClick={() => {
           setSelectedSlot(slot);
@@ -463,7 +509,7 @@ export default function SupplyItemPickerModal({
 
   return (
     <Modal
-      title={binding ? `为「${targetName}」选择并绑定物品` : "物品选择器 · 入库并添加到奖池"}
+      title={rewardMode ? "选择奖励物品" : binding ? `为「${targetName}」选择并绑定物品` : "物品选择器 · 入库并添加到奖池"}
       className="supply-picker-modal"
       wide
       close={() => {
@@ -474,7 +520,7 @@ export default function SupplyItemPickerModal({
         {[
           ["creative", "创造物品栏", Package],
           ["inventory", "在线玩家背包", UserRound],
-          ["library", "已有物品库", Database],
+          ...(rewardMode ? [] : [["library", "已有物品库", Database]]),
           ["manual", "手动 ID / SNBT", Terminal],
         ].map(([id, label, IconComp]) => (
           <button
@@ -885,7 +931,7 @@ export default function SupplyItemPickerModal({
           )}
         </div>
 
-        {!binding && (
+        {!binding && !rewardMode && (
           <div className="supply-picker-grade">
             <label>
               <span>品质</span>
@@ -917,7 +963,7 @@ export default function SupplyItemPickerModal({
 
         <div className="supply-picker-actions">
           <Button type="button" secondary disabled={busy} onClick={close}>
-            {binding ? "取消" : "完成"}
+            {rewardMode ? "返回奖励" : binding ? "取消" : "完成"}
           </Button>
           <Button type="button" disabled={!canConfirm} onClick={() => void handleConfirm(false)}>
             {confirmText}

@@ -132,16 +132,21 @@ export default function AppShell({
   }, [managing, path, section, adminMeta, links]);
 
   const support = path === "/admin" && activePath === "/admin?section=support";
+  const dungeonEditing =
+    path === "/admin" &&
+    activePath === "/admin?section=dungeons" &&
+    Boolean(new URLSearchParams(search).get("dungeon"));
+  const compactWorkspace = support || dungeonEditing;
   const [supportNavExpanded, setSupportNavExpanded] = useState(false);
   useEffect(() => {
     setSupportNavExpanded(false);
-  }, [support]);
+  }, [compactWorkspace]);
 
   const [railCollapsed, setRailCollapsed] = useState(() =>
     Boolean(readStorageJson(RAIL_COLLAPSED_KEY, false)),
   );
   const toggleRail = useCallback(() => {
-    if (support) {
+    if (compactWorkspace) {
       setSupportNavExpanded((v) => !v);
       return;
     }
@@ -152,9 +157,9 @@ export default function AppShell({
       } catch {}
       return next;
     });
-  }, [support]);
+  }, [compactWorkspace]);
 
-  const effectiveRailCollapsed = managing && (support ? !supportNavExpanded : railCollapsed);
+  const effectiveRailCollapsed = managing && (compactWorkspace ? !supportNavExpanded : railCollapsed);
 
   const [collapsedGroups, setCollapsedGroups] = useState(() =>
     readStorageJson(COLLAPSED_GROUPS_KEY, {}),
@@ -305,7 +310,7 @@ export default function AppShell({
 
   return (
     <div
-      className={`app-shell ${chat ? "chat-shell" : path === "/" ? "store-shell" : ""} ${managing ? "management-shell" : ""} ${effectiveRailCollapsed ? "adm-rail-collapsed" : ""} ${support ? `support-shell ${supportNavExpanded ? "nav-expanded" : "nav-collapsed"}` : ""}`}
+      className={`app-shell ${chat ? "chat-shell" : path === "/" ? "store-shell" : ""} ${managing ? "management-shell" : ""} ${effectiveRailCollapsed ? "adm-rail-collapsed" : ""} ${support ? `support-shell ${supportNavExpanded ? "nav-expanded" : "nav-collapsed"}` : ""} ${dungeonEditing ? "dungeon-editor-shell" : ""}`}
     >
       <a className="skip-link" href="#main-content">
         跳到主要内容
@@ -602,7 +607,7 @@ export default function AppShell({
         >
           {children}
         </main>
-        {!chat && !support && (
+        {!chat && !support && !dungeonEditing && (
           <footer className="site-footer">
             <span>
               DEUTERIUM <i />

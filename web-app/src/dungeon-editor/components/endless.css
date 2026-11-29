@@ -1,0 +1,47 @@
+/* scoped */
+.dungeon-editor-studio {
+.endless-workspace { height:100%; overflow:auto; padding:28px 32px 48px; background:var(--bg); }
+.application-status { color:var(--muted); align-self:center; max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; }
+.application-status.error { color:#e6acac; }
+.visual-preview { width:100%; max-height:220px; object-fit:contain; display:block; margin:12px 0; background:#151515; border:1px solid var(--line); border-radius:5px; }
+.endless-header { display:flex; justify-content:space-between; align-items:center; gap:18px; margin-bottom:24px; }
+.endless-header h1 { font-size:calc(23px * var(--text-scale)); margin:10px 0 7px; }
+.endless-header p,.endless-header>.icon { color:var(--muted); }
+.endless-header>.icon { width:48px; height:48px; }
+.rule-strip { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
+.rule-card { display:flex; flex-direction:column; gap:10px; position:relative; border:var(--border-control) solid var(--line); border-radius:6px; padding:18px; text-align:left; background:var(--panel); min-width:0; }
+.rule-card:hover,.rule-card.selected { border-color:#999; background:#333; }
+.rule-card strong { padding-right:38px; font-size:calc(14px * var(--text-scale)); }
+.rule-card span:not(.priority),.rule-card small { color:var(--muted); font-size:calc(11px * var(--text-scale)); }
+.rule-card .priority { position:absolute; right:12px; top:15px; color:var(--faint); font-family:var(--mono); }
+.preview-heading { display:flex; align-items:center; justify-content:space-between; gap:15px; margin:25px 0 12px; }
+.preview-heading h2 { font-size:calc(14px * var(--text-scale)); margin:0; }
+.preview-controls { display:flex; gap:12px; }
+.preview-controls label { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:12px; }
+.preview-controls input { width:76px; padding:6px; border:var(--border-control) solid var(--line); background:var(--field); border-radius:4px; }
+.growth-chart { width:100%; height:210px; display:block; background:#1c1c1c; border:var(--border-thin) solid var(--line); border-radius:6px; }
+.growth-chart text { fill:#909090; font:10px var(--mono); }
+.growth-chart .grid-line { stroke:#333; stroke-width:1; }
+.growth-legend { display:flex; gap:22px; justify-content:center; padding:10px; color:#aaa; font-size:12px; }
+.growth-legend span::before { content:''; display:inline-block; width:18px; height:2px; margin-right:7px; background:#ddd; vertical-align:middle; }
+.growth-legend span:nth-child(2)::before { background:#999; }
+.growth-legend span:nth-child(3)::before { background:#666; }
+.endless-table-wrap { overflow:auto; border:var(--border-thin) solid var(--line); border-radius:6px; }
+.data-table { width:100%; border-collapse:collapse; font-size:calc(11px * var(--text-scale)); white-space:nowrap; }
+.data-table th,.data-table td { padding:11px 13px; text-align:left; border-bottom:var(--border-thin) solid var(--line); }
+.data-table th { font-weight:500; color:var(--muted); background:var(--panel); }
+.data-table tbody tr { cursor:pointer; }
+.data-table tbody tr:hover,.data-table tbody tr:focus { background:#323232; outline:1px solid #777; outline-offset:-1px; }
+.layer-number { font:13px var(--mono); color:#ddd; }
+.endless-round>summary,.endless-wave>summary { cursor:pointer; font-weight:600; padding:6px 0 10px; }
+.endless-wave { margin:12px 0; padding:10px; border:var(--border-thin) solid var(--line); border-radius:5px; }
+.endless-spawn { border-top:var(--border-thin) solid var(--line); margin:12px 0; padding-top:10px; }
+.endless-round .reward-tools,.endless-wave .reward-tools { flex-wrap:wrap; gap:4px; margin:4px 0 10px; }
+.inspector-tabs { overflow-x:auto; flex-shrink:0; }
+@media(max-width:1050px) { .endless-workspace { padding:18px; } .preview-heading { flex-wrap:wrap; } }
+.scene-image-error { position:absolute; z-index:4; top:12px; left:16px; color:#edc5a9; background:#202020e8; padding:8px 12px; font-size:12px; }
+.scene-category-heading { display:flex; align-items:center; }
+.scene-category-heading .tree-group-title { flex:1; min-width:0; }
+.tree-folder-toggle { border:0; background:none; color:var(--muted,#aaa); padding:0; cursor:pointer; width:12px; }
+
+}

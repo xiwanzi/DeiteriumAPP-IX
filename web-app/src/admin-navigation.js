@@ -18,6 +18,7 @@ import {
   Award,
   Gift,
   Layers,
+  Map,
 } from "lucide-react";
 
 const ADMIN_DOMAINS = [
@@ -92,6 +93,15 @@ const ADMIN_DOMAINS = [
         shortDesc: "配置卡池、素材、票券账本与抽卡记录",
         icon: Gift,
         keywords: ["supply", "gacha", "pool", "bg", "buji", "kachi", "chouka", "补给", "卡池", "抽卡", "武器"],
+        allow: (all) => all,
+      },
+      {
+        to: "/admin?section=dungeons",
+        section: "dungeons",
+        label: "副本编辑器",
+        shortDesc: "编辑 PVE 副本场景、任务编排、实体预设与版本发布",
+        icon: Map,
+        keywords: ["dungeon", "pve", "editor", "fb", "fuben", "bianjiqi", "副本", "副本编辑器", "关卡", "场景", "无尽"],
         allow: (all) => all,
       },
       {
@@ -258,6 +268,7 @@ export function adminNavigation(permissions = []) {
     ...(all ? [["/admin?section=image-review", "图片审核", ScanEye]] : []),
     ["/merchant", "商店管理", Store],
     ...(all ? [["/admin?section=supply", "补给管理", Boxes]] : []),
+    ...(all ? [["/admin?section=dungeons", "副本编辑器", Map]] : []),
     ...(all ? [["/admin?section=coupons", "优惠券", Ticket], ["/admin?section=desktop-launcher", "启动器", Monitor]] : []),
     ...(all || permissions.includes("intervention.manage") ? [["/admin?section=interventions", "平台介入", Gavel]] : []),
     ...(all || permissions.includes("announcements.manage") ? [["/admin?section=announcements", "公告管理", Megaphone]] : []),

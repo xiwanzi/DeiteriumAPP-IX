@@ -1,0 +1,10 @@
+/* scoped */
+.dungeon-editor-studio {
+&.mission-modal.publication-dialog{width:min(485px,92vw);height:auto;max-height:min(75vh,520px)}
+.publication-dialog-body{padding:16px 20px;overflow:auto}
+.publication-feedback{margin:0;line-height:1.55;overflow-wrap:anywhere}
+.publication-feedback.success{color:#9bd19e}
+.publication-feedback.error{color:#ffa79b}
+.publication-dialog-body .hint{margin:10px 0 0;line-height:1.5}
+
+}
