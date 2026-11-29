@@ -1,65 +1,125 @@
 package cafe.deuterium.chat;
 
-import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.*;
+import com.atom.lib.client.render.MinecraftRenderBridge;
+import com.atom.lib.client.render.backdrop.BackdropStyle;
+import com.atom.lib.geometry.Rect;
+import io.github.humbleui.skija.*;
+import io.github.humbleui.types.RRect;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.ShaderInstance;
-import net.neoforged.neoforge.client.event.RegisterShadersEvent;
-import org.lwjgl.opengl.GL30;
-import java.io.IOException;
 
-/** A reusable quarter-resolution backdrop; no CPU readback or per-frame allocation. */
+/**
+ * Clean low-saturation frosted glass backdrop powered by AtomLib's BackdropRenderer
+ * (4-pass Gaussian blur + encoded-RGB maxLuminance clamping, zero muddy white highlights).
+ */
 final class ChatBackdrop {
-    private static TextureTarget sample,horizontal;
-    private static ShaderInstance shader;
-    static void register(RegisterShadersEvent e) {
-        try { e.registerShader(new ShaderInstance(e.getResourceProvider(),DeuteriumChat.id("chat_glass"),DefaultVertexFormat.POSITION_TEX_COLOR),s->shader=s); }
-        catch(IOException error) { throw new java.io.UncheckedIOException(error); }
+    private static long lastFrameId;
+
+    private ChatBackdrop() {}
+
+    static long nextFrameId() {
+        long now = System.nanoTime();
+        if (now <= lastFrameId) now = lastFrameId + 1;
+        lastFrameId = now;
+        return now;
     }
-    static void close() { if(sample!=null){sample.destroyBuffers();sample=null;} if(horizontal!=null){horizontal.destroyBuffers();horizontal=null;} }
-    static void draw(GuiGraphics g,int x,int y,int w,int h,boolean full,float reveal){draw(g,x,y,w,h,full?1:0,reveal);}
-    static void draw(GuiGraphics g,int x,int y,int w,int h,int mode,float reveal) {
-        if(shader==null||w<=0||h<=0)return;
-        var mc=Minecraft.getInstance();var main=mc.getMainRenderTarget();
-        int sw=Math.max(1,main.width/4),sh=Math.max(1,main.height/4);
-        if(sample==null)sample=new TextureTarget(sw,sh,false,Minecraft.ON_OSX);
-        else if(sample.width!=sw||sample.height!=sh)sample.resize(sw,sh,Minecraft.ON_OSX);
-        if(horizontal==null)horizontal=new TextureTarget(sw,sh,false,Minecraft.ON_OSX);
-        else if(horizontal.width!=sw||horizontal.height!=sh)horizontal.resize(sw,sh,Minecraft.ON_OSX);
-        sample.setFilterMode(org.lwjgl.opengl.GL11.GL_LINEAR);horizontal.setFilterMode(org.lwjgl.opengl.GL11.GL_LINEAR);
+
+    static float pixelsPerUnit() {
+        var window = Minecraft.getInstance().getWindow();
+        return (float) window.getWidth() / Math.max(1, window.getGuiScaledWidth());
+    }
+
+    /** Physical-framebuffer base density (100% independent of Minecraft's vanilla GUI scale). */
+    static float physicalBaseDensity() {
+        var window = Minecraft.getInstance().getWindow();
+        return Math.max(1f, window.getHeight() / 1080f);
+    }
+
+    /** Full-chat directional left frosted curtain in physical pixels (independent of vanilla GUI scale). */
+    static void drawFullCurtain(GuiGraphics g, float uiScale, float reveal) {
+        var window = Minecraft.getInstance().getWindow();
+        float physW = window.getWidth(), physH = window.getHeight();
+        if (physW <= 0 || physH <= 0) return;
+        float t = Math.clamp((uiScale - 1f) / 0.5f, 0f, 1f);
+        float blurWidth = Math.min(physW, physW * (0.72f + t * 0.24f));
+        float density = physicalBaseDensity();
         g.flush();
-        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER,main.frameBufferId);
-        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER,sample.frameBufferId);
-        GL30.glBlitFramebuffer(0,0,main.width,main.height,0,0,sw,sh,GL30.GL_COLOR_BUFFER_BIT,GL30.GL_LINEAR);
-        horizontal.bindWrite(true);
-        RenderSystem.disableBlend();RenderSystem.setShader(()->shader);
-        shader.safeGetUniform("TexelSize").set(1f/sw,1f/sh);
-        shader.safeGetUniform("BlurRadius").set(mode==1?14f:mode==2||mode==4?22f:mode==3?20f:16f);
-        shader.safeGetUniform("ScreenSize").set((float)main.width,(float)main.height);
-        shader.setSampler("Grain",mc.getTextureManager().getTexture(DeuteriumChat.id("textures/controls/deco_lattice_title.png")).getId());
-        shader.safeGetUniform("BlurAxis").set(1f,0f);
-        shader.safeGetUniform("FullPanel").set(-1f);
-        shader.safeGetUniform("Reveal").set(1f);
-        RenderSystem.setShaderTexture(0,sample.getColorTextureId());shader.setSampler("Sampler0",sample.getColorTextureId());
-        quad(g,0,0,mc.getWindow().getGuiScaledWidth(),mc.getWindow().getGuiScaledHeight());
-        main.bindWrite(true);
-        RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.setShader(()->shader);
-        RenderSystem.setShaderTexture(0,horizontal.getColorTextureId());shader.setSampler("Sampler0",horizontal.getColorTextureId());
-        shader.safeGetUniform("BlurAxis").set(0f,1f);
-        shader.safeGetUniform("FullPanel").set((float)mode);
-        shader.safeGetUniform("Reveal").set(reveal);
-        quad(g,x,y,w,h);RenderSystem.disableBlend();
+        var bridge = MinecraftRenderBridge.get();
+        var outcome = bridge.drawBackdrop(
+            new Rect(0, 0, blurWidth, physH),
+            1f,
+            new BackdropStyle(14f * density * Math.max(0.25f, reveal), 0f, Math.clamp(reveal, 0f, 1f), 0xE60E1012),
+            nextFrameId(),
+            0.62f
+        );
+        // Smooth directional low-saturation dark gradient directly in physical pixels
+        bridge.drawFrame((canvas, borrowed) -> {
+            int saved = canvas.save();
+            try {
+                float endX = physW * (0.90f + t * 0.12f);
+                float a = Math.clamp(reveal, 0f, 1f);
+                int c0 = alphaColor(outcome.drawn() ? 0xE6 : 0xF2, 0x0D0E10, a);
+                int c1 = alphaColor(outcome.drawn() ? 0xDB : 0xEC, 0x0F1012, a);
+                int c2 = alphaColor(outcome.drawn() ? 0xC2 : 0xD8, 0x111214, a);
+                int c3 = alphaColor(outcome.drawn() ? 0x70 : 0x80, 0x121315, a);
+                int c4 = 0x00121315;
+                float p2 = 0.56f + t * 0.28f;
+                float p3 = Math.min(0.95f, 0.72f + t * 0.20f);
+                try (var shader = Shader.makeLinearGradient(0, 0, endX, 0, new int[]{c0, c1, c2, c3, c4}, new float[]{0f, 0.36f, p2, p3, 1f});
+                     var paint = new Paint().setShader(shader)) {
+                    canvas.drawRect(io.github.humbleui.types.Rect.makeXYWH(0, 0, physW, physH), paint);
+                }
+            } finally {
+                canvas.restoreToCount(saved);
+            }
+        });
     }
-    private static void quad(GuiGraphics g,int x,int y,int w,int h){
-        var mc=Minecraft.getInstance();
-        var matrix=g.pose().last().pose();var b=Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_TEX_COLOR);
-        float gw=mc.getWindow().getGuiScaledWidth(),gh=mc.getWindow().getGuiScaledHeight();
-        b.addVertex(matrix,x,y+h,0).setUv(x/gw,1-(y+h)/gh).setColor(-1);
-        b.addVertex(matrix,x+w,y+h,0).setUv((x+w)/gw,1-(y+h)/gh).setColor(-1);
-        b.addVertex(matrix,x+w,y,0).setUv((x+w)/gw,1-y/gh).setColor(-1);
-        b.addVertex(matrix,x,y,0).setUv(x/gw,1-y/gh).setColor(-1);
-        BufferUploader.drawWithShader(b.buildOrThrow());
+
+    /** Clean dark frosted rounded surface for Quick Chat (T / /) and Brigadier CommandSuggestions — no glare. */
+    static void drawQuickGlass(GuiGraphics g, float x, float y, float w, float h, float radius) {
+        if (w <= 0 || h <= 0) return;
+        g.flush();
+        float ppu = pixelsPerUnit();
+        var bridge = MinecraftRenderBridge.get();
+        var outcome = bridge.drawBackdrop(
+            new Rect(x, y, w, h),
+            ppu,
+            new BackdropStyle(10f, radius, 1f, 0xDC101215),
+            nextFrameId(),
+            0.72f
+        );
+        bridge.drawFrame((canvas, borrowed) -> {
+            int saved = canvas.save();
+            try {
+                canvas.scale(ppu, ppu);
+                int tint = outcome.drawn() ? 0xCC101215 : 0xE8101215;
+                ChatAtomRuntime.fillRRect(canvas, x, y, w, h, radius, tint);
+                ChatAtomRuntime.strokeRRect(canvas, x, y, w, h, radius, 0.75f, 0x14FFFFFF);
+            } finally {
+                canvas.restoreToCount(saved);
+            }
+        });
+    }
+
+    /** Fullscreen media viewer dark frosted scrim in physical pixels (independent of vanilla GUI scale). */
+    static void drawMediaBackdrop(GuiGraphics g) {
+        var window = Minecraft.getInstance().getWindow();
+        float physW = window.getWidth(), physH = window.getHeight();
+        if (physW <= 0 || physH <= 0) return;
+        g.flush();
+        MinecraftRenderBridge.get().drawBackdrop(
+            new Rect(0, 0, physW, physH), 1f,
+            new BackdropStyle(16f * physicalBaseDensity(), 0f, 1f, 0xEC0E1114),
+            nextFrameId(), 0.50f
+        );
+    }
+
+    private static int alphaColor(int baseAlpha, int rgb, float factor) {
+        int a = Math.max(0, Math.min(255, Math.round(baseAlpha * factor)));
+        return (a << 24) | (rgb & 0xFFFFFF);
+    }
+
+    static void close() {
+        // BackdropRenderer lifecycle is owned by MinecraftRenderBridge; never close the shared bridge here.
     }
 }

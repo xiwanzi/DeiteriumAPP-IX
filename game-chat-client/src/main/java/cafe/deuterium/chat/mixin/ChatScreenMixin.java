@@ -16,14 +16,15 @@ public abstract class ChatScreenMixin implements QuickChatHooks.DraftSource {
     @Shadow protected net.minecraft.client.gui.components.EditBox input;
     @Override public net.minecraft.client.gui.screens.Screen deuteriumDraftReturn(){return new ChatScreen(input.getValue());}
     @org.spongepowered.asm.mixin.Unique private boolean deuteriumSoundOpened;
+    @org.spongepowered.asm.mixin.Unique private boolean deuteriumSent;
     @Inject(method="init",at=@At("TAIL"))
-    private void openSound(CallbackInfo ci){if(!deuteriumSoundOpened){deuteriumSoundOpened=true;QuickChatHooks.sound("click");}}
+    private void openSound(CallbackInfo ci){if(!deuteriumSoundOpened){deuteriumSoundOpened=true;QuickChatHooks.sound("quick_open");}}
     @Inject(method="keyPressed",at=@At("HEAD"),cancellable=true)
     private void pasteImage(int key,int scan,int mods,CallbackInfoReturnable<Boolean> ci){
         if(net.minecraft.client.gui.screens.Screen.isPaste(key)&&QuickChatHooks.pasteImage())ci.setReturnValue(true);
     }
     @Inject(method="removed",at=@At("HEAD"))
-    private void closeSound(CallbackInfo ci){QuickChatHooks.sound("close");}
+    private void closeSound(CallbackInfo ci){if(!deuteriumSent)QuickChatHooks.sound("quick_close");}
     @Redirect(method="render",at=@At(value="INVOKE",target="Lnet/minecraft/client/gui/GuiGraphics;fill(IIIII)V"))
     private void glass(GuiGraphics g,int left,int top,int right,int bottom,int color){QuickChatHooks.backdrop(g);}
     @Redirect(method="render",at=@At(value="INVOKE",target="Lnet/minecraft/client/gui/components/ChatComponent;render(Lnet/minecraft/client/gui/GuiGraphics;IIIZ)V"))
@@ -38,5 +39,8 @@ public abstract class ChatScreenMixin implements QuickChatHooks.DraftSource {
         QuickChatHooks.scroll(dy);ci.setReturnValue(true);
     }
     @Inject(method="handleChatInput",at=@At("HEAD"),cancellable=true)
-    private void send(String value,boolean history,CallbackInfo ci){if(QuickChatHooks.send(value,history))ci.cancel();}
+    private void send(String value,boolean history,CallbackInfo ci){
+        if(!value.isBlank()){deuteriumSent=true;if(value.strip().startsWith("/"))QuickChatHooks.sound("quick_send");}
+        if(QuickChatHooks.send(value,history))ci.cancel();
+    }
 }

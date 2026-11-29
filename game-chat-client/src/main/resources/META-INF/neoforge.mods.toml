@@ -16,9 +16,9 @@ type="required"
 versionRange="[1.21.1]"
 side="CLIENT"
 [[dependencies.deuterium_chat]]
-modId="ldlib2"
+modId="atomlib"
 type="required"
-versionRange="[2.2.39,)"
+versionRange="[0.7.0,)"
 side="CLIENT"
 
 [[mixins]]
