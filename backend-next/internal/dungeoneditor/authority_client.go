@@ -143,7 +143,7 @@ func (c *AuthorityClient) Templates(ctx context.Context) ([]Seed, error) {
 func (c *AuthorityClient) CurrentScene(ctx context.Context, id string) (SceneVersion, error) {
 	var version SceneVersion
 	err := c.json(ctx, http.MethodGet, authorityDungeonPath(id)+"/scene/version", nil, nil, &version, 16<<10)
-	if err == nil && (version.Revision <= 0 || !validSHA256Hex(version.SHA)) {
+	if err == nil && (version.Revision < 0 || !validSHA256Hex(version.SHA)) {
 		err = ErrUnavailable
 	}
 	return version, err
