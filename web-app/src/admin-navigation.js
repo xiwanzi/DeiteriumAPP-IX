@@ -12,6 +12,11 @@ import {
   Ticket,
   Monitor,
   ShieldCheck,
+  ShieldAlert,
+  ShoppingBag,
+  Gamepad2,
+  Cpu,
+  SlidersHorizontal,
   Boxes,
   ScanEye,
   Keyboard,
@@ -25,6 +30,7 @@ const ADMIN_DOMAINS = [
   {
     id: "support_risk",
     label: "客服与风控",
+    icon: ShieldAlert,
     description: "日常玩家来信、入服审核、争议处理与内容安全",
     items: [
       {
@@ -72,6 +78,7 @@ const ADMIN_DOMAINS = [
   {
     id: "commerce",
     label: "商城与运营",
+    icon: ShoppingBag,
     description: "官方商城目录、武器补给卡池、优惠与社区公告",
     items: [
       {
@@ -127,6 +134,7 @@ const ADMIN_DOMAINS = [
   {
     id: "players_game",
     label: "玩家与游戏",
+    icon: Gamepad2,
     description: "社区账号权限、游戏头衔、模型云库与云端键位",
     items: [
       {
@@ -170,6 +178,7 @@ const ADMIN_DOMAINS = [
   {
     id: "client_ai",
     label: "客户端与 AI",
+    icon: Cpu,
     description: "桌面启动器发布、App 图标切换与小祥 AI 配置",
     items: [
       {
@@ -204,6 +213,7 @@ const ADMIN_DOMAINS = [
   {
     id: "system_audit",
     label: "系统与审计",
+    icon: SlidersHorizontal,
     description: "游戏核心节点监控、邮件收发通道与全服审计追溯",
     items: [
       {

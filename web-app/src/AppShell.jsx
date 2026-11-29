@@ -1,3 +1,4 @@
+import "@fontsource-variable/noto-sans-sc";
 import launcherIcon from "./assets/launcher-icons/default.svg";
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -270,22 +271,22 @@ export default function AppShell({
       .filter(Boolean);
   }, [managing, adminMeta, supportOnly, pinnedPaths]);
 
-  const renderAdminNavItem = (item, { showPin = true } = {}) => {
+  const renderAdminNavItem = (item, { showPin = true, topLevel = false } = {}) => {
     const Icon = item.icon;
     const count = item.badgeKey ? adminSignals[item.badgeKey] : 0;
     const pinned = pinnedPaths.includes(item.to);
     const active = activePath === item.to;
     return (
-      <div className="adm-nav-row" key={item.to}>
+      <div className={`adm-nav-row${topLevel ? " adm-nav-row-top" : ""}`} key={item.to}>
         <a
           href={`${basePath}${item.to}`}
           title={item.label}
           aria-label={item.label}
           aria-current={active ? "page" : undefined}
-          className={active ? "active" : ""}
+          className={`${active ? "active" : ""}${topLevel ? " adm-nav-top-link" : ""}`.trim()}
           onClick={(e) => link(e, item.to)}
         >
-          <Icon size={17} />
+          <Icon size={topLevel ? 16 : 14} strokeWidth={topLevel ? 2 : 1.85} />
           <span>{item.label}</span>
           {count > 0 && <span className="adm-nav-badge">{count > 99 ? "99+" : count}</span>}
         </a>
@@ -354,28 +355,33 @@ export default function AppShell({
             )}
             <div className="sidebar-scroll">
               <nav aria-label="管理导航">
-                {adminMeta?.hasOverview && renderAdminNavItem(OVERVIEW_NAV_ITEM, { showPin: false })}
+                {adminMeta?.hasOverview && renderAdminNavItem(OVERVIEW_NAV_ITEM, { showPin: false, topLevel: true })}
 
                 {pinnedNavItems.length > 0 && (
-                  <div className="adm-nav-group adm-pinned-section">
-                    <div className="adm-nav-group-toggle" style={{ cursor: "default" }}>
-                      <Pin size={12} />
-                      <span>常用固定</span>
+                  <>
+                    <div className="adm-nav-group adm-pinned-section">
+                      <div className="adm-pinned-heading">
+                        <Pin size={12} />
+                        <span>常用固定</span>
+                      </div>
+                      <div className="adm-pinned-items">
+                        {pinnedNavItems.map((item) => renderAdminNavItem(item, { showPin: true }))}
+                      </div>
                     </div>
-                    <div className="adm-nav-group-items">
-                      {pinnedNavItems.map((item) => renderAdminNavItem(item, { showPin: true }))}
-                    </div>
-                  </div>
+                    <div className="adm-nav-divider" />
+                  </>
                 )}
 
                 {adminMeta?.groups.map((group) => {
+                  const GroupIcon = group.icon;
                   const isCollapsed = Boolean(collapsedGroups[group.id]) && !effectiveRailCollapsed;
+                  const hasActive = group.items.some((item) => item.to === activePath);
                   const groupPending = group.items.reduce(
                     (sum, item) => sum + (item.badgeKey ? adminSignals[item.badgeKey] || 0 : 0),
                     0,
                   );
                   return (
-                    <div className="adm-nav-group" key={group.id}>
+                    <div className={`adm-nav-group${hasActive ? " is-active-group" : ""}`} key={group.id}>
                       {!supportOnly && (
                         <button
                           type="button"
@@ -383,11 +389,12 @@ export default function AppShell({
                           aria-expanded={!isCollapsed}
                           onClick={() => toggleGroup(group.id)}
                         >
-                          <ChevronDown size={13} />
-                          <span>{group.label}</span>
+                          {GroupIcon && <GroupIcon size={16} strokeWidth={2} className="adm-nav-group-icon" />}
+                          <span className="adm-nav-group-label">{group.label}</span>
                           {isCollapsed && groupPending > 0 && (
                             <span className="adm-nav-group-count">{groupPending}</span>
                           )}
+                          <ChevronDown size={14} className="adm-nav-group-chevron" />
                         </button>
                       )}
                       {!isCollapsed && (

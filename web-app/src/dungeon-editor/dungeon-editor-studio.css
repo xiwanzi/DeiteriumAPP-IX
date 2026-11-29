@@ -36,8 +36,10 @@
   --text-scale: 1.02;
   --left-width: 264px;
   --right-width: 356px;
-  --font: inherit;
+  --font: "Noto Sans SC Variable", "Noto Sans SC", "Source Han Sans SC", -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font);
+  font-weight: 500;
 }
 
 :root:not([data-theme="dark"]) .dungeon-editor-studio {
