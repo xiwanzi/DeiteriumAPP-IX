@@ -21,6 +21,7 @@ import (
 
 	"github.com/xiwanzi/DeuteriumAPP/backend-next/internal/bridge"
 	"github.com/xiwanzi/DeuteriumAPP/backend-next/internal/config"
+	"github.com/xiwanzi/DeuteriumAPP/backend-next/internal/dungeoneditor"
 	"github.com/xiwanzi/DeuteriumAPP/backend-next/internal/identity"
 	"github.com/xiwanzi/DeuteriumAPP/backend-next/internal/store"
 )
@@ -53,6 +54,7 @@ type Server struct {
 	supplyExchangeRuns   sync.Map
 	supplyExchangeSlots  chan struct{}
 	supplyMailRuns       sync.Map
+	dungeons             *dungeoneditor.Runtime
 }
 
 func New(s *store.Store, c config.Config) *Server {
@@ -96,10 +98,14 @@ func New(s *store.Store, c config.Config) *Server {
 	server.supplyDone = make(chan struct{})
 	server.supplyExchangeSlots = make(chan struct{}, 4)
 	go server.supplyWorker()
+	server.initDungeonEditor()
 	return server
 }
 func (s *Server) Close() {
 	s.cancel()
+	if s.dungeons != nil {
+		s.dungeons.Close()
+	}
 	if s.supplyDone != nil {
 		<-s.supplyDone
 	}
@@ -128,6 +134,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerSupplyEditorPublication(mux)
 	s.registerSupplyArtwork(mux)
 	s.registerSupplyGame(mux)
+	s.registerDungeonEditor(mux)
 	s.registerPlayerNames(mux)
 	s.registerSocialV2(mux)
 	s.registerCatalogV2(mux)

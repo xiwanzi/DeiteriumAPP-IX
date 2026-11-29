@@ -1,0 +1,17 @@
+/* scoped */
+.dungeon-editor-studio {
+  .ui-select { display:inline-flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-width:0; min-height:30px; padding:5px 8px; border:1px solid var(--line); border-radius:6px; background:var(--field); color:var(--text); font:inherit; text-align:left; cursor:pointer; }
+  .ui-select > span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .ui-select > .icon { flex:none; width:12px; height:12px; color:var(--muted); }
+  .ui-select:hover:not(:disabled), .ui-select[aria-expanded=true] { border-color:var(--line-strong); background:var(--panel); }
+  .ui-select:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .ui-select:disabled { opacity:.55; cursor:default; }
+  &.ui-select-list, .ui-select-list { position:fixed; height:auto; min-height:0; width:auto; overflow:auto; overscroll-behavior:contain; box-sizing:border-box; padding:4px; margin:0; z-index:10000; border:1px solid var(--line-strong); border-radius:8px; background:var(--panel); color:var(--text); box-shadow:0 10px 28px rgba(15,23,42,.22); font:13px/1.45 var(--font,system-ui,sans-serif); scrollbar-width:thin; }
+  &.ui-select-list [role=option], .ui-select-list [role=option] { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:28px; box-sizing:border-box; padding:5px 8px; cursor:pointer; border-radius:5px; overflow-wrap:anywhere; }
+  &.ui-select-list [role=option].active, .ui-select-list [role=option].active { background:var(--hover); }
+  &.ui-select-list [role=option][aria-selected=true], .ui-select-list [role=option][aria-selected=true] { color:var(--accent); font-weight:600; }
+  &.ui-select-list [role=option] .icon, .ui-select-list [role=option] .icon { width:13px; height:13px; flex:none; }
+  &.ui-select-list [aria-disabled=true], .ui-select-list [aria-disabled=true] { color:var(--faint); cursor:default; }
+  .mode-switch .ui-select { max-width:240px; }
+  .dependency-add .ui-select,.mission-field-row .ui-select { flex:1; min-width:0; }
+}

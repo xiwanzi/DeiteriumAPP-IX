@@ -1,0 +1,183 @@
+/* ==========================================================================
+   Dungeon Editor Admin List & Full-Viewport Studio Shell
+   Scoped to .dungeon-admin, .dungeon-editor-host, and .dungeon-editor-shell
+   ========================================================================== */
+
+.dungeon-admin {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dungeon-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.dungeon-stat-card {
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: var(--adm-shadow-sm);
+}
+
+.dungeon-stat-label {
+  font-size: 12px;
+  color: var(--adm-muted);
+  font-weight: 500;
+}
+
+.dungeon-stat-card strong {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--adm-text);
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.dungeon-stat-card small {
+  font-size: 12px;
+  color: var(--adm-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dungeon-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--adm-sage-bg);
+  color: var(--adm-sage-fg);
+  font-size: 13px;
+  margin: 0;
+}
+
+.dungeon-list-loading,
+.dungeon-editor-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 48px 20px;
+  color: var(--adm-muted);
+  font-size: 14px;
+}
+
+.dungeon-editor-loading {
+  min-height: calc(100vh - 64px);
+}
+
+.dungeon-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.dungeon-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.dungeon-icon-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  background: var(--adm-active-bg);
+  color: var(--adm-active-fg);
+}
+
+.dungeon-name-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
+.dungeon-name-copy strong {
+  color: var(--adm-text);
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dungeon-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--adm-muted);
+}
+
+.dungeon-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.dungeon-sub {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--adm-muted);
+}
+
+.dungeon-meta-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+  color: var(--adm-text);
+}
+
+.dungeon-meta-cell small {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--adm-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dungeon-editor-host {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+/* Full-bleed workspace mode when editing a specific dungeon */
+.management-shell.dungeon-editor-shell .main-content {
+  max-width: none !important;
+  width: 100%;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.management-shell.dungeon-editor-shell .intervention-alert {
+  margin: 8px 16px;
+}
+
+@media (max-width: 960px) {
+  .dungeon-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .dungeon-summary {
+    grid-template-columns: 1fr;
+  }
+}

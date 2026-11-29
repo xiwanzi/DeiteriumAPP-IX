@@ -12,18 +12,25 @@ import {
   Ticket,
   Monitor,
   ShieldCheck,
+  ShieldAlert,
+  ShoppingBag,
+  Gamepad2,
+  Cpu,
+  SlidersHorizontal,
   Boxes,
   ScanEye,
   Keyboard,
   Award,
   Gift,
   Layers,
+  Map,
 } from "lucide-react";
 
 const ADMIN_DOMAINS = [
   {
     id: "support_risk",
     label: "客服与风控",
+    icon: ShieldAlert,
     description: "日常玩家来信、入服审核、争议处理与内容安全",
     items: [
       {
@@ -71,6 +78,7 @@ const ADMIN_DOMAINS = [
   {
     id: "commerce",
     label: "商城与运营",
+    icon: ShoppingBag,
     description: "官方商城目录、武器补给卡池、优惠与社区公告",
     items: [
       {
@@ -92,6 +100,15 @@ const ADMIN_DOMAINS = [
         shortDesc: "配置卡池、素材、票券账本与抽卡记录",
         icon: Gift,
         keywords: ["supply", "gacha", "pool", "bg", "buji", "kachi", "chouka", "补给", "卡池", "抽卡", "武器"],
+        allow: (all) => all,
+      },
+      {
+        to: "/admin?section=dungeons",
+        section: "dungeons",
+        label: "副本编辑器",
+        shortDesc: "编辑 PVE 副本场景、任务编排、实体预设与版本发布",
+        icon: Map,
+        keywords: ["dungeon", "pve", "editor", "fb", "fuben", "bianjiqi", "副本", "副本编辑器", "关卡", "场景", "无尽"],
         allow: (all) => all,
       },
       {
@@ -117,6 +134,7 @@ const ADMIN_DOMAINS = [
   {
     id: "players_game",
     label: "玩家与游戏",
+    icon: Gamepad2,
     description: "社区账号权限、游戏头衔、模型云库与云端键位",
     items: [
       {
@@ -160,6 +178,7 @@ const ADMIN_DOMAINS = [
   {
     id: "client_ai",
     label: "客户端与 AI",
+    icon: Cpu,
     description: "桌面启动器发布、App 图标切换与小祥 AI 配置",
     items: [
       {
@@ -194,6 +213,7 @@ const ADMIN_DOMAINS = [
   {
     id: "system_audit",
     label: "系统与审计",
+    icon: SlidersHorizontal,
     description: "游戏核心节点监控、邮件收发通道与全服审计追溯",
     items: [
       {
@@ -258,6 +278,7 @@ export function adminNavigation(permissions = []) {
     ...(all ? [["/admin?section=image-review", "图片审核", ScanEye]] : []),
     ["/merchant", "商店管理", Store],
     ...(all ? [["/admin?section=supply", "补给管理", Boxes]] : []),
+    ...(all ? [["/admin?section=dungeons", "副本编辑器", Map]] : []),
     ...(all ? [["/admin?section=coupons", "优惠券", Ticket], ["/admin?section=desktop-launcher", "启动器", Monitor]] : []),
     ...(all || permissions.includes("intervention.manage") ? [["/admin?section=interventions", "平台介入", Gavel]] : []),
     ...(all || permissions.includes("announcements.manage") ? [["/admin?section=announcements", "公告管理", Megaphone]] : []),

@@ -49,9 +49,17 @@
   --adm-shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.65);
 }
 
-/* ---------- Management Shell Layout & Sidebar ---------- */
+/* ---------- Management Shell Layout, Typography & Sidebar ---------- */
+.management-shell,
+.adm-palette-backdrop {
+  font-family:
+    "Noto Sans SC Variable", "Noto Sans SC", "Source Han Sans SC",
+    -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif;
+  font-weight: 500;
+}
+
 .management-shell {
-  --adm-sidebar-w: 248px;
+  --adm-sidebar-w: 252px;
 }
 
 .management-shell .sidebar {
@@ -148,44 +156,97 @@
 }
 
 .adm-nav-group {
-  margin-top: 8px;
+  margin-top: 4px;
 }
 
 .adm-nav-group:first-child {
   margin-top: 2px;
 }
 
-.adm-nav-group-toggle {
-  width: 100%;
+/* 顶部快捷「常用固定」分区 */
+.adm-pinned-section {
+  margin-top: 8px;
+}
+
+.adm-pinned-heading {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 8px;
-  border-radius: 7px;
+  gap: 5px;
+  padding: 2px 10px 4px;
   font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.03em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   color: var(--adm-muted);
+  opacity: 0.85;
+}
+
+.adm-pinned-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* 一级业务域标题：字号 14px > 二级 12.5px，高对比主色 + 左侧领域图标 + 右侧折叠箭头 */
+.adm-nav-group-toggle {
+  width: 100%;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--adm-text);
   text-align: left;
+  transition: background 0.14s, color 0.14s;
 }
 
 .adm-nav-group-toggle:hover {
-  color: var(--adm-text);
   background: var(--adm-hover);
 }
 
-.adm-nav-group-toggle > svg {
-  transition: transform 0.16s ease;
-  opacity: 0.7;
+.adm-nav-group-icon {
+  flex-shrink: 0;
+  color: var(--adm-muted);
+  transition: color 0.14s;
 }
 
-.adm-nav-group-toggle[aria-expanded="false"] > svg {
+.adm-nav-group-toggle:hover .adm-nav-group-icon,
+.adm-nav-group.is-active-group .adm-nav-group-icon {
+  color: var(--adm-active-fg);
+}
+
+.adm-nav-group.is-active-group .adm-nav-group-toggle {
+  color: var(--adm-text);
+}
+
+.adm-nav-group-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-nav-group-chevron {
+  flex-shrink: 0;
+  color: var(--adm-muted);
+  opacity: 0.72;
+  transition: transform 0.18s ease, opacity 0.14s;
+}
+
+.adm-nav-group-toggle:hover .adm-nav-group-chevron {
+  opacity: 1;
+}
+
+.adm-nav-group-toggle[aria-expanded="false"] .adm-nav-group-chevron {
   transform: rotate(-90deg);
 }
 
 .adm-nav-group-count {
-  margin-left: auto;
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 999px;
@@ -194,11 +255,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 二级导航容器：清晰左缩进 + 轻树形垂直引导线 */
 .adm-nav-group-items {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-top: 2px;
+  margin: 2px 0 6px 17px;
+  padding-left: 11px;
+  border-left: 1.5px solid var(--adm-border);
 }
 
 .adm-nav-row {
@@ -208,18 +272,32 @@
   gap: 2px;
 }
 
+/* 二级菜单项：12.5px Medium、31px 紧凑高度、次色文字 */
 .management-shell .sidebar nav a {
+  position: relative;
   flex: 1;
   min-width: 0;
-  min-height: 35px;
-  height: 35px;
-  padding: 0 10px;
-  border-radius: 8px;
-  font-size: 13px;
+  min-height: 31px;
+  height: 31px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: 12.5px;
   font-weight: 500;
-  gap: 9px;
+  gap: 8px;
   color: var(--adm-muted);
   transition: background 0.14s, color 0.14s;
+}
+
+/* 顶级独立项（工作台总览）：与一级业务域同级（14px / 600 / 36px） */
+.management-shell .sidebar nav a.adm-nav-top-link {
+  min-height: 36px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 9px;
+  color: var(--adm-text);
 }
 
 .management-shell .sidebar nav a:hover {
@@ -230,13 +308,21 @@
 .management-shell .sidebar nav a.active {
   background: var(--adm-active-bg);
   color: var(--adm-active-fg);
-  font-weight: 620;
+  font-weight: 600;
 }
 
 .management-shell .sidebar nav a.active::before {
   left: -10px;
-  height: 18px;
-  width: 3px;
+  height: 16px;
+  width: 2.5px;
+  border-radius: 99px;
+}
+
+.adm-nav-group-items .adm-nav-row > a.active::before {
+  left: -13px;
+  height: 16px;
+  width: 2.5px;
+  border-radius: 99px;
 }
 
 .management-shell .sidebar nav a > span {
@@ -359,6 +445,7 @@
   .management-shell.adm-rail-collapsed .adm-sidebar-quick-jump > kbd,
   .management-shell.adm-rail-collapsed .adm-nav-group-toggle,
   .management-shell.adm-rail-collapsed .adm-pinned-section,
+  .management-shell.adm-rail-collapsed .adm-nav-divider,
   .management-shell.adm-rail-collapsed .sidebar nav a > span,
   .management-shell.adm-rail-collapsed .adm-nav-pin,
   .management-shell.adm-rail-collapsed .admin-nav > span,
@@ -392,6 +479,12 @@
   .management-shell.adm-rail-collapsed .adm-nav-group:first-of-type {
     border-top: 0;
     padding-top: 0;
+  }
+
+  .management-shell.adm-rail-collapsed .adm-nav-group-items {
+    margin: 0;
+    padding-left: 0;
+    border-left: 0;
   }
 
   .management-shell.adm-rail-collapsed .adm-nav-row {

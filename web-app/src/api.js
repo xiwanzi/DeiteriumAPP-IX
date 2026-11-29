@@ -212,6 +212,27 @@ export class DeuteriumClient {
     this.#csrf = "";
     this.chatMediaSession?.stop(); this.chatMediaSession = null;
   }
+  async dungeonEditorFetch(path, init = {}) {
+    if (!path.startsWith("/api/v1/admin/dungeon-editor/") || path.includes("://"))
+      throw new ApiError("只允许本站副本编辑器 API 请求");
+    const headers = new Headers(init.headers || {});
+    const method = (init.method || "GET").toUpperCase();
+    if (!["GET", "HEAD"].includes(method) && this.#csrf) {
+      headers.set("X-CSRF-Token", this.#csrf);
+    }
+    const response = await this.fetch(path, {
+      ...init,
+      method,
+      headers,
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    if (response.status === 401) {
+      this.clear();
+      this.onUnauthorized();
+    }
+    return response;
+  }
   history(before, signal) {
     return this.request(
       `/api/v1/chat/messages?limit=50${before ? `&before=${encodeURIComponent(before)}` : ""}`,

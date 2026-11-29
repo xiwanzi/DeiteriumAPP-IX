@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/xiwanzi/DeuteriumAPP/backend-next/internal/config"
+	"github.com/xiwanzi/DeuteriumAPP/backend-next/internal/dungeoneditor"
 )
 
 var supplyCatalogClient = &http.Client{Timeout: 12 * time.Second}
@@ -177,6 +178,14 @@ func (s *Server) adminSupplyItemCatalog(w http.ResponseWriter, r *http.Request) 
 		failure(w, r, 400, "INVALID_INPUT", "查询参数过长。")
 		return
 	}
+	if s.dungeons != nil && s.dungeons.Catalog != nil {
+		if _, err := s.admin(r, "platform.admin"); err != nil {
+			failError(w, r, err)
+			return
+		}
+		v2Success(w, r, s.dungeons.Catalog.Items(query, category, page))
+		return
+	}
 	params := url.Values{}
 	params.Set("query", query)
 	params.Set("page", strconv.Itoa(page))
@@ -190,6 +199,19 @@ func (s *Server) adminSupplyItemPreviews(w http.ResponseWriter, r *http.Request)
 		failure(w, r, 400, "INVALID_INPUT", "物品预览请求无效。")
 		return
 	}
+	if s.dungeons != nil && s.dungeons.Catalog != nil {
+		if _, err := s.admin(r, "platform.admin"); err != nil {
+			failError(w, r, err)
+			return
+		}
+		var stacks []dungeoneditor.ItemStack
+		if err := json.Unmarshal(raw, &stacks); err != nil || len(stacks) > 12 {
+			failure(w, r, 400, "INVALID_INPUT", "物品预览请求无效。")
+			return
+		}
+		v2Success(w, r, s.dungeons.Catalog.ItemPreviews(stacks))
+		return
+	}
 	s.proxyItemCatalog(w, r, http.MethodPost, "/api/v1/web/dungeons/item-previews", raw)
 }
 
@@ -197,6 +219,14 @@ func (s *Server) adminSupplyCompatibleGuns(w http.ResponseWriter, r *http.Reques
 	attachment := strings.TrimSpace(r.URL.Query().Get("attachment"))
 	if attachment == "" || len(attachment) > 160 {
 		failure(w, r, 400, "INVALID_INPUT", "配件标识无效。")
+		return
+	}
+	if s.dungeons != nil && s.dungeons.Catalog != nil {
+		if _, err := s.admin(r, "platform.admin"); err != nil {
+			failError(w, r, err)
+			return
+		}
+		v2Success(w, r, s.dungeons.Catalog.CompatibleGuns(attachment))
 		return
 	}
 	params := url.Values{}

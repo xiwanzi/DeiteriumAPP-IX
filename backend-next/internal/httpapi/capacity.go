@@ -47,7 +47,7 @@ func (c *requestCapacity) budget(r *http.Request) *requestBudget {
 		return c.auth
 	case "GET /api/v1/chat/ws":
 		return c.realtime
-	case "GET /bridge/v1/connect":
+	case "GET /bridge/v1/connect", "GET /api/pve/editor/v1/events":
 		return c.core
 	case "POST /api/v1/ai/chat/stream":
 		return c.ai

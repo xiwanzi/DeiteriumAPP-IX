@@ -1,0 +1,83 @@
+@font-face {
+  font-family: "Source Han Sans SC Medium";
+  src: local("Source Han Sans SC Medium"), local("SourceHanSansSC-Medium"),
+       url("/fonts/source-han-sans-sc-medium-2.005.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #141414;
+  --panel: #1d1d1d;
+  --panel-alt: #222222;
+  --raised: #2c2c2c;
+  --hover: #333333;
+  --field: #171717;
+  --line: #303030;
+  --line-strong: #474747;
+  --text: #e7e7e7;
+  --muted: #a7a7a7;
+  --faint: #7d7d7d;
+  --selected: #3b3b3b;
+  --accent: #e6e6e6;
+  --danger: #e5a1a3;
+  --warning: #d8bc8b;
+  --success: #afc5b5;
+  --radius-sm: 4px;
+  --radius: 6px;
+  --radius-dialog: 8px;
+  --border-thin: 1px;
+  --border-control: 2px;
+  --border-focus: 2.5px;
+  --text-scale: 1.2;
+  --left-width: 260px;
+  --right-width: 356px;
+  --font: "Source Han Sans SC Medium", "Microsoft YaHei UI", sans-serif;
+  --mono: var(--font);
+  font-synthesis-weight: none;
+}
+* { box-sizing: border-box; }
+html,body { margin:0; width:100%; height:100%; overflow:hidden; }
+body { font:500 calc(13px * var(--text-scale))/1.5 var(--font); background:var(--bg); color:var(--text); }
+button,input,select,textarea { font:inherit; }
+code,kbd,pre,samp { font-family:var(--font); }
+button { color:inherit; cursor:pointer; }
+button:disabled { opacity:.36; cursor:not-allowed; }
+button,a,input,textarea,select { -webkit-tap-highlight-color:transparent; }
+button:focus-visible,a:focus-visible { outline:var(--border-focus) solid var(--accent); outline-offset:2px; }
+a { color:inherit; text-decoration:none; }
+button { background:none; border:0; }
+input,select,textarea { color:var(--text); min-width:0; }
+::selection { background:#555d6b; }
+::-webkit-scrollbar { width:7px; height:7px; }
+::-webkit-scrollbar-thumb { background:#454a54; border:var(--border-control) solid var(--panel); border-radius:4px; }
+::-webkit-scrollbar-track { background:transparent; }
+[hidden] { display:none !important; }
+.icon { width:17px; height:17px; flex:none; display:inline-block; vertical-align:middle; }
+.icon.small { width:14px; height:14px; }
+.muted { color:var(--muted); }
+.faint { color:var(--faint); }
+.danger { color:var(--danger); }
+.warning { color:var(--warning); }
+.mono { font-family:var(--mono); font-size:calc(11px * var(--text-scale)); }
+.ellipsis { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.button { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:32px; padding:5px 11px; border:var(--border-control) solid transparent; border-radius:var(--radius-sm); white-space:nowrap; line-height:calc(18px * var(--text-scale)); }
+.button:hover:not(:disabled) { background:var(--hover); }
+.button.quiet { background:var(--panel-alt); }
+.button.outlined { border-color:var(--line-strong); }
+.button.primary { background:var(--accent); color:#191c20; font-weight:600; }
+.button.primary:hover:not(:disabled) { background:#fff; }
+.button.danger:hover { background:#493034; }
+.button.small { min-height:28px; padding:3px 8px; font-size:calc(12px * var(--text-scale)); }
+.icon-button { width:30px; height:30px; padding:6px; display:inline-flex; align-items:center; justify-content:center; border-radius:var(--radius-sm); color:var(--muted); flex:none; }
+.icon-button:hover:not(:disabled),.icon-button.active { color:var(--text); background:var(--hover); }
+.icon-button svg { width:17px; height:17px; }
+.badge { display:inline-flex; align-items:center; gap:4px; padding:2px 6px; border-radius:3px; background:#333333; color:#cccccc; font-size:calc(10px * var(--text-scale)); line-height:calc(16px * var(--text-scale)); white-space:nowrap; }
+.badge.outline { border:var(--border-control) solid var(--line-strong); background:none; padding:0 5px; }
+kbd { color:var(--faint); font:calc(10px * var(--text-scale)) var(--mono); padding:2px 4px; border-radius:3px; border:var(--border-control) solid var(--line); white-space:nowrap; }
+.empty { padding:28px 20px; text-align:center; color:var(--muted); }
+.empty .icon { width:32px; height:32px; color:var(--faint); margin-bottom:12px; }
+.empty h3 { margin:0 0 8px; color:var(--text); font-size:calc(14px * var(--text-scale)); font-weight:500; }
+.empty p { font-size:calc(12px * var(--text-scale)); margin:0 0 16px; line-height:1.8; }
