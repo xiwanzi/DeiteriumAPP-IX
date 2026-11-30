@@ -1,0 +1,26 @@
+{
+  "host": "linux",
+  "root": "/var/backups/deuterium",
+  "sqlite": "/usr/bin/sqlite3",
+  "kopia": "/usr/local/bin/kopia",
+  "kopiaPasswordFile": "/etc/deuterium-backup/kopia.password",
+  "database": {
+    "client": "/usr/bin/mariadb",
+    "dump": "/usr/bin/mariadb-dump",
+    "defaultsFile": "/etc/deuterium-backup/database.cnf",
+    "host": "127.0.0.1",
+    "port": 3306,
+    "version": "10.5.REPLACE",
+    "sources": [
+      {
+        "role": "business",
+        "schema": "deuterium_business",
+        "anchors": [
+          "identities",
+          "core_events"
+        ]
+      }
+    ]
+  },
+  "cold": null
+}

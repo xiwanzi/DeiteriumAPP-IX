@@ -1,0 +1,30 @@
+{
+  "Rules": [
+    {
+      "ID": "deuterium-linux-cold-retention",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": "backups/cold/linux/"
+      },
+      "Expiration": {
+        "Days": 4
+      },
+      "AbortIncompleteMultipartUpload": {
+        "DaysAfterInitiation": 1
+      }
+    },
+    {
+      "ID": "deuterium-windows-cold-retention",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": "backups/cold/windows/"
+      },
+      "Expiration": {
+        "Days": 4
+      },
+      "AbortIncompleteMultipartUpload": {
+        "DaysAfterInitiation": 1
+      }
+    }
+  ]
+}
