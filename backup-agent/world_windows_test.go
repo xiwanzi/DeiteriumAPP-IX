@@ -7,6 +7,21 @@ import (
 	"time"
 )
 
+func TestVSSDevicePathMatchesActualNamespace(t *testing.T) {
+	if !shadowDevice.MatchString(`\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy18`) {
+		t.Fatal("rejected Win32_ShadowCopy.DeviceObject")
+	}
+	for _, path := range []string{
+		`\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy18`,
+		`\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy18\..\other`,
+		`E:\unrelated`,
+	} {
+		if shadowDevice.MatchString(path) {
+			t.Fatalf("accepted unexpected device path %q", path)
+		}
+	}
+}
+
 func TestWorldLeaseRejectsStaleReplyAndEarlyExpiry(t *testing.T) {
 	l := worldLease{"amiya", t.TempDir()}
 	if err := l.publish("reply", "world-b_20261129_040000 FROZEN"); err != nil {

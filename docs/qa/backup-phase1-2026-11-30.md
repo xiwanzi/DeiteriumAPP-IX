@@ -29,6 +29,7 @@ go build -trimpath .
 
 - 在隔离宿主机核对实际 MySQL 8.0.45 服务名，将该服务设为 Automatic，并设置 10/30/60 秒恢复动作。现有 MCSManager Daemon 的服务包装器先运行 `Test-McsmBoot.ps1 -WaitForMySql`，其服务依赖包含真实 MySQL 服务。脚本依据 `AllowlistPath` 中四个实例 UUID 与实例配置验证启动名单。清单只需填写 `Velocity`、`Login`、`Amiya`、`Odyssey` 四个键。用 `Register-BackupAgent.ps1 -WhatIf` 检查依赖，再在隔离机注册延迟启动的代理服务。实际重启需验证 MCSManager 版本对 `eventTask.autoStart` 的行为。 [MCSManager 实例配置位置](https://docs.mcsmanager.com/ops/config_files.html#instance-data-location)
 - `worldPrototype` 初始关闭，只能手动运行。在隔离 Amiya 和 Odyssey 的 Core 配置分别指向代理目录下 `world-control/amiya` 和 `world-control/odyssey`，为节点运行身份与代理设置专属写权限。确认 MEK 停止且 `session.lock` 可以独占后，在 Windows 以具备 VSS 权限的服务身份执行 `run world`。两节点需完成 flush 并确认同一租约释放，Go 只归档 15 秒内创建的卷影。Core 的 watchdog 在游戏线程可执行的首个 tick 恢复 autosave。真实 Youer flush 的耗时、Mod 持久化一致性、VSS 容量和孤儿恢复均需在隔离 Windows 实测。 [Microsoft VSS 创建接口](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/vsswmi/create-method-in-class-win32-shadowcopy)
+- 可选的 `ops/backup/Measure-WorldBackup.ps1` 以 `-RunKind full` 或 `incremental` 包装 `run world`，输出同批次租约释放耗时、两节点 Paper tick 时长 P95/P99、E 盘平均传输时延、原始样本、VSS 差异区已用峰值及快照回执。空仓用于首轮，第二轮在相同仓库及源路径运行。缺少有效采样会将本次证据标记为失败。 [Paper tick 时长](https://jd.papermc.io/paper/1.15.0/com/destroystokyo/paper/event/server/ServerTickEndEvent.html) · [Windows 磁盘平均计时公式](https://learn.microsoft.com/en-us/previous-versions/ms938538%28v%3Dmsdn.10%29)
 - CoreProtect 精简模板只适用于隔离 Amiya。请按实际插件版本合入 MySQL 选择项。每日 04:45 可由 MCSManager 控制台调度 `co purge t:10d`。普通 purge 使用无 `#optimize` 的命令。审计库独立，不加入数据库备份清单。 [CoreProtect purge 命令](https://docs.coreprotect.net/commands/#co-purge)
 
 ## 核验结果与阶段依赖
@@ -46,5 +47,7 @@ go build -trimpath .
 | QA-9 | 中断导出后 Kopia 列表没有成功保存的快照 | S3 故障、杀进程、实盘空间不足时真实进服、背包保存、切服和邮件领取 |
 
 2026-11-30 16:19 RainS3 可列前缀，桶 Lifecycle、Object Lock 查询分别返回 `NoSuchLifecycleConfiguration`、`ObjectLockConfigurationNotFoundError`。测试在 `backups/cold/qa/` 保留一个 44 字节合成对象。删除权限和四天保留尚未验收。`ops/backup/s3-lifecycle.example.json` 提供两条限于备份端前缀的候选规则，需在目标桶核对并合入已有配置。
+
+2026-11-30 16:29 RainS3 已合入并读回核验两条规则。它们仅匹配 `backups/cold/linux/` 和 `backups/cold/windows/`，对象到期为 4 天，未完成分片清理为 1 天。应用前两前缀各有 0 个对象。四天实际到期与连续 3–5 天的体积记录仍待观察。
 
 已有仓库的 `components.lock.json` 是历史清单。Phase 2 必须从实际可取回制品建立当前运行版本清单。恢复实验应冻结所有业务写入和异步队列，再用同批次双侧数据库加 Login SQLite，在隔离环境核对订单、邮件、同步保存证明、余额及删除/撤销记录。实测登录并领取测试邮件后记录 RTO。

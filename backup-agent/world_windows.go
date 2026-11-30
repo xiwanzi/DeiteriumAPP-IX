@@ -23,7 +23,7 @@ type shadow struct {
 
 var (
 	shadowID     = regexp.MustCompile("^[{][0-9a-fA-F-]{36}[}]$")
-	shadowDevice = regexp.MustCompile(`^\\\?\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopy[0-9]+$`)
+	shadowDevice = regexp.MustCompile(`^\\\\\?\\GLOBALROOT\\Device\\HarddiskVolumeShadowCopy[0-9]+$`)
 )
 
 func windowsPowerShell(ctx context.Context, script string) ([]byte, error) {
@@ -266,6 +266,7 @@ func (a agent) captureWorlds(ctx context.Context, r *result, leases []worldLease
 	if leaseCtx.Err() != nil {
 		return elapsed, errors.New("world lease expired before verified release")
 	}
+	elapsed = time.Since(start)
 	for _, l := range leases {
 		if err := os.Remove(l.request()); err != nil {
 			return elapsed, err

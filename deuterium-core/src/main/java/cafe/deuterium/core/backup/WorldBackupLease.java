@@ -25,6 +25,7 @@ public final class WorldBackupLease implements AutoCloseable {
     private final Path directory;
     private final Object server;
     private final Method flush;
+    private final WorldBackupTickMeasurements measurements;
     private final AtomicReference<Control> control = new AtomicReference<>(new Control(null, ""));
     private final AtomicReference<Reply> reply = new AtomicReference<>();
     private final Map<World, Boolean> originalSaveState = new LinkedHashMap<>();
@@ -55,11 +56,13 @@ public final class WorldBackupLease implements AutoCloseable {
         if (flush.getReturnType() != boolean.class) {
             throw new NoSuchMethodException("unsupported server flush signature");
         }
+        this.measurements = new WorldBackupTickMeasurements(plugin, directory);
         this.diskTask = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::pollDisk, 1L, 1L);
         this.gameTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
     }
 
     private void pollDisk() {
+        measurements.poll();
         Path input = directory.resolve("request");
         Request pending = null;
         String release = "";
@@ -163,5 +166,6 @@ public final class WorldBackupLease implements AutoCloseable {
         diskTask.cancel();
         gameTask.cancel();
         thaw("FAILED");
+        measurements.close();
     }
 }
