@@ -1133,10 +1133,11 @@ export function createMockBackupBackend() {
 
 export function createBackupApi(client, { forceMock = false } = {}) {
   const mock = new MockBackupBackend();
+  const allowPreview = import.meta.env?.DEV === true;
   let usingMock = Boolean(forceMock);
 
   const callOrFallback = async (realCall, mockCall) => {
-    if (usingMock || !client?.request) {
+    if (usingMock || (allowPreview && !client?.request)) {
       usingMock = true;
       return { data: await mockCall(), isMock: true };
     }
@@ -1144,7 +1145,7 @@ export function createBackupApi(client, { forceMock = false } = {}) {
       const res = await realCall();
       return { data: res?.data ?? res, isMock: false };
     } catch (err) {
-      if (err?.status === 404 || err?.status === 501 || err?.code === "NOT_FOUND") {
+      if (allowPreview && (err?.status === 404 || err?.status === 501 || err?.code === "NOT_FOUND")) {
         usingMock = true;
         return { data: await mockCall(), isMock: true };
       }

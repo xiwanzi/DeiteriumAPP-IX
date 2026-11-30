@@ -576,7 +576,7 @@ export default function AppShell({
             )}
             <button className="demo-badge" onClick={onAbout}>
               <span />
-              Deuterium · 2.0.46
+              Deuterium · 2.0.51
             </button>
             {!managing && path !== "/" && (
               <button className="top-search" onClick={openSearch} aria-label={searchLabel}>
@@ -621,7 +621,7 @@ export default function AppShell({
               让热爱，自在相连。
             </span>
             <span>
-              Web 2.0.46 <b>·</b> Deuterium ID
+              Web 2.0.51 <b>·</b> Deuterium ID
             </span>
           </footer>
         )}

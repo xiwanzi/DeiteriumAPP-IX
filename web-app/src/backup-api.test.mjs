@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { computeRegionFiles, createMockBackupBackend } from "./backup-api.js";
+import { computeRegionFiles, createBackupApi, createMockBackupBackend } from "./backup-api.js";
+
+test("production backup API does not substitute demo records after an HTTP error", async () => {
+  const error = Object.assign(new Error("endpoint not available"), { status: 404 });
+  const api = createBackupApi({ request: async () => { throw error; } });
+  await assert.rejects(() => api.overview(), (received) => received === error);
+  assert.equal(api.isMockMode(), false);
+});
 
 test("computeRegionFiles converts block coordinates into exact Anvil .mca region triples", () => {
   const res = computeRegionFiles({ x1: -10, z1: -10, x2: 10, z2: 10 });

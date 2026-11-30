@@ -63,11 +63,11 @@ const QA_STATUS_META = {
 
 export default function BackupManagement({ client, user }) {
   const permissions = user?.permissions || [];
-  const canManage = permissions.includes("platform.admin") || permissions.includes("backup.manage");
-  const canRollback = permissions.includes("platform.admin") || permissions.includes("backup.rollback");
+  const hasManage = permissions.includes("platform.admin") || permissions.includes("backup.manage");
+  const hasRollback = permissions.includes("platform.admin") || permissions.includes("backup.rollback");
 
   const api = useMemo(() => {
-    const forceMock = new URLSearchParams(location.search).get("backupMock") === "1";
+    const forceMock = import.meta.env.DEV && new URLSearchParams(location.search).get("backupMock") === "1";
     return createBackupApi(client, { forceMock });
   }, [client]);
 
@@ -79,6 +79,8 @@ export default function BackupManagement({ client, user }) {
 
   // Overview & Runs
   const [overview, setOverview] = useState(null);
+  const canManage = hasManage && (isMock || overview?.agents?.some((agent) => agent.status === "ONLINE"));
+  const canRollback = hasRollback && (isMock || overview?.assets?.some((asset) => asset.onlineRollbackEnabled));
   const [runsData, setRunsData] = useState({ items: [], batches: [] });
   const [runLayerFilter, setRunLayerFilter] = useState("ALL");
   const [triggerModalOpen, setTriggerModalOpen] = useState(false);
@@ -497,6 +499,7 @@ export default function BackupManagement({ client, user }) {
           );
         })}
         {isMock && <span className="bkp-tabbar-env">契约预览模式 · V2.4</span>}
+        {!isMock && overview && !canManage && !canRollback && <span className="bkp-tabbar-env">现网 · 只读</span>}
       </div>
 
       {/* ==================== TAB 1: OVERVIEW & SNAPSHOTS ==================== */}
