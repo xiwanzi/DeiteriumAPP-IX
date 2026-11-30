@@ -1,6 +1,7 @@
 package cafe.deuterium.core.game;
 
 import cafe.deuterium.core.config.CoreConfig;
+import cafe.deuterium.core.backup.PlayerInventoryBackup;
 import cafe.deuterium.core.items.InventoryCatalogCapture;
 import cafe.deuterium.core.items.EditorItemCatalog;
 import cafe.deuterium.core.mail.CoreMailbox;
@@ -22,6 +23,7 @@ import java.util.function.Supplier;
 
 public final class CommandDispatcher {
     private static final Set<String> EDITOR_ITEMS = Set.of("items.editor_import", "items.editor_archive");
+    private static final Set<String> BACKUP = Set.of("core.snapshot.inspect_in_game", "core.player.restore_inventory");
     private static final Set<String> TYPES = Set.of("player.resolve", "verification.deliver", "wallet.balance", "wallet.records", "wallet.transfer", "operation.query", "mailbox.create", "mailbox.query", "mailbox.revoke","wallet.escrow.reserve","wallet.escrow.bind","wallet.escrow.settle","wallet.escrow.refund","wallet.escrow.query", "items.inventory", "items.capture");
     private static final Set<String> READS = Set.of("player.resolve", "wallet.balance", "wallet.records", "operation.query", "mailbox.query","wallet.escrow.query", "items.inventory");
     private final Supplier<CoreConfig> config;
@@ -33,6 +35,7 @@ public final class CommandDispatcher {
     private final EconomyAccess economy;
     private final InventoryCatalogCapture items;
     private final EditorItemCatalog editorItems;
+    private final PlayerInventoryBackup backup;
     public CommandDispatcher(Supplier<CoreConfig> config, Supplier<CoreMailbox> mailbox, GameThread game, Sessions sessions,
                              PlayerStore players, RpcJournal journal, EconomyAccess economy) {
         this(config, mailbox, game, sessions, players, journal, economy, null);
@@ -44,9 +47,15 @@ public final class CommandDispatcher {
     public CommandDispatcher(Supplier<CoreConfig> config, Supplier<CoreMailbox> mailbox, GameThread game, Sessions sessions,
                              PlayerStore players, RpcJournal journal, EconomyAccess economy, InventoryCatalogCapture items,
                              EditorItemCatalog editorItems) {
+        this(config, mailbox, game, sessions, players, journal, economy, items, editorItems, null);
+    }
+    public CommandDispatcher(Supplier<CoreConfig> config, Supplier<CoreMailbox> mailbox, GameThread game, Sessions sessions,
+                             PlayerStore players, RpcJournal journal, EconomyAccess economy, InventoryCatalogCapture items,
+                             EditorItemCatalog editorItems, PlayerInventoryBackup backup) {
         this.config = config; this.mailbox = mailbox; this.game = game; this.sessions = sessions; this.players = players; this.journal = journal; this.economy = economy;
         this.items = items;
         this.editorItems = editorItems;
+        this.backup = backup;
     }
     public JsonObject execute(JsonObject request) {
         String operation = ""; boolean started = false;
@@ -54,7 +63,7 @@ public final class CommandDispatcher {
             Json.fields(request, "operationId", "command", "expiresAt", "payload");
             operation = Checks.operationId(Json.string(request, "operationId"));
             String type = Json.string(request, "command");
-            if (!TYPES.contains(type) && !EDITOR_ITEMS.contains(type)) throw new CoreFailure("COMMAND_NOT_ALLOWED", "不允许执行此远程操作。");
+            if (!TYPES.contains(type) && !EDITOR_ITEMS.contains(type) && !BACKUP.contains(type)) throw new CoreFailure("COMMAND_NOT_ALLOWED", "不允许执行此远程操作。");
             long expiry = Instant.parse(Json.string(request, "expiresAt")).toEpochMilli();
             JsonObject payload = request.getAsJsonObject("payload"); if (payload == null) throw CoreFailure.invalid("缺少请求内容。");
             boolean read = READS.contains(type);
@@ -94,6 +103,10 @@ public final class CommandDispatcher {
         }
     }
     private JsonObject invoke(String operation, String type, JsonObject payload, long deadline) throws Exception {
+        if (BACKUP.contains(type)) {
+            if (backup == null) throw new CoreFailure("COMMAND_NOT_ALLOWED", "本节点未启用玩家备份。");
+            return backup.execute(type, payload, deadline);
+        }
         if (type.startsWith("mailbox.")) return mailbox.get().execute(operation, type, payload);
         if (type.equals("items.inventory") || type.equals("items.capture")) {
             if (items == null) throw new CoreFailure("COMMAND_NOT_ALLOWED", "物品采集能力尚未就绪。");

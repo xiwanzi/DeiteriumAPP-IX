@@ -70,6 +70,9 @@ func (s *Server) coreCall(ctx context.Context, actor, client, node, command stri
 	}
 }
 func (s *Server) coreSpecial(ctx context.Context, node config.Node, c *websocket.Conn, e bridge.Envelope) (bool, error) {
+	if handled, err := s.backupCoreMessage(ctx, node, c, e); handled {
+		return true, err
+	}
 	switch e.Type {
 	case "core.status":
 		var status struct {
@@ -82,6 +85,8 @@ func (s *Server) coreSpecial(ctx context.Context, node config.Node, c *websocket
 			CompatibilityProfile string          `json:"compatibilityProfile"`
 			ChatMode             string          `json:"chatMode"`
 			PlayerDataReady      bool            `json:"playerDataReady"`
+			BackupInventoryReady bool            `json:"backupInventoryReady"`
+		BackupOfflineReady   bool            `json:"backupOfflineReady"`
 			PlayerDataProvider   string          `json:"playerDataProvider"`
 			Economy              bool            `json:"economy"`
 			EconomyAuthority     bool            `json:"economyAuthority"`

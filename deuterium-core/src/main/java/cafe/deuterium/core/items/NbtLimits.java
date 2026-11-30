@@ -13,8 +13,15 @@ public final class NbtLimits {
     private final Set<String> mods = new HashSet<>();
     private int tags;
     private String rootId = "";
-    private NbtLimits() { }
+    private final boolean inventorySnapshot;
+    private NbtLimits(boolean inventorySnapshot) { this.inventorySnapshot = inventorySnapshot; }
     public static Info inspect(byte[] data, int maxBytes) {
+        return inspect(data, maxBytes, false);
+    }
+    public static Info inspectPlayerSnapshot(byte[] data, int maxBytes) {
+        return inspect(data, maxBytes, true);
+    }
+    private static Info inspect(byte[] data, int maxBytes, boolean inventorySnapshot) {
         if (data == null || data.length == 0 || data.length > maxBytes) throw CoreFailure.invalid("物品快照为空或过大。");
         try {
             InputStream source = new ByteArrayInputStream(data);
@@ -22,7 +29,7 @@ public final class NbtLimits {
             try (DataInputStream input = new DataInputStream(new LimitedInput(source, MAX_EXPANDED))) {
                 if (input.readUnsignedByte() != 10) throw new IOException("root is not compound");
                 input.readUTF();
-                NbtLimits reader = new NbtLimits(); reader.tag(input, 10, 0, "");
+                NbtLimits reader = new NbtLimits(inventorySnapshot); reader.tag(input, 10, 0, "");
                 if (input.read() != -1 || reader.rootId.isEmpty()) throw new IOException("invalid item root");
                 return new Info(reader.rootId, Set.copyOf(reader.mods));
             }
@@ -48,8 +55,10 @@ public final class NbtLimits {
                     if (++tags > 100000) throw new IOException("NBT complexity limit");
                     String name = in.readUTF();
                     if (name.length() > 1024) throw new IOException("NBT key limit");
-                    if (path.endsWith("/components") && (name.equals("sophisticatedcore:storage_uuid") || name.equals("sophisticatedcore:contents_uuid")))
-                        throw new CoreFailure("ITEM_EXTERNAL_STORAGE_UNSUPPORTED", "该容器引用外部背包存储，不能仅复制物品 NBT；请保存未初始化的空容器，或使用内容展开适配。");
+                    if (path.endsWith("/components") && (name.equals("sophisticatedcore:storage_uuid") || name.equals("sophisticatedcore:contents_uuid"))) {
+                        if (!inventorySnapshot) throw new CoreFailure("ITEM_EXTERNAL_STORAGE_UNSUPPORTED", "该容器引用外部背包存储，不能仅复制物品 NBT；请保存未初始化的空容器，或使用内容展开适配。");
+                        mods.add("sophisticatedbackpacks");
+                    }
                     if (path.endsWith("/components") || path.endsWith("/ForgeCaps") || path.endsWith("/neoforge:attachments")) namespace(name);
                     if (name.equals("count") || name.equals("Count")) itemCount = true;
                     if (child == 8 && name.equals("id")) { id = in.readUTF(); if (depth == 0) rootId = id; }

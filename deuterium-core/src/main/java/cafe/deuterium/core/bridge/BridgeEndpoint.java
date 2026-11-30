@@ -12,4 +12,5 @@ public interface BridgeEndpoint {
     JsonObject status();
     JsonObject presence();
     void afterEventAcknowledged(String eventId);
+    default void backupSnapshotsPruned(java.util.List<String> snapshotIds) { }
 }

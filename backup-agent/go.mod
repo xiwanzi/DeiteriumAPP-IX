@@ -7,6 +7,7 @@ require (
 	github.com/aws/aws-sdk-go-v2 v1.39.3
 	github.com/aws/aws-sdk-go-v2/credentials v1.18.17
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.88.5
+	github.com/coder/websocket v1.8.15
 	github.com/klauspost/compress v1.18.2
 	golang.org/x/sys v0.39.0
 	gopkg.in/yaml.v3 v3.0.1

@@ -42,6 +42,7 @@ type DungeonEditorConfig struct {
 }
 
 type Config struct {
+	BackupAgents                []BackupAgent       `json:"backupAgents,omitempty"`
 	DungeonEditor               DungeonEditorConfig `json:"dungeonEditor,omitempty"`
 	SupplyEditorTokenSHA256     string              `json:"supplyEditorTokenSha256,omitempty"`
 	SupplyEditorNode            string      `json:"supplyEditorNode,omitempty"`
@@ -95,6 +96,9 @@ func Load(path string) (Config, error) {
 }
 
 func (c Config) Validate() error {
+	if err := c.validateBackupAgents(); err != nil {
+		return err
+	}
 	if c.YSMIdentityTokenSHA256 != "" {
 		v, err := hex.DecodeString(c.YSMIdentityTokenSHA256)
 		if err != nil || len(v) != 32 {
