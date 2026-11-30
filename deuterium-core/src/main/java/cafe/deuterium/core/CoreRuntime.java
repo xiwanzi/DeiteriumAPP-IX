@@ -1,6 +1,7 @@
 package cafe.deuterium.core;
 
 import cafe.deuterium.core.api.*;
+import cafe.deuterium.core.backup.PlayerInventoryBackup;
 import cafe.deuterium.core.bridge.*;
 import cafe.deuterium.core.config.CoreConfig;
 import cafe.deuterium.core.game.*;
@@ -47,6 +48,7 @@ public final class CoreRuntime implements AutoCloseable, BridgeEndpoint, Listene
     private final ChatEvents chatEvents;
     private final EconomyAccess economy = new EconomyAccess();
     private final CommandDispatcher commands;
+    private final PlayerInventoryBackup backupInventory;
     public final BridgeClient bridge;
     private volatile CoreMailbox mailbox = new UnavailableMailbox("独立邮箱未连接。");
     public CoreRuntime(JavaPlugin plugin, CoreConfig config) throws Exception {
@@ -76,9 +78,14 @@ public final class CoreRuntime implements AutoCloseable, BridgeEndpoint, Listene
         Bukkit.getPluginManager().registerEvents(new SystemAccountGuard(economy),plugin);
         mailbox = attachMailbox();
         initialized.add(mailbox);
+        PlayerInventoryBackup backup = null;
+        try { backup = PlayerInventoryBackup.open(plugin, this); }
+        catch (java.io.IOException | IllegalArgumentException error) { plugin.getLogger().warning("Player inventory backup unavailable: " + error.getMessage()); }
+        backupInventory = backup;
+        if (backupInventory != null) initialized.add(backupInventory);
         commands = new CommandDispatcher(settings::get, () -> mailbox, game, sessions, players, journal, economy,
                 new InventoryCatalogCapture(settings::get, sessions, this::inventoryAccess, game, codec, catalog),
-                new EditorItemCatalog(settings::get, game, codec, catalog));
+                new EditorItemCatalog(settings::get, game, codec, catalog), backupInventory);
         bridge = new BridgeClient(settings::get, outbox, this, workers, plugin.getLogger());
         playerEvents.onChange(bridge::presenceChanged);
         initialized.add(bridge);
@@ -154,12 +161,19 @@ public final class CoreRuntime implements AutoCloseable, BridgeEndpoint, Listene
         result.addProperty("sharedStorage", database.shared()); result.addProperty("inventoryDomain", config().inventoryDomain());
         result.addProperty("compatibilityProfile", config().compatibilityProfile()); result.addProperty("chatMode", chatEvents.mode());
         result.addProperty("playerDataReady", data != null && data.available());
+        if (backupInventory != null) {
+            result.addProperty("backupInventoryReady", backupInventory.ready());
+            result.addProperty("backupOfflineReady", backupInventory.offlineReady());
+        }
         result.addProperty("playerDataProvider", data == null ? "unavailable" : data.providerName());
         result.addProperty("economy", config().economyEnabled() && economy.available());
         result.addProperty("economyAuthority", config().nodeId().equals(config().economyAuthority()));
         result.add("mailbox", mailbox.capabilities()); return result;
     }
     @Override public void afterEventAcknowledged(String eventId) { mailbox.pumpEvents(); }
+    @Override public void backupSnapshotsPruned(java.util.List<String> ids) {
+        if (backupInventory != null) backupInventory.prune(ids);
+    }
     @EventHandler public void dependencyEnabled(PluginEnableEvent event) {
         if (event.getPlugin().getName().equals("DeuteriumMail")) { mailbox.close(); mailbox = attachMailbox(); }
         if (event.getPlugin().getName().equals("TrChat")) chatEvents.register();
@@ -172,6 +186,7 @@ public final class CoreRuntime implements AutoCloseable, BridgeEndpoint, Listene
     @Override public void close() {
         if (!closing.compareAndSet(false, true)) return;
         supplyChannel.close(); supplyDelivery.close(); supplyHttp.close();
+        if (backupInventory != null) backupInventory.close();
         gameChat.close(); bridge.close(); timer.shutdownNow(); game.close(); localData.disable(); mailbox.close();
         HandlerList.unregisterAll(plugin);
         Bukkit.getServicesManager().unregisterAll(plugin); workers.close(); sessions.clear();

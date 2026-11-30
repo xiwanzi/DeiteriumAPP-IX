@@ -1,0 +1,82 @@
+{
+  "host": "windows",
+  "root": "E:\\Deuterium_IX\\backups",
+  "sqlite": "E:\\Deuterium_IX\\backup-tools\\sqlite3.exe",
+  "kopia": "E:\\Deuterium_IX\\backup-tools\\kopia.exe",
+  "kopiaPasswordFile": "E:\\Deuterium_IX\\backup-secrets\\kopia.password",
+  "database": {
+    "client": "C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysql.exe",
+    "dump": "C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysqldump.exe",
+    "defaultsFile": "E:\\Deuterium_IX\\backup-secrets\\database.cnf",
+    "host": "127.0.0.1",
+    "port": 3306,
+    "version": "8.0.45",
+    "sources": [
+      {
+        "role": "sync",
+        "anchors": [
+          "dc_sync_sessions",
+          "dc_sync_save_receipts"
+        ],
+        "node": "amiya",
+        "file": "plugins/YouerModSync/config.yml",
+        "hostPath": "database.host",
+        "portPath": "database.port",
+        "schemaPath": "database.database",
+        "modePath": "database.type",
+        "mode": "mysql"
+      },
+      {
+        "role": "xconomy",
+        "anchors": [
+          "xconomy"
+        ],
+        "node": "amiya",
+        "file": "plugins/XConomy/database.yml",
+        "hostPath": "MySQL.host",
+        "portPath": "MySQL.port",
+        "schemaPath": "MySQL.database",
+        "modePath": "Settings.storage-type",
+        "mode": "MySQL"
+      },
+      {
+        "role": "core",
+        "anchors": [
+          "dc_schema",
+          "dc_commands"
+        ],
+        "node": "amiya",
+        "file": "plugins/DeuteriumCore/config.yml",
+        "hostPath": "storage.mysql.host",
+        "portPath": "storage.mysql.port",
+        "schemaPath": "storage.mysql.database",
+        "modePath": "storage.kind",
+        "mode": "mysql"
+      },
+      {
+        "role": "mail",
+        "anchors": [
+          "mail_deliveries",
+          "mail_delivery_operations"
+        ],
+        "node": "amiya",
+        "file": "plugins/DeuteriumMail/config.yml",
+        "hostPath": "storage.mysql.url",
+        "portPath": "storage.mysql.url",
+        "schemaPath": "storage.mysql.url",
+        "modePath": "storage.type",
+        "mode": "mysql"
+      }
+    ]
+  },
+  "nodes": {
+    "velocity": "E:\\isolated-fixture\\velocity",
+    "login": "E:\\isolated-fixture\\login",
+    "amiya": "E:\\isolated-fixture\\amiya",
+    "odyssey": "E:\\isolated-fixture\\odyssey",
+    "mek": "E:\\isolated-fixture\\mek"
+  },
+  "artifacts": "E:\\isolated-fixture\\components.lock.json",
+  "worldPrototype": false,
+  "cold": null
+}

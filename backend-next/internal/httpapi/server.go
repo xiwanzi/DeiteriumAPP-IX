@@ -29,6 +29,7 @@ import (
 var ErrForbidden = errors.New("forbidden")
 
 type Server struct {
+	backupAgents         backupAgentHub
 	keySecret            []byte
 	OfficialUUIDResolver func(context.Context, string) (store.AdmissionProfile, error)
 	GameAvatarResolver   func(context.Context, string) ([]byte, error)
@@ -120,6 +121,7 @@ type requestIDKey struct{}
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	s.registerBackups(mux)
 	s.registerReleasesV2(mux)
 	s.registerAssetsV2(mux)
 	s.registerChatMedia(mux)

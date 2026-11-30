@@ -1,11 +1,15 @@
 name: DeuteriumCore
-version: '1.0.9'
+version: '1.0.10'
 main: cafe.deuterium.core.DeuteriumCorePlugin
 api-version: '1.21'
 authors: [Deuterium]
 description: Item library, cluster bridge and controlled game integration for Deuterium.
 softdepend: [DeuteriumMail, TrChat, Vault, XConomy, LuckPerms, PlaceholderAPI]
 commands:
+  dcore:
+    description: 游戏内只读查看玩家背包快照
+    usage: /dcore snapshot inspect <id>
+    permission: deuterium.core.backup.inspect
   supplytickets:
     description: 补给票券余额、流水与管理
     usage: /supplytickets balance|history|add|take|remove|set
@@ -24,6 +28,7 @@ permissions:
       deuterium.core.reload: true
       deuterium.core.mail: true
       deuterium.core.economy: true
+      deuterium.core.backup.inspect: true
   deuterium.core.items.read: {default: op}
   deuterium.core.items.save: {default: op}
   deuterium.core.items.give: {default: op}
@@ -32,3 +37,4 @@ permissions:
   deuterium.core.reload: {default: op}
   deuterium.core.mail: {default: op}
   deuterium.core.economy: {default: op}
+  deuterium.core.backup.inspect: {default: op}

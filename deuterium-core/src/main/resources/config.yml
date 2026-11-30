@@ -4,6 +4,9 @@ node:
   cluster: deuterium-production
   inventory-domain: survival
   compatibility-profile: ix-main-1_21_1
+backup:
+  world-lease-directory: ''
+  inventory-directory: ''
 storage:
   kind: sqlite
   sqlite-file: core.db

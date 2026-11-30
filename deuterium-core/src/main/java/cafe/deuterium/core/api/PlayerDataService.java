@@ -12,6 +12,8 @@ import java.util.UUID;
 public interface PlayerDataService {
     boolean available();
     String providerName();
+    default boolean inventorySnapshotReady(Player player) { return false; }
+    default boolean supportsPendingInventoryRestore() { return false; }
     Lease acquire(Player player, String inventoryDomain, UUID operationId) throws Exception;
     /**
      * Thread-safe read-only lookup; never accesses a live Player or replays a grant.

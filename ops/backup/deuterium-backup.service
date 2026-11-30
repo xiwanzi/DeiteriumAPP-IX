@@ -1,0 +1,23 @@
+[Unit]
+Description=Deuterium protected backup scheduler
+After=network-online.target mariadb.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=deuterium-backup
+Group=deuterium-backup
+UMask=0077
+ExecStart=/usr/local/libexec/deuterium-backup-agent -config /etc/deuterium-backup/agent.json serve
+Nice=15
+IOSchedulingClass=idle
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/backups/deuterium
+
+[Install]
+WantedBy=multi-user.target

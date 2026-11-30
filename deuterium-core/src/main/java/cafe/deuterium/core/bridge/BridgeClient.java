@@ -26,6 +26,7 @@ public final class BridgeClient implements AutoCloseable {
     private final HttpClient http;
     private final AtomicBoolean ticking = new AtomicBoolean();
     private final AtomicLong generation = new AtomicLong();
+    private final ConcurrentHashMap<String, CompletableFuture<JsonObject>> pendingInventory = new ConcurrentHashMap<>();
     private volatile WebSocket socket;
     private volatile boolean welcomed, connecting, closed;
     private volatile long nextConnect, connectedAt, lastPong, lastPing, lastState, lastFlush;
@@ -37,6 +38,23 @@ public final class BridgeClient implements AutoCloseable {
     }
     public String state() { return state; }
     public boolean connected() { return welcomed && socket != null && !closed; }
+    public CompletableFuture<JsonObject> pendingInventoryRestore(java.util.UUID player) {
+        if (!connected() || pendingInventory.size() >= 64) {
+            return CompletableFuture.completedFuture(new JsonObject());
+        }
+        String request = Checks.id("bk_");
+        CompletableFuture<JsonObject> answer = new CompletableFuture<>();
+        pendingInventory.put(request, answer);
+        answer.whenComplete((result, error) -> pendingInventory.remove(request, answer));
+        workers.submit(() -> {
+            if (!answer.isDone()) send("core.player.restore_pending", request, Json.tree(java.util.Map.of("playerUuid", player.toString())));
+            return null;
+        }).exceptionally(error -> {
+            answer.complete(new JsonObject());
+            return null;
+        });
+        return answer.completeOnTimeout(new JsonObject(), 2, TimeUnit.SECONDS);
+    }
     private final java.util.concurrent.atomic.AtomicBoolean presenceDirty = new java.util.concurrent.atomic.AtomicBoolean(true);
     private long lastPresence;
     public void presenceChanged() { presenceDirty.set(true); tick(); }
@@ -107,7 +125,14 @@ public final class BridgeClient implements AutoCloseable {
             }
             case "core.event.result" -> {
                 String id = Checks.operationId(Json.string(payload, "eventId")); String result = Json.string(payload, "status");
-                if (result.equals("committed")) { outbox.acknowledged(id); endpoint.afterEventAcknowledged(id); }
+                if (result.equals("committed")) {
+                    outbox.acknowledged(id); endpoint.afterEventAcknowledged(id);
+                    if (payload.has("prunedSnapshotIds") && payload.get("prunedSnapshotIds").isJsonArray()) {
+                        endpoint.backupSnapshotsPruned(payload.getAsJsonArray("prunedSnapshotIds").asList().stream()
+                                .filter(v -> v.isJsonPrimitive() && v.getAsJsonPrimitive().isString())
+                                .map(com.google.gson.JsonElement::getAsString).limit(100).toList());
+                    }
+                }
                 else if (result.equals("rejected")) {
                     String code = payload.has("error") ? Json.string(payload.getAsJsonObject("error"), "code") : "REJECTED";
                     outbox.rejected(id, code.length() <= 64 ? code : "REJECTED");
@@ -121,6 +146,11 @@ public final class BridgeClient implements AutoCloseable {
                 send("chat.delivery.ack", Checks.id("ack_"), ack);
             }
             case "core.command" -> send("core.command.result", request, endpoint.command(payload));
+            case "core.player.restore_pending.result" -> {
+                if (request == null) throw new IllegalArgumentException("Backup request identifier required");
+                CompletableFuture<JsonObject> answer = pendingInventory.get(request);
+                if (answer != null) answer.complete(payload);
+            }
             case "chat.delivery.ack.result", "core.status.result", "core.presence.result" -> { }
             case "error" -> log.warning("后端未接受一条 Core 消息，请核对双方协议版本。");
             default -> throw new IllegalArgumentException("Unknown backend message type");
@@ -130,6 +160,7 @@ public final class BridgeClient implements AutoCloseable {
     private synchronized void disconnect(String reason) {
         generation.incrementAndGet(); WebSocket old = socket; socket = null; welcomed = false; connecting = false; state = reason;
         if (old != null) old.abort();
+        for (CompletableFuture<JsonObject> answer : pendingInventory.values()) answer.complete(new JsonObject());
         long backoff = Math.min(30000, 1000L << Math.min(failures++, 5));
         nextConnect = System.currentTimeMillis() + ThreadLocalRandom.current().nextLong(Math.max(500, backoff / 2), backoff + 1);
     }
