@@ -36,6 +36,7 @@ type settings struct {
 }
 
 type baseSettings struct {
+	LinuxStreamOnly   bool   `json:"linuxStreamOnly"`
 	Root              string `json:"root"`
 	Kopia             string `json:"kopia"`
 	KopiaPasswordFile string `json:"kopiaPasswordFile"`
@@ -58,19 +59,20 @@ type frame struct {
 }
 
 type phaseOneRun struct {
-	ID       string                       `json:"id"`
-	Batch    string                       `json:"batchId"`
-	Job      string                       `json:"job"`
-	Status   string                       `json:"status"`
-	Start    time.Time                    `json:"startedAt"`
-	End      *time.Time                   `json:"finishedAt"`
-	Free     int64                        `json:"freeBytes"`
-	Used     int64                        `json:"usedBytes"`
-	Snapshot *phaseOneSnapshot            `json:"snapshot"`
-	Worlds   map[string]*phaseOneSnapshot `json:"worlds"`
-	Metrics  map[string]int64             `json:"metrics"`
-	Database json.RawMessage              `json:"database"`
-	Error    string                       `json:"error"`
+	ID         string                       `json:"id"`
+	Batch      string                       `json:"batchId"`
+	Job        string                       `json:"job"`
+	Status     string                       `json:"status"`
+	Start      time.Time                    `json:"startedAt"`
+	End        *time.Time                   `json:"finishedAt"`
+	Free       int64                        `json:"freeBytes"`
+	Used       int64                        `json:"usedBytes"`
+	Snapshot   *phaseOneSnapshot            `json:"snapshot"`
+	Worlds     map[string]*phaseOneSnapshot `json:"worlds"`
+	Metrics    map[string]int64             `json:"metrics"`
+	Database   json.RawMessage              `json:"database"`
+	Error      string                       `json:"error"`
+	ColdSHA256 string                       `json:"coldSha256"`
 }
 
 type phaseOneSnapshot struct {
@@ -156,7 +158,8 @@ func load(file string) (*link, error) {
 	}
 	raw, err = os.ReadFile(c.AgentConfig)
 	var base baseSettings
-	if err != nil || json.Unmarshal(raw, &base) != nil || !filepath.IsAbs(base.Root) || !filepath.IsAbs(base.Kopia) {
+	if err != nil || json.Unmarshal(raw, &base) != nil || !filepath.IsAbs(base.Root) ||
+		((runtime.GOOS != "linux" || !base.LinuxStreamOnly) && !filepath.IsAbs(base.Kopia)) {
 		return nil, errors.New("cannot read Phase 1 backup configuration")
 	}
 	return &link{settings: c, base: base, token: token, active: make(chan struct{}, 1)}, nil
@@ -174,8 +177,12 @@ func (l *link) connect(ctx context.Context) error {
 	connection, stop := context.WithCancel(ctx)
 	defer stop()
 	c.SetReadLimit(32768)
+	capabilities := []string{"agent.run.trigger", "agent.snapshot.pin"}
+	if l.base.LinuxStreamOnly {
+		capabilities = []string{}
+	}
 	if err = write(connection, c, "agent.hello", "", map[string]any{
-		"protocolVersion": 1, "capabilities": []string{"agent.run.trigger", "agent.snapshot.pin"},
+		"protocolVersion": 1, "capabilities": capabilities,
 	}); err != nil {
 		return err
 	}
@@ -222,7 +229,9 @@ func (l *link) connect(ctx context.Context) error {
 			}
 			switch message.Type {
 			case "agent.run.trigger", "agent.snapshot.pin":
-				l.command(connection, c, message, wake)
+				if !l.base.LinuxStreamOnly {
+					l.command(connection, c, message, wake)
+				}
 			case "agent.run.report.result":
 				record := l.awaiting[message.RequestID]
 				var ack struct {
@@ -451,6 +460,8 @@ func (l *link) reportRun(ctx context.Context, c *websocket.Conn, row phaseOneRun
 		assets["config:windows"] = row.Snapshot
 	case "world":
 		assets["world:amiya"], assets["world:odyssey"] = row.Worlds["amiya"], row.Worlds["odyssey"]
+	case "cold":
+		assets["s3:"+runtime.GOOS] = nil
 	default:
 		return nil
 	}
@@ -478,6 +489,9 @@ func (l *link) reportRun(ctx context.Context, c *websocket.Conn, row phaseOneRun
 				}
 			}
 			record["kopiaSnapshotId"], record["logicalBytes"] = snap.ID, snap.Root.Summary.Size
+		}
+		if row.Job == "cold" && row.Status == "SUCCEEDED" {
+			record["logicalBytes"], record["deltaBytes"], record["sha256"] = row.Metrics["coldBytes"], row.Metrics["coldBytes"], row.ColdSHA256
 		}
 		request := fmt.Sprintf("r_%d_%d", time.Now().UnixNano(), len(l.awaiting))
 		if err := write(ctx, c, "agent.run.report", request, record); err != nil {
