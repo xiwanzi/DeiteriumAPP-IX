@@ -189,7 +189,11 @@ func (s *Server) backupAgentMessage(ctx context.Context, agent config.BackupAgen
 		}
 		switch in.Status {
 		case "SUCCEEDED":
-			if in.KopiaID == nil || len(*in.KopiaID) > 128 || *in.KopiaID == "" {
+			if strings.HasPrefix(in.Asset, "s3:") {
+				if in.KopiaID != nil || in.LogicalBytes <= 0 || len(in.SHA256) != 64 || strings.Trim(in.SHA256, "0123456789abcdef") != "" {
+					return bridge.ErrProtocol
+				}
+			} else if in.KopiaID == nil || len(*in.KopiaID) > 128 || *in.KopiaID == "" {
 				return bridge.ErrProtocol
 			}
 		case "FAILED", "REJECTED_LOW_SPACE", "RUNNING":

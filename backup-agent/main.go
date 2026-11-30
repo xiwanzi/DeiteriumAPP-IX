@@ -48,8 +48,14 @@ func entry(args []string) error {
 	defer cancel()
 	switch flags.Arg(0) {
 	case "prepare-repository":
+		if cfg.LinuxStreamOnly {
+			return errors.New("stream-only backup does not use a local repository")
+		}
 		return a.prepareRepository(ctx)
 	case "configure-repository":
+		if cfg.LinuxStreamOnly {
+			return errors.New("stream-only backup does not use a local repository")
+		}
 		return a.configureRepository(ctx)
 	case "preflight":
 		check, stop := context.WithTimeout(ctx, 30*time.Second)
@@ -58,7 +64,12 @@ func entry(args []string) error {
 		if err != nil {
 			return err
 		}
-		free, used, err := a.admit(max(64*mib, d.Bytes*4), 0)
+		var free, used int64
+		if cfg.LinuxStreamOnly {
+			free, err = freeBytes("/")
+		} else {
+			free, used, err = a.admit(max(64*mib, d.Bytes*4), 0)
+		}
 		if err != nil {
 			return err
 		}
@@ -81,6 +92,9 @@ func entry(args []string) error {
 		}
 		if cfg.Host == "linux" && job != "db" && job != "cold" {
 			return errors.New("Linux only runs db and cold jobs")
+		}
+		if cfg.LinuxStreamOnly && job != "cold" {
+			return errors.New("stream-only backup supports cold jobs only")
 		}
 		if *batch == "" {
 			*batch = batchID(time.Now())
@@ -163,7 +177,7 @@ func (a agent) due(now time.Time) []dueJob {
 	hour := now.Truncate(time.Hour)
 	slot := now.Truncate(30 * time.Minute)
 	var jobs []dueJob
-	if now.Sub(hour) < 5*time.Minute {
+	if !a.cfg.LinuxStreamOnly && now.Sub(hour) < 5*time.Minute {
 		jobs = append(jobs, dueJob{"db", hour})
 	}
 	if a.cfg.Host == "windows" {

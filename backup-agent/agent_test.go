@@ -28,6 +28,13 @@ func TestBatchAndSchedule(t *testing.T) {
 	if jobs := linux.due(at); len(jobs) != 2 || jobs[0].job != "db" || jobs[1].job != "cold" {
 		t.Fatalf("Linux jobs = %+v", jobs)
 	}
+	linux.cfg.LinuxStreamOnly = true
+	if jobs := linux.due(at); len(jobs) != 1 || jobs[0].job != "cold" {
+		t.Fatalf("Linux stream-only schedule = %+v", jobs)
+	}
+	if jobs := linux.due(at.Add(time.Hour)); len(jobs) != 0 {
+		t.Fatalf("Linux stream-only scheduled a local backup: %+v", jobs)
+	}
 	jobs := windows.due(at.Add(15 * time.Minute))
 	if len(jobs) != 1 || jobs[0].job != "cold" || batchID(jobs[0].at) != batchID(at) {
 		t.Fatalf("Windows jobs = %+v", jobs)

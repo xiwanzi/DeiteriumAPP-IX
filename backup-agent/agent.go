@@ -25,20 +25,21 @@ var (
 type agent struct{ cfg config }
 
 type result struct {
-	ID        string               `json:"id"`
-	Batch     string               `json:"batchId"`
-	Job       string               `json:"job"`
-	Pinned    bool                 `json:"pinned,omitempty"`
-	Status    string               `json:"status"`
-	Started   time.Time            `json:"startedAt"`
-	Finished  time.Time            `json:"finishedAt"`
-	FreeBytes int64                `json:"freeBytes"`
-	UsedBytes int64                `json:"usedBytes"`
-	Snapshot  *snapshot            `json:"snapshot,omitempty"`
-	Worlds    map[string]*snapshot `json:"worlds,omitempty"`
-	Database  *discoveredDB        `json:"database,omitempty"`
-	Metrics   map[string]int64     `json:"metrics,omitempty"`
-	Error     string               `json:"error,omitempty"`
+	ID         string               `json:"id"`
+	Batch      string               `json:"batchId"`
+	Job        string               `json:"job"`
+	Pinned     bool                 `json:"pinned,omitempty"`
+	Status     string               `json:"status"`
+	Started    time.Time            `json:"startedAt"`
+	Finished   time.Time            `json:"finishedAt"`
+	FreeBytes  int64                `json:"freeBytes"`
+	UsedBytes  int64                `json:"usedBytes"`
+	Snapshot   *snapshot            `json:"snapshot,omitempty"`
+	Worlds     map[string]*snapshot `json:"worlds,omitempty"`
+	Database   *discoveredDB        `json:"database,omitempty"`
+	Metrics    map[string]int64     `json:"metrics,omitempty"`
+	ColdSHA256 string               `json:"coldSha256,omitempty"`
+	Error      string               `json:"error,omitempty"`
 }
 
 type snapshot struct {
@@ -251,7 +252,7 @@ func (a agent) backup(ctx context.Context, r *result) (err error) {
 				func(ctx context.Context, w io.Writer) error { return tarFiles(ctx, w, files) })
 		}
 	case "cold":
-		return a.backupCold(ctx, r, false)
+		return a.backupCold(ctx, r, a.cfg.LinuxStreamOnly)
 	case "world":
 		return a.backupWorld(ctx, r)
 	default:

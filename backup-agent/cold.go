@@ -4,6 +4,8 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -181,6 +183,13 @@ func (a agent) backupCold(ctx context.Context, r *result, rootLow bool) error {
 	if _, err := body.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
+	hash := sha256.New()
+	if _, err := io.Copy(hash, body); err != nil {
+		return err
+	}
+	if _, err := body.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
 	r.Metrics = map[string]int64{"coldBytes": size, "s3ExistingBytes": remoteBytes}
 	upload, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
@@ -192,6 +201,7 @@ func (a agent) backupCold(ctx context.Context, r *result, rootLow bool) error {
 	if err != nil {
 		return fmt.Errorf("S3_UPLOAD_BLOCKED: %w", err)
 	}
+	r.ColdSHA256 = hex.EncodeToString(hash.Sum(nil))
 	return nil
 }
 

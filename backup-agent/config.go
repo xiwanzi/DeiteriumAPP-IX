@@ -35,6 +35,7 @@ type config struct {
 	Artifacts         string            `json:"artifacts"`
 	Cold              *coldConfig       `json:"cold"`
 	World             bool              `json:"worldPrototype"`
+	LinuxStreamOnly   bool              `json:"linuxStreamOnly,omitempty"`
 }
 
 type databaseConfig struct {
@@ -78,7 +79,14 @@ func loadConfig(path string) (config, error) {
 	if c.Host != runtime.GOOS {
 		return c, fmt.Errorf("configured host must match %s", runtime.GOOS)
 	}
-	for _, path := range []string{c.Root, c.SQLite, c.Kopia, c.Database.Client, c.Database.Dump, c.Database.DefaultsFile} {
+	if c.LinuxStreamOnly && (c.Host != "linux" || c.Cold == nil) {
+		return c, errors.New("stream-only backup requires Linux and a cold storage configuration")
+	}
+	paths := []string{c.Root, c.SQLite, c.Database.Client, c.Database.Dump, c.Database.DefaultsFile}
+	if !c.LinuxStreamOnly || c.Kopia != "" {
+		paths = append(paths, c.Kopia)
+	}
+	for _, path := range paths {
 		if !filepath.IsAbs(path) || strings.ContainsAny(path, "\r\n\"") {
 			return c, errors.New("backup root, executable and option file paths must be absolute")
 		}
