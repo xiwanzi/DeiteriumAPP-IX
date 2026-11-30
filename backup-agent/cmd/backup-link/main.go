@@ -30,6 +30,7 @@ type settings struct {
 	Endpoint    string `json:"endpoint"`
 	AgentID     string `json:"agentId"`
 	TokenFile   string `json:"tokenFile"`
+	LogFile     string `json:"logFile,omitempty"`
 	Agent       string `json:"agent"`
 	AgentConfig string `json:"agentConfig"`
 }
@@ -92,10 +93,28 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if l.LogFile != "" {
+		f, err := os.OpenFile(l.LogFile, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0600)
+		if err != nil {
+			log.Fatal("cannot open backup link log")
+		}
+		defer f.Close()
+		log.SetOutput(f)
+	}
+	if err := runBackupLink(l); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func runLinkConsole(l *link) {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	l.run(ctx)
+}
+
+func (l *link) run(ctx context.Context) {
 	for ctx.Err() == nil {
-		if err = l.connect(ctx); err != nil && ctx.Err() == nil {
+		if err := l.connect(ctx); err != nil && ctx.Err() == nil {
 			log.Print("backup link disconnected; reconnecting")
 		}
 		select {
@@ -123,6 +142,9 @@ func load(file string) (*link, error) {
 		if !filepath.IsAbs(path) {
 			return nil, errors.New("backup agent paths must be absolute")
 		}
+	}
+	if c.LogFile != "" && !filepath.IsAbs(c.LogFile) {
+		return nil, errors.New("backup link log path must be absolute")
 	}
 	secret, err := os.ReadFile(c.TokenFile)
 	if err != nil {
