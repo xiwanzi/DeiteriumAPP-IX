@@ -24,6 +24,7 @@ import {
   Gift,
   Layers,
   Map,
+  HardDrive,
 } from "lucide-react";
 
 const ADMIN_DOMAINS = [
@@ -226,6 +227,19 @@ const ADMIN_DOMAINS = [
         allow: (all, p) => all || p.includes("core.read"),
       },
       {
+        to: "/admin?section=backups",
+        section: "backups",
+        label: "灾备与回档",
+        shortDesc: "监控双机与 S3 备份水位，执行玩家背包、地图与全服回档",
+        icon: HardDrive,
+        keywords: ["backup", "rollback", "restore", "snapshot", "zb", "bf", "hd", "zaibei", "beifen", "huidang", "灾备", "备份", "回档", "背包", "地图", "快照"],
+        allow: (all, p) =>
+          all ||
+          p.includes("backup.read") ||
+          p.includes("backup.manage") ||
+          p.includes("backup.rollback"),
+      },
+      {
         to: "/admin?section=email",
         section: "email",
         label: "邮件系统",
@@ -289,6 +303,12 @@ export function adminNavigation(permissions = []) {
     ...(all ? [["/admin?section=ysm", "模型管理", Boxes], ["/admin?section=titles", "头衔管理", ShieldCheck], ["/admin?section=keybindings", "玩家键位", Keyboard]] : []),
     ...(all ? [["/admin?section=launcher-icon", "应用图标", Smartphone]] : []),
     ...(all || permissions.includes("core.read") ? [["/admin?section=core", "Core 管理", Server]] : []),
+    ...(all ||
+    permissions.includes("backup.read") ||
+    permissions.includes("backup.manage") ||
+    permissions.includes("backup.rollback")
+      ? [["/admin?section=backups", "灾备与回档", HardDrive]]
+      : []),
   ];
 }
 

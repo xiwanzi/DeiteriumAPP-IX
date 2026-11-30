@@ -8,13 +8,13 @@ import {
   matchAdminSearch,
 } from "./admin-navigation.js";
 
-test("platform admin receives all 19 modules grouped into 5 operational domains plus overview", () => {
+test("platform admin receives all 20 modules grouped into 5 operational domains plus overview", () => {
   const { groups, flatItems, hasOverview, supportOnly } = adminNavigationGroups(["platform.admin"]);
   assert.equal(supportOnly, false);
   assert.equal(hasOverview, true);
   assert.equal(groups.length, 5);
-  assert.equal(flatItems.length, 19);
-  assert.equal(adminNavigation(["platform.admin"]).length, 19);
+  assert.equal(flatItems.length, 20);
+  assert.equal(adminNavigation(["platform.admin"]).length, 20);
   // Every flat adminNavigation path appears in grouped navigation
   const groupedPaths = new Set(flatItems.map((i) => i.to));
   for (const [to] of adminNavigation(["platform.admin"])) {
@@ -26,6 +26,13 @@ test("platform admin receives all 19 modules grouped into 5 operational domains 
   assert.equal(matchAdminSearch(dungeons, "fb"), true);
   assert.equal(matchAdminSearch(dungeons, "副本编辑器"), true);
   assert.equal(matchAdminSearch(dungeons, "dungeon"), true);
+
+  const backups = flatItems.find((i) => i.section === "backups");
+  assert.equal(backups?.label, "灾备与回档");
+  assert.equal(backups?.groupId, "system_audit");
+  assert.equal(matchAdminSearch(backups, "hd"), true);
+  assert.equal(matchAdminSearch(backups, "备份"), true);
+  assert.equal(matchAdminSearch(backups, "backup"), true);
 });
 
 test("support-only agent sees only support ticket desk without overview clutter", () => {

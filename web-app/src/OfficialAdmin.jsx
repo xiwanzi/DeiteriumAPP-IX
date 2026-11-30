@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Plus, Upload, ArrowUp, ArrowDown, Trash2, Search, X, RefreshCw } from "lucide-react";
 import CoreAdmin from "./CoreAdmin.jsx";
+import BackupManagement from "./BackupManagement.jsx";
 import { Badge, Button, Empty, Field, Modal, PageHead } from "./components.jsx";
 import { ContentBlocks } from "./RemoteCollection.jsx";
 import { id } from "./format.js";
@@ -73,6 +74,12 @@ export default function OfficialAdmin({
       ? ["商店管理"]
       : []),
     ...(all || permissions.includes("core.read") ? ["Core 管理"] : []),
+    ...(all ||
+    permissions.includes("backup.read") ||
+    permissions.includes("backup.manage") ||
+    permissions.includes("backup.rollback")
+      ? ["灾备与回档"]
+      : []),
   ];
 
   const requested = {
@@ -92,6 +99,7 @@ export default function OfficialAdmin({
     accounts: "账号与权限",
     whitelist: "白名单管理",
     core: "Core 管理",
+    backups: "灾备与回档",
     coupons: "优惠券",
     "launcher-icon": "应用图标",
     "desktop-launcher": "启动器",
@@ -155,6 +163,8 @@ export default function OfficialAdmin({
         <AccountManagement client={client} user={user} />
       ) : tab === "Core 管理" ? (
         <CoreAdmin client={client} />
+      ) : tab === "灾备与回档" ? (
+        <BackupManagement client={client} user={user} />
       ) : tab === "公告管理" ? (
         <AnnouncementManagement client={client} />
       ) : tab === "平台介入" ? (

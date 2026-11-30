@@ -300,7 +300,7 @@ export default function ConnectedApp() {
     id: session.user.userId,
     name: ownProfile?.displayName || session.user.displayName || session.user.gameId,
     qq: session.user.qq,
-    admin: (session.user.permissions || session.permissions || []).some((permission) => ["core.read", "commerce.audit", "announcements.manage", "intervention.manage", "audit.read", "platform.admin", "support.manage", "ADMIN"].includes(permission)),
+    admin: (session.user.permissions || session.permissions || []).some((permission) => ["core.read", "backup.read", "backup.manage", "backup.rollback", "commerce.audit", "announcements.manage", "intervention.manage", "audit.read", "platform.admin", "support.manage", "ADMIN"].includes(permission)),
   };
   const openUnavailable = () => setModal({ type: "capability" });
   return (
