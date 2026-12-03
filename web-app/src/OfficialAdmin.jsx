@@ -18,6 +18,7 @@ import WhitelistManagement from "./WhitelistManagement.jsx";
 import KeybindingManagement from "./KeybindingManagement.jsx";
 import TitleManagement from "./TitleManagement.jsx";
 import SupplyManagement from "./SupplyManagement.jsx";
+import PassManagement from "./PassManagement.jsx";
 import DungeonEditorManagement from "./DungeonEditorManagement.jsx";
 import ImageReview from "./ImageReview.jsx";
 import YsmManagement from "./YsmCloudManagement.jsx";
@@ -53,6 +54,7 @@ export default function OfficialAdmin({
     ...(all
       ? [
           "补给管理",
+          "协议通行证",
           "副本编辑器",
           "小祥设置",
           "账号与权限",
@@ -85,6 +87,7 @@ export default function OfficialAdmin({
   const requested = {
     overview: "工作台总览",
     supply: "补给管理",
+    pass: "协议通行证",
     dungeons: "副本编辑器",
     keybindings: "玩家键位",
     "image-review": "图片审核",
@@ -137,6 +140,8 @@ export default function OfficialAdmin({
         />
       ) : tab === "补给管理" ? (
         <SupplyManagement client={client} user={user} />
+      ) : tab === "协议通行证" ? (
+        <PassManagement client={client} user={user} />
       ) : tab === "副本编辑器" ? (
         <DungeonEditorManagement client={client} navigate={navigate} search={search} />
       ) : tab === "玩家键位" ? (

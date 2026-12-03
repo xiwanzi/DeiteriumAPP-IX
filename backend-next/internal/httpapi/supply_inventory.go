@@ -172,10 +172,24 @@ func (s *Server) captureSupplyInventory(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var result struct {
-		Item store.ItemVersion `json:"item"`
+		Item         store.ItemVersion `json:"item"`
+		TemplateSnbt string            `json:"templateSnbt,omitempty"`
 	}
 	if err = CoreResult(op, &result); err != nil {
 		failError(w, r, err)
+		return
+	}
+	if result.TemplateSnbt != "" {
+		v2Success(w, r, map[string]any{
+			"itemRef":         result.Item.ItemRef,
+			"revision":        result.Item.Revision,
+			"itemId":          result.Item.ItemID,
+			"displayName":     result.Item.DisplayName,
+			"codec":           result.Item.Codec,
+			"inventoryDomain": result.Item.InventoryDomain,
+			"templateSnbt":    result.TemplateSnbt,
+			"item":            result.Item,
+		})
 		return
 	}
 	v2Success(w, r, result.Item)
@@ -185,7 +199,8 @@ func (s *Server) captureSupplyInventory(w http.ResponseWriter, r *http.Request) 
 // A later outbox delivery is an ordinary replay, including after a lost capture response.
 func (s *Server) acceptSupplyCaptureReceipt(ctx context.Context, node config.Node, op store.CoreOperation, data json.RawMessage) error {
 	var result struct {
-		Item json.RawMessage `json:"item"`
+		Item         json.RawMessage `json:"item"`
+		TemplateSnbt string          `json:"templateSnbt,omitempty"`
 	}
 	if bridge.Decode(data, &result) != nil {
 		return bridge.ErrProtocol

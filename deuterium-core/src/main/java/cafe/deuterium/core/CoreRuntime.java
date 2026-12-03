@@ -72,6 +72,9 @@ public final class CoreRuntime implements AutoCloseable, BridgeEndpoint, Listene
             Bukkit.getServicesManager().register(PlayerDataService.class, localData, plugin, ServicePriority.Lowest);
         }
         Bukkit.getServicesManager().register(ItemLibrary.class, new LibraryService(catalog, workers, config.namespace()), plugin, ServicePriority.Normal);
+        var passBridge = new cafe.deuterium.core.pass.PassBridgeService(settings::get, workers);
+        initialized.add(passBridge);
+        Bukkit.getServicesManager().register(PassEventReporter.class, passBridge, plugin, ServicePriority.Normal);
         chat = new ChatAccess(settings::get, outbox, inbox, game);
         chatEvents = new ChatEvents(plugin, settings::get, chat, workers); chatEvents.register();
         playerEvents = new PlayerEvents(sessions, players, workers); Bukkit.getPluginManager().registerEvents(playerEvents, plugin); playerEvents.initialize();
