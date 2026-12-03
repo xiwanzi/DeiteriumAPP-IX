@@ -20,6 +20,7 @@ func (s *Server) registerPassGame(mux *http.ServeMux) {
 	mux.HandleFunc("POST /bridge/v1/pass/events", s.passReportMetricEvent)
 	mux.HandleFunc("GET /bridge/v1/pass/events/pending", s.passPendingMetricEvents)
 	mux.HandleFunc("POST /bridge/v1/pass/events/ack", s.passAckMetricEvents)
+	mux.HandleFunc("POST /bridge/v1/pass/rewards/supply-ticket", s.passGrantSupplyTicket)
 }
 
 func (s *Server) authenticatePassNode(r *http.Request) (config.Node, error) {
@@ -177,4 +178,60 @@ func (s *Server) passAckMetricEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "acked": acked})
+}
+
+// Idempotently credits real weapon supply tickets (STANDARD / LIMITED) to the player's supply account.
+func (s *Server) passGrantSupplyTicket(w http.ResponseWriter, r *http.Request) {
+	node, err := s.authenticatePassNode(r)
+	if err != nil {
+		failError(w, r, err)
+		return
+	}
+	var in struct {
+		DeliveryKey string `json:"deliveryKey"`
+		PlayerUUID  string `json:"playerUuid"`
+		Currency    string `json:"currency"`
+		Amount      int64  `json:"amount"`
+		Reason      string `json:"reason"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&in); err != nil {
+		failure(w, r, 400, "PASS_TICKET_INVALID", "补给券发放请求格式无效。")
+		return
+	}
+	deliveryKey := strings.TrimSpace(in.DeliveryKey)
+	playerUUID := strings.ToLower(strings.TrimSpace(in.PlayerUUID))
+	currency := strings.ToUpper(strings.TrimSpace(in.Currency))
+	reason := strings.TrimSpace(in.Reason)
+	if reason == "" {
+		reason = "协议通行证补给券奖励"
+	}
+	if len([]rune(reason)) > 180 {
+		reason = string([]rune(reason)[:180])
+	}
+	if len(deliveryKey) < 6 || len(deliveryKey) > 180 || !identity.ValidUUID(playerUUID) ||
+		(currency != "STANDARD" && currency != "LIMITED") || in.Amount < 1 || in.Amount > 10000 {
+		failure(w, r, 400, "PASS_TICKET_INVALID", "补给券发放参数无效。")
+		return
+	}
+	reqID := "pass_tkt_" + store.Digest([]byte(deliveryKey))[:32]
+	rawAccount, err := s.Store.AdjustSupplyTickets(r.Context(), "pass:"+node.ID, store.SupplyAdjustment{
+		ClientRequestID: reqID,
+		PlayerUUID:      playerUUID,
+		Currency:        currency,
+		Action:          "add",
+		Amount:          in.Amount,
+		Reason:          reason,
+	}, false)
+	if err != nil {
+		catalogFailV2(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":        true,
+		"requestId": reqID,
+		"currency":  currency,
+		"amount":    in.Amount,
+		"account":   json.RawMessage(rawAccount),
+	})
 }
