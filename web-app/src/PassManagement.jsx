@@ -921,10 +921,14 @@ function PassRewardSlotModal({ client, user, slot, virtualAssets, onClose, onSav
       kind: asset.kind,
       name: asset.displayName,
       icon: asset.defaultIcon || old.icon,
+      itemId: asset.kind === "ITEM_TEMPLATE" ? (asset.itemId || "") : "",
+      itemRef: "",
+      templateSnbt: "",
       rarity: asset.defaultRarity || old.rarity,
       currency: asset.currency || "CREDIT",
-      assetKey: asset.assetKey,
-      permissionNode: asset.permissionNode || "",
+      assetKey: asset.kind === "VIRTUAL_ASSET" ? asset.assetKey : "",
+      permissionNode: asset.kind === "PERMISSION" ? (asset.permissionNode || "") : "",
+      deliveryMode: "INVENTORY",
       tooltip: asset.tooltip || "",
       count: asset.kind === "CURRENCY" ? 500 : asset.kind === "PLAYER_XP" ? 1000 : 1,
       amountCents: asset.kind === "CURRENCY" ? 500 * (asset.unitCents || 100) : 0,
@@ -944,7 +948,7 @@ function PassRewardSlotModal({ client, user, slot, virtualAssets, onClose, onSav
             <Backpack size={14} style={{ verticalAlign: "-2px", marginRight: 4 }} />从我的游戏背包选（实体/枪械）
           </button>
           <button type="button" className={sourceTab === "virtual" ? "active" : ""} onClick={() => setSourceTab("virtual")}>
-            <Coins size={14} style={{ verticalAlign: "-2px", marginRight: 4 }} />非实体虚拟资产库（信用点/经验/券/权限）
+            <Coins size={14} style={{ verticalAlign: "-2px", marginRight: 4 }} />快捷奖励库（经验卡 / 补给券 / 信用点 / 材料 / 权限）
           </button>
         </div>
 
@@ -973,6 +977,9 @@ function PassRewardSlotModal({ client, user, slot, virtualAssets, onClose, onSav
                     onClick={() => pickBagSlot(s)}
                   >
                     <strong style={{ fontSize: 12 }}>{s.name || s.itemId}</strong>
+                    {s.name && s.name !== s.itemId && (
+                      <span style={{ fontSize: 10, color: "#a1a1aa", wordBreak: "break-all" }}>{s.itemId}</span>
+                    )}
                     <span style={{ fontSize: 11, color: "#71717a" }}>{s.slot} · ×{s.amount}</span>
                     {s.mmoItem && <span style={{ fontSize: 10, color: "#2563eb" }}>MMO 物品（自动模板化防复制）</span>}
                     {!s.savable && <span style={{ fontSize: 10, color: "#dc2626" }}>{s.reason || "不可入库"}</span>}
@@ -986,7 +993,9 @@ function PassRewardSlotModal({ client, user, slot, virtualAssets, onClose, onSav
             {virtualAssets.map((a) => (
               <button key={a.assetKey} type="button" className="pass-bag-item" onClick={() => pickVirtualAsset(a)}>
                 <strong style={{ fontSize: 13 }}>{a.displayName}</strong>
-                <span style={{ fontSize: 11, color: "#71717a" }}>{KIND_LABELS[a.kind] || a.kind}</span>
+                <span style={{ fontSize: 11, color: "#71717a" }}>
+                  {KIND_LABELS[a.kind] || a.kind}{a.itemId ? ` · ${a.itemId}` : ""}
+                </span>
                 <span style={{ fontSize: 11, color: "#52525b" }}>{a.tooltip}</span>
               </button>
             ))}

@@ -158,6 +158,7 @@ type PassVirtualAsset struct {
 	DisplayName    string `json:"displayName"`
 	DefaultIcon    string `json:"defaultIcon"`
 	DefaultRarity  int    `json:"defaultRarity"`
+	ItemID         string `json:"itemId"`
 	Currency       string `json:"currency"`
 	UnitCents      int64  `json:"unitCents"`
 	PermissionNode string `json:"permissionNode"`
@@ -819,8 +820,18 @@ func (s *Store) currentPreviewSeason(ctx context.Context) (*PassSeason, string, 
 }
 
 func (s *Store) ListPassVirtualAssets(ctx context.Context) ([]PassVirtualAsset, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT asset_key,kind,display_name,default_icon,default_rarity,currency,unit_cents,permission_node,tooltip,enabled
-		FROM liveops_pass_virtual_assets WHERE enabled=TRUE ORDER BY asset_key`)
+	rows, err := s.DB.QueryContext(ctx, `SELECT asset_key,kind,display_name,default_icon,default_rarity,item_id,currency,unit_cents,permission_node,tooltip,enabled
+		FROM liveops_pass_virtual_assets WHERE enabled=TRUE
+		ORDER BY CASE
+			WHEN asset_key='credit' THEN 1
+			WHEN asset_key='supply_ticket_limited' THEN 2
+			WHEN asset_key='supply_ticket_standard' THEN 3
+			WHEN asset_key='weapon_xp_card_basic' THEN 4
+			WHEN asset_key='weapon_xp_card_advanced' THEN 5
+			WHEN asset_key='weapon_xp_card_rare' THEN 6
+			WHEN asset_key LIKE 'mat_%' THEN 7
+			ELSE 8
+		END, asset_key`)
 	if err != nil {
 		return nil, err
 	}
@@ -829,7 +840,7 @@ func (s *Store) ListPassVirtualAssets(ctx context.Context) ([]PassVirtualAsset, 
 	for rows.Next() {
 		var a PassVirtualAsset
 		if err := rows.Scan(&a.AssetKey, &a.Kind, &a.DisplayName, &a.DefaultIcon, &a.DefaultRarity,
-			&a.Currency, &a.UnitCents, &a.PermissionNode, &a.Tooltip, &a.Enabled); err != nil {
+			&a.ItemID, &a.Currency, &a.UnitCents, &a.PermissionNode, &a.Tooltip, &a.Enabled); err != nil {
 			return nil, err
 		}
 		out = append(out, a)

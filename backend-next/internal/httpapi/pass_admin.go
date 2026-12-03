@@ -337,6 +337,14 @@ func (s *Server) readPassOperatorBag(w http.ResponseWriter, r *http.Request) {
 	}
 	if resolvedUUID != "" {
 		if snap, err := s.Store.GetPassBagSnapshot(r.Context(), resolvedUUID); err == nil {
+			for i := range snap.Slots {
+				snap.Slots[i].Name = localizePassItemName(
+					snap.Slots[i].Name,
+					snap.Slots[i].ItemID,
+					snap.Slots[i].GunID,
+					snap.Slots[i].TemplateSnbt,
+				)
+			}
 			v2Success(w, r, map[string]any{
 				"channel":      "snapshot",
 				"playerUuid":   snap.OperatorUUID,
@@ -387,6 +395,11 @@ func (s *Server) tryReadLiveOperatorBag(ctx context.Context, actorID, query stri
 	if snapshot.PlayerUUID != player.PlayerUUID || snapshot.SessionEpoch != player.SessionEpoch || len(snapshot.Slots) > 41 {
 		return nil, player.PlayerUUID, bridge.ErrProtocol
 	}
+	for i := range snapshot.Slots {
+		if snapshot.Slots[i].ItemID != "" {
+			snapshot.Slots[i].Name = localizePassItemName(snapshot.Slots[i].Name, snapshot.Slots[i].ItemID, "", "")
+		}
+	}
 	return map[string]any{
 		"channel":      "live",
 		"playerUuid":   player.PlayerUUID,
@@ -397,7 +410,51 @@ func (s *Server) tryReadLiveOperatorBag(ctx context.Context, actorID, query stri
 	}, player.PlayerUUID, nil
 }
 
-// Reuses the exact same immutable items.capture RPC as supply inventory capture.
+// Reuses the exact same immutable items.capture RPC as supply inventory capture,
+// and enriches displayName with Simplified Chinese (zh_cn) localization.
 func (s *Server) capturePassOperatorBag(w http.ResponseWriter, r *http.Request) {
-	s.captureSupplyInventory(w, r)
+	rec := &passCaptureInterceptor{header: make(http.Header)}
+	s.captureSupplyInventory(rec, r)
+	for k, vals := range rec.header {
+		for _, v := range vals {
+			w.Header().Add(k, v)
+		}
+	}
+	status := rec.status
+	if status == 0 {
+		status = http.StatusOK
+	}
+	body := []byte(rec.body.String())
+	if status >= 200 && status < 300 {
+		var env map[string]any
+		if json.Unmarshal(body, &env) == nil {
+			if data, ok := env["data"].(map[string]any); ok {
+				rawName, _ := data["displayName"].(string)
+				itemID, _ := data["itemId"].(string)
+				snbt, _ := data["templateSnbt"].(string)
+				if itemID != "" {
+					zh := localizePassItemName(rawName, itemID, "", snbt)
+					data["displayName"] = zh
+					if nested, ok := data["item"].(map[string]any); ok {
+						nested["displayName"] = zh
+					}
+					if updated, err := json.Marshal(env); err == nil {
+						body = updated
+					}
+				}
+			}
+		}
+	}
+	w.WriteHeader(status)
+	_, _ = w.Write(body)
 }
+
+type passCaptureInterceptor struct {
+	header http.Header
+	status int
+	body   strings.Builder
+}
+
+func (p *passCaptureInterceptor) Header() http.Header         { return p.header }
+func (p *passCaptureInterceptor) WriteHeader(statusCode int)  { p.status = statusCode }
+func (p *passCaptureInterceptor) Write(b []byte) (int, error) { return p.body.Write(b) }
