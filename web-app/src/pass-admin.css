@@ -250,6 +250,128 @@
   font-size: 11px;
 }
 
+.pass-slot-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pass-slot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--line, #e4e4e7);
+  background: #fafafa;
+  color: #52525b;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1.4;
+}
+
+.pass-slot-chip:hover {
+  background: #18181b;
+  color: #fff;
+  border-color: #18181b;
+}
+
+.pass-slot-chip.is-paste {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: #fffbeb;
+  color: #b45309;
+}
+
+.pass-slot-chip.is-paste:hover {
+  background: #d97706;
+  color: #fff;
+  border-color: #d97706;
+}
+
+.pass-empty-split {
+  display: flex;
+  gap: 6px;
+  min-height: 62px;
+}
+
+.pass-empty-paste {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1.5px dashed var(--rarity-color, #d97706);
+  background: rgba(254, 243, 199, 0.28);
+  color: #18181b;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s ease, transform 0.12s ease;
+}
+
+.pass-empty-paste:hover {
+  background: rgba(254, 243, 199, 0.68);
+  transform: translateY(-1px);
+}
+
+.pass-empty-edit {
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px dashed var(--line, #d4d4d8);
+  background: var(--surface, #fff);
+  color: var(--muted, #71717a);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pass-empty-edit:hover {
+  border-color: #18181b;
+  color: #18181b;
+}
+
+.pass-clipboard-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  font-size: 13px;
+}
+
+.pass-clipboard-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pass-clipboard-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #52525b;
+}
+
+.pass-clipboard-qty input {
+  width: 78px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid #d4d4d8;
+  background: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .pass-rarity-tag {
   display: inline-flex;
   align-items: center;
