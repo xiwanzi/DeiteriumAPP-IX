@@ -118,6 +118,13 @@ func (s *Store) drawSupply(ctx context.Context, uuid, name string, in SupplyDraw
 		if _, err = tx.ExecContext(ctx, "UPDATE supply_ledger SET business_id=? WHERE player_uuid=? AND currency=? AND business_id=? AND business_type='DRAW'", order.ID, uuid, currency, in.ClientRequestID); err != nil {
 			return nil, err
 		}
+		// Record authoritative cross-server Protocol Pass supply draw progress (idempotent by order ID).
+		if _, err = tx.ExecContext(ctx, `INSERT IGNORE INTO liveops_pass_metric_events
+			(event_id,player_uuid,metric,delta,source_node,occurred_at,created_at)
+			VALUES (?,?,?,?,?,?,UTC_TIMESTAMP(6))`,
+			"supply_draw_"+order.ID, uuid, "supply_draws", in.Quantity, "supply-backend", now.UnixMilli()); err != nil {
+			return nil, err
+		}
 		var revealUntil *time.Time
 		if in.AwaitReveal {
 			deadline := now.Add(2 * time.Minute)

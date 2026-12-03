@@ -22,16 +22,13 @@ type passMetricOption struct {
 
 var passBuiltinMetrics = []passMetricOption{
 	{Metric: "days", Label: "累计登录天数", Unit: "天"},
-	{Metric: "pvp_matches", Label: "【跨服】完成 PVP 对局", Unit: "局"},
-	{Metric: "pvp_wins", Label: "【跨服】获得 PVP 胜利", Unit: "胜"},
-	{Metric: "pvp_kills", Label: "【跨服】PVP 击败玩家", Unit: "次"},
-	{Metric: "pve_clears", Label: "【跨服】通关 PVE 副本", Unit: "次"},
-	{Metric: "kills", Label: "击败生物数", Unit: "只"},
-	{Metric: "minutes", Label: "在线活跃时长", Unit: "分钟"},
-	{Metric: "chests", Label: "打开容器箱子", Unit: "次"},
-	{Metric: "meters", Label: "累计疾跑距离", Unit: "米"},
-	{Metric: "fish", Label: "钓鱼次数", Unit: "条"},
-	{Metric: "trades", Label: "村民交易次数", Unit: "次"},
+	{Metric: "pvp_matches", Label: "【跨服】游玩封锁战区对局", Unit: "局"},
+	{Metric: "pvp_wins", Label: "【跨服】赢得封锁战区胜利", Unit: "胜"},
+	{Metric: "pve_kills", Label: "【跨服】危险区内击杀残象", Unit: "只"},
+	{Metric: "pve_clears", Label: "【跨服】通关危险区副本", Unit: "次"},
+	{Metric: "supply_draws", Label: "【跨服】累计寻访（抽卡）", Unit: "次"},
+	{Metric: "credit_earned", Label: "【跨服】累计赚取信用点", Unit: "点"},
+	{Metric: "mod_upgrades", Label: "【文案占位】模组提升等级", Unit: "次"},
 }
 
 func (s *Server) registerPassAdmin(mux *http.ServeMux) {
