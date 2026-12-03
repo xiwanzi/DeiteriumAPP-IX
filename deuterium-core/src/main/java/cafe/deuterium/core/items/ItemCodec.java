@@ -14,7 +14,7 @@ public final class ItemCodec {
     public CatalogStore.Captured capture(String ref, ItemStack original, String overrideName, CoreConfig config) {
         mainThread();
         if (original == null || original.getType().isAir() || original.getAmount() < 1) throw CoreFailure.invalid("请手持要保存的物品。");
-        ItemStack unit = original.clone(); unit.setAmount(1);
+        ItemStack unit = MmoTemplateSanitizer.sanitize(original, config.maxItemBytes()).item();
         byte[] bytes = unit.serializeAsBytes();
         NbtLimits.Info info = NbtLimits.inspect(bytes, config.maxItemBytes());
         ItemStack restored = ItemStack.deserializeBytes(bytes);

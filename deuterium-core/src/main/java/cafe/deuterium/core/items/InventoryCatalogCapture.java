@@ -119,7 +119,16 @@ public final class InventoryCatalogCapture {
     private String reference(String operation) {
         return config.get().namespace() + ":supply_" + Checks.sha(operation.getBytes(StandardCharsets.UTF_8)).substring(0, 32);
     }
-    private static JsonObject result(ItemVersion item) { return Json.tree(Map.of("item", ItemMetadata.of(item))); }
+    private static JsonObject result(ItemVersion item) {
+        String templateSnbt = "";
+        try {
+            ItemStack restored = ItemStack.deserializeBytes(item.payload());
+            templateSnbt = MmoTemplateSanitizer.sanitize(restored, item.payload().length + 4096).templateSnbt();
+        } catch (Throwable ignored) {
+            // Non-primary thread or offline test without Bukkit unsafe serializer; templateSnbt stays optional.
+        }
+        return Json.tree(Map.of("item", ItemMetadata.of(item), "templateSnbt", templateSnbt));
+    }
     private static UUID operationUuid(String operation) { return UUID.nameUUIDFromBytes(operation.getBytes(StandardCharsets.UTF_8)); }
     private static UUID uuid(String value) {
         UUID uuid = UUID.fromString(value);

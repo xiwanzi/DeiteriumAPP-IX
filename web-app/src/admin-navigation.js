@@ -104,6 +104,15 @@ const ADMIN_DOMAINS = [
         allow: (all) => all,
       },
       {
+        to: "/admin?section=pass",
+        section: "pass",
+        label: "协议通行证",
+        shortDesc: "管理 60 级与循环赛季排期、三轨奖励品质、背包选物与预览发布",
+        icon: Award,
+        keywords: ["pass", "battlepass", "season", "txz", "tongxingzheng", "xieyi", "通行证", "协议通行证", "赛季"],
+        allow: (all) => all,
+      },
+      {
         to: "/admin?section=dungeons",
         section: "dungeons",
         label: "副本编辑器",
@@ -276,6 +285,7 @@ export const DEFAULT_PINNED_PATHS = [
   "/merchant",
   "/admin?section=accounts",
   "/admin?section=supply",
+  "/admin?section=pass",
 ];
 
 /**
@@ -292,6 +302,7 @@ export function adminNavigation(permissions = []) {
     ...(all ? [["/admin?section=image-review", "图片审核", ScanEye]] : []),
     ["/merchant", "商店管理", Store],
     ...(all ? [["/admin?section=supply", "补给管理", Boxes]] : []),
+    ...(all ? [["/admin?section=pass", "协议通行证", Award]] : []),
     ...(all ? [["/admin?section=dungeons", "副本编辑器", Map]] : []),
     ...(all ? [["/admin?section=coupons", "优惠券", Ticket], ["/admin?section=desktop-launcher", "启动器", Monitor]] : []),
     ...(all || permissions.includes("intervention.manage") ? [["/admin?section=interventions", "平台介入", Gavel]] : []),
