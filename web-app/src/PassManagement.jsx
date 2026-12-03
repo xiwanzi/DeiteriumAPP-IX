@@ -586,7 +586,7 @@ function PassSeasonEditor({
           2. 奖励矩阵（1–{maxLv} 级 + ∞ 循环）
         </button>
         <button type="button" className={editorTab === "tasks" ? "active" : ""} onClick={() => setEditorTab("tasks")}>
-          3. 通行证任务（暂缓接入）
+          3. 通行证任务（6周渐进 + 启程）
         </button>
       </nav>
 
@@ -645,12 +645,12 @@ function PassSeasonEditor({
                 onChange={(e) => onChange({ ...draft, loopXpStep: Number(e.target.value) || 0 })}
               />
             </Field>
-            <Field label="每日击杀经验上限">
+            <Field label="每日日常任务经验上限（默认 1000）">
               <input
                 type="number"
                 min={0}
                 value={draft.dailyKillXpCap}
-                onChange={(e) => onChange({ ...draft, dailyKillXpCap: Number(e.target.value) || 4000 })}
+                onChange={(e) => onChange({ ...draft, dailyKillXpCap: Number(e.target.value) || 1000 })}
               />
             </Field>
           </div>
@@ -814,18 +814,33 @@ function PassSeasonEditor({
       {editorTab === "tasks" && (
         <div className="pass-task-table">
           <div className="pass-notice">
-            当前阶段任务系统暂缓实际接入：你可以先留空任务，专注于编辑 1–{maxLv} 级 + ∞ 满级循环奖励并保存/发布；后续确定具体任务需求后将直接在代码中新增对应追踪逻辑。
+            周任务模板会按赛季开启时间自动分为 6 周（第一周～第六周）随时间逐步开放；当期任务与活动任务可留空。
           </div>
-          {(draft.tasks || []).length > 0 && (
-            <div style={{ display: "flex", justifyContent: "flex-end" }}>
-              <Button
-                secondary
-                onClick={() => onChange({ ...draft, tasks: [] })}
-              >
-                <Trash2 size={15} />清空暂存任务
-              </Button>
-            </div>
-          )}
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+            <Button
+              secondary
+              onClick={() =>
+                onChange({
+                  ...draft,
+                  tasks: [
+                    ...(draft.tasks || []),
+                    {
+                      id: `task_${makeId().slice(0, 8)}`,
+                      group: "week",
+                      title: "新任务",
+                      metric: "days",
+                      goal: 1,
+                      xp: 1000,
+                      route: "",
+                      permanentWeekly: false,
+                    },
+                  ],
+                })
+              }
+            >
+              <Plus size={15} />新增任务
+            </Button>
+          </div>
           {(draft.tasks || []).map((task, idx) => {
             const patchTask = (patch) => {
               const next = [...draft.tasks];

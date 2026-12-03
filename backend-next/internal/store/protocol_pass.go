@@ -26,7 +26,7 @@ const (
 	DefaultPassMaxLevel           = 60
 	DefaultPassXPPerLevel         = 1000
 	DefaultPassLoopXPStep         = 1000
-	DefaultPassDailyKillXPCap     = 4000
+	DefaultPassDailyKillXPCap     = 1000
 	DefaultPassKillXPPerMob       = 100
 	DefaultPassRationPriceCents   = 2000000 // 20,000 信用点
 	DefaultPassCustomPriceCents   = 6000000 // 60,000 信用点
