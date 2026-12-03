@@ -13,6 +13,8 @@ import {
   Save,
   Lock,
   Check,
+  ClipboardPaste,
+  X,
   Infinity as InfinityIcon,
 } from "lucide-react";
 import { Badge, Button, Empty, Field, Modal, PageHead } from "./components.jsx";
@@ -385,6 +387,7 @@ export default function PassManagement({ client, user }) {
           setLevelRange={setLevelRange}
           metrics={metrics}
           virtualAssets={virtualAssets}
+          modalOpen={!!slotEditor}
           onEditSlot={(slot) => setSlotEditor(slot)}
         />
       )}
@@ -467,10 +470,56 @@ function PassSeasonEditor({
   setLevelRange,
   metrics,
   virtualAssets,
+  modalOpen,
   onEditSlot,
 }) {
   const [copiedNode, setCopiedNode] = useState("");
+  const [copiedReward, setCopiedReward] = useState(null);
   const maxLv = Math.max(10, Number(draft.maxLevel || 60));
+
+  useEffect(() => {
+    if (!copiedReward || modalOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setCopiedReward(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [copiedReward, modalOpen]);
+
+  const copyReward = (reward) => {
+    if (!reward) return;
+    const clone = structuredClone(reward);
+    delete clone.level;
+    delete clone.track;
+    setCopiedReward(clone);
+  };
+
+  const updateCopiedCount = (rawValue) => {
+    const count = Math.max(1, Number(rawValue) || 1);
+    setCopiedReward((old) => {
+      if (!old) return old;
+      const unitCents = old.count > 0 && old.amountCents > 0 ? Math.round(old.amountCents / old.count) : 100;
+      return {
+        ...old,
+        count,
+        amountCents: old.kind === "CURRENCY" ? count * unitCents : old.amountCents,
+        playerXp: old.kind === "PLAYER_XP" ? count : old.playerXp,
+      };
+    });
+  };
+
+  const pasteRewardToSlot = ({ isLoop, level, track }) => {
+    if (!copiedReward) return;
+    const next = structuredClone(draft);
+    const entry = { ...structuredClone(copiedReward), level: isLoop ? 0 : level, track };
+    if (isLoop) {
+      next.loopRewards = { ...(next.loopRewards || {}), [track]: entry };
+    } else {
+      next.rewards = (next.rewards || []).filter((r) => !(r.level === level && r.track === track));
+      next.rewards.push(entry);
+    }
+    onChange(next);
+  };
 
   const rangeOptions = useMemo(() => {
     const out = [];
@@ -686,6 +735,33 @@ function PassSeasonEditor({
             ))}
           </div>
 
+          {copiedReward && (
+            <div className="pass-clipboard-bar" role="status">
+              <div className="pass-clipboard-info">
+                <ClipboardPaste size={16} color="#b45309" />
+                <span className="pass-rarity-tag" style={{ background: RARITY_COLOR[copiedReward.rarity] || "#9B9B9B" }}>
+                  {copiedReward.rarity}★
+                </span>
+                <strong>{copiedReward.name}</strong>
+                <label className="pass-clipboard-qty">
+                  粘贴数量
+                  <input
+                    type="number"
+                    min={1}
+                    value={copiedReward.count}
+                    onChange={(e) => updateCopiedCount(e.target.value)}
+                  />
+                </label>
+                <span style={{ fontSize: 12, color: "#78716c" }}>
+                  点击任意空位直接粘贴（跨分页有效），点击已有格右上角「覆盖」可替换，按 Esc 取消
+                </span>
+              </div>
+              <Button secondary onClick={() => setCopiedReward(null)}>
+                <X size={14} />清空剪贴板
+              </Button>
+            </div>
+          )}
+
           <div className="pass-matrix">
             <div className="pass-matrix-head">等级</div>
             {TRACKS.map((t) => (
@@ -703,6 +779,9 @@ function PassSeasonEditor({
                     <RewardCell
                       key={t.key}
                       reward={reward}
+                      copiedReward={copiedReward}
+                      onCopy={() => copyReward(reward)}
+                      onPaste={() => pasteRewardToSlot({ isLoop: true, level: 0, track: t.key })}
                       onClick={() => onEditSlot({ isLoop: true, level: 0, track: t.key, current: reward })}
                     />
                   );
@@ -718,6 +797,9 @@ function PassSeasonEditor({
                       <RewardCell
                         key={`${lv}:${t.key}`}
                         reward={reward}
+                        copiedReward={copiedReward}
+                        onCopy={() => copyReward(reward)}
+                        onPaste={() => pasteRewardToSlot({ isLoop: false, level: lv, track: t.key })}
                         onClick={() => onEditSlot({ isLoop: false, level: lv, track: t.key, current: reward })}
                       />
                     );
@@ -797,8 +879,28 @@ function PassSeasonEditor({
   );
 }
 
-function RewardCell({ reward, onClick }) {
+function RewardCell({ reward, copiedReward, onCopy, onPaste, onClick }) {
   if (!reward) {
+    if (copiedReward) {
+      const pasteColor = RARITY_COLOR[copiedReward.rarity] || "#d97706";
+      return (
+        <div className="pass-empty-split">
+          <button
+            type="button"
+            className="pass-empty-paste"
+            style={{ "--rarity-color": pasteColor }}
+            onClick={onPaste}
+            title={`一键粘贴：${copiedReward.name} ×${copiedReward.count}`}
+          >
+            <ClipboardPaste size={14} />
+            <span>粘贴 {copiedReward.name} ×{copiedReward.count}</span>
+          </button>
+          <button type="button" className="pass-empty-edit" onClick={onClick} title="打开配置弹窗新建其他奖励">
+            + 编辑
+          </button>
+        </div>
+      );
+    }
     return (
       <button type="button" className="pass-slot-btn is-empty" onClick={onClick}>
         + 配置奖励
@@ -807,14 +909,52 @@ function RewardCell({ reward, onClick }) {
   }
   const color = RARITY_COLOR[reward.rarity] || "#9B9B9B";
   return (
-    <button type="button" className="pass-slot-btn" style={{ "--rarity-color": color }} onClick={onClick}>
+    <div
+      role="button"
+      tabIndex={0}
+      className="pass-slot-btn"
+      style={{ "--rarity-color": color }}
+      onClick={onClick}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onClick();
+        }
+      }}
+    >
       <div className="pass-slot-top">
         <span className="pass-rarity-tag" style={{ background: color }}>{reward.rarity}★</span>
-        <span style={{ color: "#71717a" }}>{KIND_LABELS[reward.kind] || reward.kind}</span>
+        <span className="pass-slot-actions">
+          <span style={{ color: "#71717a", marginRight: 2 }}>{KIND_LABELS[reward.kind] || reward.kind}</span>
+          <button
+            type="button"
+            className="pass-slot-chip"
+            title="复制此格奖励以便粘贴到其他空位"
+            onClick={(e) => {
+              e.stopPropagation();
+              onCopy();
+            }}
+          >
+            <Copy size={11} />复制
+          </button>
+          {copiedReward && (
+            <button
+              type="button"
+              className="pass-slot-chip is-paste"
+              title={`用「${copiedReward.name} ×${copiedReward.count}」覆盖此格`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onPaste();
+              }}
+            >
+              覆盖
+            </button>
+          )}
+        </span>
       </div>
       <div className="pass-slot-name">{reward.name}</div>
       <div className="pass-slot-qty">×{reward.count}{reward.kind === "CURRENCY" ? ` (${formatCredit(reward.amountCents)}信用点)` : ""}</div>
-    </button>
+    </div>
   );
 }
 
