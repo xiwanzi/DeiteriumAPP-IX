@@ -86,4 +86,35 @@ func TestNewDefaultShopConfigAndValidation(t *testing.T) {
 	if sanitized.TeamExchange.ShowClaimButton || sanitized.TeamExchange.ShowHelpButton {
 		t.Fatalf("expected team exchange claim/help flags to be forced off")
 	}
+
+	// Verify Monthly Pass daily reward set to 1x supply_ticket_limited (with stale fields stripped cleanly)
+	limitedDaily := clean
+	limitedDaily.Monthly.DailyRewards = []ShopRewardSpec{
+		{
+			Kind:         "VIRTUAL_ASSET",
+			AssetKey:     "supply_ticket_limited",
+			Name:         "限定武器补给券",
+			Icon:         "item-item_ticketgacha_special_single.png",
+			Rarity:       6,
+			Count:        1,
+			ItemID:       "deuterium_materials:blue_iron_ore",
+			Currency:     "CREDIT",
+			AmountCents:  20000,
+			DeliveryMode: "INVENTORY",
+		},
+	}
+	validatedDaily, err := NormalizeAndValidateShopConfig(limitedDaily)
+	if err != nil {
+		t.Fatalf("monthly daily supply_ticket_limited failed validation: %v", err)
+	}
+	if len(validatedDaily.Monthly.DailyRewards) != 1 {
+		t.Fatalf("expected 1 daily reward, got %d", len(validatedDaily.Monthly.DailyRewards))
+	}
+	gotRw := validatedDaily.Monthly.DailyRewards[0]
+	if gotRw.Kind != "VIRTUAL_ASSET" || gotRw.AssetKey != "supply_ticket_limited" || gotRw.Count != 1 {
+		t.Fatalf("unexpected validated daily reward: %+v", gotRw)
+	}
+	if gotRw.ItemID != "" || gotRw.Currency != "" || gotRw.AmountCents != 0 {
+		t.Fatalf("expected stale cross-kind fields to be cleared, got: %+v", gotRw)
+	}
 }

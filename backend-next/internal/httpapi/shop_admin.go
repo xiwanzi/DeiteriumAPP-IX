@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -50,6 +51,17 @@ func (s *Server) getShopAdminState(w http.ResponseWriter, r *http.Request) {
 	v2Success(w, r, state)
 }
 
+func decodeShopAdminJSON(w http.ResponseWriter, r *http.Request, dst any, limit int64, allowEmpty bool) error {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	if err := dec.Decode(dst); err != nil {
+		if allowEmpty && errors.Is(err, io.EOF) {
+			return nil
+		}
+		return err
+	}
+	return nil
+}
+
 func (s *Server) saveShopDraft(w http.ResponseWriter, r *http.Request) {
 	actor, err := s.admin(r, "platform.admin")
 	if err != nil {
@@ -57,8 +69,8 @@ func (s *Server) saveShopDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in store.ShopConfig
-	if socialBodyV2(w, r, &in, 2*1024*1024) != nil {
-		socialFailureV2(w, r, store.ErrSocialInvalid)
+	if err := decodeShopAdminJSON(w, r, &in, 2*1024*1024, false); err != nil {
+		failure(w, r, 400, "SHOP_INVALID", "请求 JSON 格式无效："+err.Error())
 		return
 	}
 	saved, err := s.Store.SaveShopDraft(r.Context(), actor.ID, in)
@@ -84,7 +96,10 @@ func (s *Server) publishShopConfig(w http.ResponseWriter, r *http.Request) {
 		Changelog string            `json:"changelog"`
 		Draft     *store.ShopConfig `json:"draft,omitempty"`
 	}
-	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 2*1024*1024)).Decode(&in)
+	if err := decodeShopAdminJSON(w, r, &in, 2*1024*1024, true); err != nil {
+		failure(w, r, 400, "SHOP_INVALID", "发布请求 JSON 格式无效："+err.Error())
+		return
+	}
 	if in.Draft != nil {
 		if _, err := s.Store.SaveShopDraft(r.Context(), actor.ID, *in.Draft); err != nil {
 			shopAdminFail(w, r, err)

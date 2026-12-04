@@ -283,6 +283,12 @@ func DefaultShopOfficialCatalog() []ShopCatalogTemplate {
 			Description: "可用于常驻武器补给池进行 1 次补给寻访，直接入账补给凭证账本。", Flavor: "常规补给线流通的标准申领券。",
 		},
 		{
+			CatalogKey: "weapon_chip_credit", Kind: "VIRTUAL_ASSET", AssetKey: "weapon_chip_credit",
+			Name: "武库配额", TypeLabel: "武库交易配额", Icon: "item-item_gachabyproducts_weapongold.png",
+			Rarity: 5, DefaultQty: 50, DefaultPrice: 50, DeliveryMode: "INVENTORY",
+			Description: "可用于采购中心「武库配额交易」兑换稀有凭证与养成材料，与协议通行证共享余额。", Flavor: "由总后勤部核算的通用武库配额。",
+		},
+		{
 			CatalogKey: "weapon_exp_module", Kind: "ITEM_TEMPLATE", ItemID: "deuterium_materials:weapon_exp_module",
 			Name: "武器经验模块", TypeLabel: "武器养成材料", Icon: "materials/weapon_exp_module.png",
 			Rarity: 3, DefaultQty: 10, DefaultPrice: 20, DeliveryMode: "INVENTORY",
@@ -642,11 +648,25 @@ func validateShopRewardSpec(r ShopRewardSpec, label string) (ShopRewardSpec, err
 		if r.ItemID == "" && r.ItemRef == "" && r.TemplateSnbt == "" {
 			return r, fmt.Errorf("%w: %s 缺少物品 ID 或模板 SNBT", ErrShopInvalid, label)
 		}
+		r.AssetKey = ""
+		r.Currency = ""
+		r.AmountCents = 0
+		r.PlayerXP = 0
+		r.PermissionNode = ""
+		r.PermissionDurationSeconds = 0
 	case "VIRTUAL_ASSET":
 		r.AssetKey = strings.ToLower(strings.TrimSpace(r.AssetKey))
 		if !shopAssetKeyRe.MatchString(r.AssetKey) {
-			return r, fmt.Errorf("%w: %s 虚拟资产键无效", ErrShopInvalid, label)
+			return r, fmt.Errorf("%w: %s 请选择有效的虚拟资产（如限定武器补给券 supply_ticket_limited）", ErrShopInvalid, label)
 		}
+		r.ItemID = ""
+		r.ItemRef = ""
+		r.TemplateSnbt = ""
+		r.Currency = ""
+		r.AmountCents = 0
+		r.PlayerXP = 0
+		r.PermissionNode = ""
+		r.PermissionDurationSeconds = 0
 	case "CURRENCY":
 		r.Currency = strings.ToUpper(strings.TrimSpace(r.Currency))
 		if r.Currency == "" {
@@ -655,10 +675,25 @@ func validateShopRewardSpec(r ShopRewardSpec, label string) (ShopRewardSpec, err
 		if r.AmountCents <= 0 {
 			r.AmountCents = int64(r.Count) * 100
 		}
+		r.ItemID = ""
+		r.ItemRef = ""
+		r.TemplateSnbt = ""
+		r.AssetKey = ""
+		r.PlayerXP = 0
+		r.PermissionNode = ""
+		r.PermissionDurationSeconds = 0
 	case "PLAYER_XP":
 		if r.PlayerXP <= 0 {
 			r.PlayerXP = r.Count
 		}
+		r.ItemID = ""
+		r.ItemRef = ""
+		r.TemplateSnbt = ""
+		r.AssetKey = ""
+		r.Currency = ""
+		r.AmountCents = 0
+		r.PermissionNode = ""
+		r.PermissionDurationSeconds = 0
 	case "PERMISSION":
 		r.PermissionNode = strings.TrimSpace(r.PermissionNode)
 		if !shopPermNodeRe.MatchString(r.PermissionNode) {
@@ -667,6 +702,13 @@ func validateShopRewardSpec(r ShopRewardSpec, label string) (ShopRewardSpec, err
 		if r.PermissionDurationSeconds < 0 {
 			r.PermissionDurationSeconds = 0
 		}
+		r.ItemID = ""
+		r.ItemRef = ""
+		r.TemplateSnbt = ""
+		r.AssetKey = ""
+		r.Currency = ""
+		r.AmountCents = 0
+		r.PlayerXP = 0
 	}
 	return r, nil
 }
