@@ -1,0 +1,1571 @@
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  Plus,
+  RefreshCw,
+  Rocket,
+  RotateCcw,
+  Save,
+  Copy,
+  Trash2,
+  ArrowUp,
+  ArrowDown,
+  Backpack,
+  Coins,
+  Send,
+  SlidersHorizontal,
+  History,
+  Check,
+  Search,
+  Sparkles,
+  ShieldCheck,
+} from "lucide-react";
+import { Badge, Button, Empty, Field, Modal, PageHead } from "./components.jsx";
+import { id as makeId } from "./format.js";
+import "./shop-admin.css";
+
+const RARITIES = [
+  { value: 1, label: "1★ 灰", color: "#9B9B9B" },
+  { value: 2, label: "2★ 绿", color: "#3ECF76" },
+  { value: 3, label: "3★ 蓝", color: "#39A4EF" },
+  { value: 4, label: "4★ 紫", color: "#9451F8" },
+  { value: 5, label: "5★ 金", color: "#FFBA12" },
+  { value: 6, label: "6★ 橙红", color: "#FB760C" },
+];
+const RARITY_COLOR = Object.fromEntries(RARITIES.map((r) => [r.value, r.color]));
+
+const CYCLES = [
+  { value: "once", label: "一次性" },
+  { value: "day", label: "每日" },
+  { value: "week", label: "每周" },
+  { value: "month", label: "每月" },
+  { value: "credit", label: "随刷新" },
+];
+
+const KINDS = [
+  { value: "ITEM_TEMPLATE", label: "物品/枪械模板" },
+  { value: "VIRTUAL_ASSET", label: "虚拟资产(补给券/配额)" },
+  { value: "CURRENCY", label: "信用点货币" },
+  { value: "PLAYER_XP", label: "玩家经验" },
+  { value: "PERMISSION", label: "LuckPerms 权限" },
+];
+
+const KIND_LABELS = Object.fromEntries(KINDS.map((k) => [k.value, k.label]));
+
+const SHELF_CHANNELS = {
+  quota: { field: "quota", currency: "weapon_chip_credit", currencyLabel: "武库配额", cents: false },
+  credit: { field: "teamExchange", currency: "credit", currencyLabel: "信用点", cents: true },
+  gem: { field: "gems", currency: "credit", currencyLabel: "信用点", cents: true },
+  package: { field: "packages", currency: "credit", currencyLabel: "信用点", cents: true },
+  weapon: { field: "weaponShop", currency: "credit", currencyLabel: "信用点", cents: true },
+};
+
+function fmtTime(val) {
+  if (!val) return "—";
+  const d = new Date(val);
+  return Number.isNaN(d.getTime()) ? String(val) : d.toLocaleString("zh-CN", { hour12: false });
+}
+
+function toDisplayPrice(val, isCents) {
+  const n = Number(val || 0);
+  return isCents ? Number((n / 100).toFixed(2)) : Math.round(n);
+}
+
+function fromDisplayPrice(val, isCents) {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return isCents ? Math.round(n * 100) : Math.round(n);
+}
+
+function cloneJson(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+export default function ShopManagement({ client, user }) {
+  const [state, setState] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+
+  // Active workspace channel: featured | quota | gem | package | weapon | credit | quota-ledger | audit
+  const [channel, setChannel] = useState("featured");
+  const [dockTab, setDockTab] = useState("catalog"); // catalog | bag | inspector
+  const [selectedOfferId, setSelectedOfferId] = useState("");
+  const [checkedIds, setCheckedIds] = useState({});
+  const [searchText, setSearchText] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+
+  // Publish / Rollback modals
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [changelog, setChangelog] = useState("");
+  const [revisionsOpen, setRevisionsOpen] = useState(false);
+
+  // Operator bag
+  const [bagQuery, setBagQuery] = useState(user?.gameId || "");
+  const [bagData, setBagData] = useState(null);
+  const [bagBusy, setBagBusy] = useState(false);
+
+  // Monthly direct grant form
+  const [grantPlayer, setGrantPlayer] = useState("");
+  const [grantDays, setGrantDays] = useState(30);
+  const [grantInstant, setGrantInstant] = useState(true);
+  const [grantReason, setGrantReason] = useState("活动赠送月卡");
+  const [grantKey, setGrantKey] = useState("");
+
+  // Quota ledger view & adjust
+  const [quotaQuery, setQuotaQuery] = useState("");
+  const [quotaAccounts, setQuotaAccounts] = useState([]);
+  const [adjPlayer, setAdjPlayer] = useState("");
+  const [adjAction, setAdjAction] = useState("add");
+  const [adjAmount, setAdjAmount] = useState(100);
+  const [adjReason, setAdjReason] = useState("活动配额补偿");
+
+  const loadState = async (preserveDraft = false) => {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await client.request("/api/v1/admin/shop/state");
+      const data = res.data || res;
+      setState(data);
+      if (!preserveDraft || !draft) {
+        setDraft(cloneJson(data.draft));
+      }
+    } catch (e) {
+      setError(e.message || "加载采购中心配置失败");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    loadState(false);
+  }, []);
+
+  const loadQuotaAccounts = async (q = quotaQuery) => {
+    try {
+      const qs = q.trim() ? `?player=${encodeURIComponent(q.trim())}` : "";
+      const res = await client.request(`/api/v1/admin/shop/quota/accounts${qs}`);
+      setQuotaAccounts((res.data || res).items || []);
+    } catch (e) {
+      setError(e.message || "查询武库配额账本失败");
+    }
+  };
+
+  useEffect(() => {
+    if (channel === "quota-ledger") loadQuotaAccounts();
+  }, [channel]);
+
+  const dirty = useMemo(() => {
+    if (!draft || !state?.draft) return false;
+    return JSON.stringify(draft) !== JSON.stringify(state.draft);
+  }, [draft, state]);
+
+  const mutateDraft = (updater) => {
+    setDraft((prev) => {
+      if (!prev) return prev;
+      const next = cloneJson(prev);
+      updater(next);
+      return next;
+    });
+  };
+
+  const activeShelfMeta = SHELF_CHANNELS[channel] || null;
+
+  const activeOffers = useMemo(() => {
+    if (!draft || !activeShelfMeta) return [];
+    return draft[activeShelfMeta.field]?.offers || [];
+  }, [draft, activeShelfMeta]);
+
+  const selectedOffer = useMemo(() => {
+    if (!selectedOfferId || !activeOffers.length) return null;
+    return activeOffers.find((o) => o.id === selectedOfferId) || null;
+  }, [activeOffers, selectedOfferId]);
+
+  const filteredOffers = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    return activeOffers.filter((o) => {
+      if (statusFilter === "on" && !o.enabled) return false;
+      if (statusFilter === "off" && o.enabled) return false;
+      if (!q) return true;
+      return `${o.id} ${o.name} ${o.itemId || ""} ${o.assetKey || ""} ${o.typeLabel || ""}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [activeOffers, searchText, statusFilter]);
+
+  const saveDraft = async () => {
+    if (!draft || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await client.request("/api/v1/admin/shop/draft", {
+        method: "PUT",
+        body: draft,
+      });
+      const data = res.data || res;
+      if (data.draft) {
+        setState(data);
+        setDraft(cloneJson(data.draft));
+      }
+      setNotice("采购中心草稿已保存（尚未发布至游戏服）。");
+    } catch (e) {
+      setError(e.message || "保存草稿失败");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const publishNow = async () => {
+    if (!draft || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await client.request("/api/v1/admin/shop/publish", {
+        method: "POST",
+        body: { changelog: changelog.trim() || "更新采购中心 LiveOps 配置", draft },
+      });
+      const data = res.data || res;
+      setState(data);
+      setDraft(cloneJson(data.draft));
+      setPublishOpen(false);
+      setChangelog("");
+      setNotice(`已发布 Revision #${data.latestHead?.revision || "?"}，所有游戏服将在 30 秒内热同步（或执行 /shop admin sync 立即拉取）。`);
+    } catch (e) {
+      setError(e.message || "发布失败");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const rollbackTo = async (rev) => {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await client.request(`/api/v1/admin/shop/rollback/${rev}`, { method: "POST" });
+      const data = res.data || res;
+      setState(data);
+      setDraft(cloneJson(data.draft));
+      setRevisionsOpen(false);
+      setNotice(`已回滚至版本 #${rev} 并生成新发布版本 #${data.latestHead?.revision || "?"}。`);
+    } catch (e) {
+      setError(e.message || "回滚失败");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const loadOperatorBag = async () => {
+    setBagBusy(true);
+    setError("");
+    try {
+      const qs = bagQuery.trim() ? `?player=${encodeURIComponent(bagQuery.trim())}` : "";
+      const res = await client.request(`/api/v1/admin/shop/operator-bag${qs}`);
+      setBagData(res.data || res);
+    } catch (e) {
+      setError(e.message || "读取管理员背包失败");
+    } finally {
+      setBagBusy(false);
+    }
+  };
+
+  const addOfferFromCatalog = (tpl) => {
+    const targetChannel = activeShelfMeta ? channel : "quota";
+    const meta = SHELF_CHANNELS[targetChannel];
+    const nextId = `${targetChannel}.${Date.now().toString(36).slice(-5)}`;
+    const priceVal = meta.cents ? fromDisplayPrice(tpl.defaultPrice * 100, true) : tpl.defaultPrice;
+    const offer = {
+      id: nextId,
+      enabled: true,
+      name: tpl.name,
+      typeLabel: tpl.typeLabel || "兑换物品",
+      channel: targetChannel,
+      subTab: targetChannel === "quota" ? "blue" : targetChannel === "package" ? "season" : "",
+      currency: meta.currency,
+      price: priceVal,
+      oldPrice: 0,
+      quantity: tpl.defaultQty || 1,
+      bonusQuantity: 0,
+      stock: 10,
+      cycle: targetChannel === "credit" ? "credit" : targetChannel === "quota" ? "month" : "once",
+      timerDays: 0,
+      endsAt: 0,
+      newBadge: true,
+      rarity: tpl.rarity || 4,
+      icon: tpl.icon || "materials/weapon_exp_module.png",
+      kind: tpl.kind || "ITEM_TEMPLATE",
+      itemId: tpl.itemId || "",
+      itemRef: "",
+      templateSnbt: "",
+      assetKey: tpl.assetKey || "",
+      rewardCurrency: tpl.currency || "",
+      amountCents: tpl.amountCents || 0,
+      playerXp: 0,
+      permissionNode: "",
+      permissionDurationSeconds: 0,
+      deliveryMode: tpl.deliveryMode || "INVENTORY",
+      description: tpl.description || "",
+      flavor: tpl.flavor || "",
+    };
+    mutateDraft((d) => {
+      d[meta.field].offers.unshift(offer);
+    });
+    if (channel !== targetChannel) setChannel(targetChannel);
+    setSelectedOfferId(nextId);
+    setNotice(`已一键上架「${tpl.name}」至当前货架，可直接行内改价或点击发布生效。`);
+  };
+
+  const addOfferFromBagSlot = async (slot) => {
+    if (!slot.savable && slot.savable !== undefined) {
+      setError(slot.reason || "该物品槽位不可入库");
+      return;
+    }
+    let itemRef = "";
+    let templateSnbt = slot.templateSnbt || "";
+    let displayName = slot.name || slot.itemId;
+    if (bagData?.channel === "live" && !templateSnbt) {
+      try {
+        setBagBusy(true);
+        const cap = await client.request("/api/v1/admin/shop/operator-bag/capture", {
+          method: "POST",
+          body: {
+            playerUuid: bagData.playerUuid,
+            serverId: bagData.serverId,
+            sessionEpoch: bagData.sessionEpoch,
+            slot: slot.slot,
+            clientRequestId: makeId(),
+          },
+        });
+        const data = cap.data || cap;
+        itemRef = data.itemRef || "";
+        templateSnbt = data.templateSnbt || "";
+        displayName = data.displayName || displayName;
+      } catch (e) {
+        setError(e.message || "捕获实时背包物品模板失败");
+        return;
+      } finally {
+        setBagBusy(false);
+      }
+    }
+    const targetChannel = activeShelfMeta ? channel : "quota";
+    const meta = SHELF_CHANNELS[targetChannel];
+    const nextId = `${targetChannel}.${Date.now().toString(36).slice(-5)}`;
+    mutateDraft((d) => {
+      d[meta.field].offers.unshift({
+        id: nextId,
+        enabled: true,
+        name: displayName,
+        typeLabel: slot.gunId ? "实装枪械模板" : "游戏内物品",
+        channel: targetChannel,
+        subTab: targetChannel === "quota" ? "blue" : targetChannel === "package" ? "season" : "",
+        currency: meta.currency,
+        price: meta.cents ? 10000 : 50,
+        oldPrice: 0,
+        quantity: Math.max(1, Number(slot.amount || 1)),
+        bonusQuantity: 0,
+        stock: 5,
+        cycle: targetChannel === "credit" ? "credit" : "month",
+        timerDays: 0,
+        endsAt: 0,
+        newBadge: true,
+        rarity: slot.defaultRarity || 4,
+        icon: "materials/weapon_exp_module.png",
+        kind: "ITEM_TEMPLATE",
+        itemId: slot.itemId || "",
+        itemRef,
+        templateSnbt,
+        deliveryMode: "INVENTORY",
+        description: `来源：游戏内背包捕获（${slot.itemId || itemRef}）`,
+        flavor: "",
+      });
+    });
+    if (channel !== targetChannel) setChannel(targetChannel);
+    setSelectedOfferId(nextId);
+    setDockTab("inspector");
+    setNotice(`已从背包上架「${displayName}」（已剥离实例 ID 并安全模板化）。`);
+  };
+
+  const updateOffer = (offerId, patch) => {
+    if (!activeShelfMeta) return;
+    mutateDraft((d) => {
+      const list = d[activeShelfMeta.field].offers;
+      const idx = list.findIndex((o) => o.id === offerId);
+      if (idx >= 0) Object.assign(list[idx], patch);
+    });
+  };
+
+  const moveOffer = (offerId, dir) => {
+    if (!activeShelfMeta) return;
+    mutateDraft((d) => {
+      const list = d[activeShelfMeta.field].offers;
+      const idx = list.findIndex((o) => o.id === offerId);
+      const next = idx + dir;
+      if (idx < 0 || next < 0 || next >= list.length) return;
+      [list[idx], list[next]] = [list[next], list[idx]];
+    });
+  };
+
+  const duplicateOffer = (offer) => {
+    if (!activeShelfMeta) return;
+    const copy = cloneJson(offer);
+    copy.id = `${channel}.${Date.now().toString(36).slice(-5)}`;
+    copy.name = `${offer.name} (副本)`;
+    mutateDraft((d) => {
+      d[activeShelfMeta.field].offers.unshift(copy);
+    });
+    setSelectedOfferId(copy.id);
+  };
+
+  const deleteOffer = (offerId) => {
+    if (!activeShelfMeta) return;
+    mutateDraft((d) => {
+      d[activeShelfMeta.field].offers = d[activeShelfMeta.field].offers.filter((o) => o.id !== offerId);
+    });
+    if (selectedOfferId === offerId) setSelectedOfferId("");
+  };
+
+  const checkedList = useMemo(
+    () => activeOffers.filter((o) => checkedIds[o.id]).map((o) => o.id),
+    [activeOffers, checkedIds],
+  );
+
+  const batchUpdate = (fn) => {
+    if (!activeShelfMeta || checkedList.length === 0) return;
+    const set = new Set(checkedList);
+    mutateDraft((d) => {
+      d[activeShelfMeta.field].offers = d[activeShelfMeta.field].offers
+        .map((o) => (set.has(o.id) ? fn(o) : o))
+        .filter(Boolean);
+    });
+    setCheckedIds({});
+  };
+
+  const submitMonthlyGrant = async (e) => {
+    e.preventDefault();
+    if (!grantPlayer.trim()) {
+      setError("请输入目标玩家游戏 ID 或正版 UUID。");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await client.request("/api/v1/admin/shop/monthly/grant", {
+        method: "POST",
+        body: {
+          player: grantPlayer.trim(),
+          days: Number(grantDays),
+          includeInstant: grantInstant,
+          reason: grantReason.trim() || "后台活动发放月卡",
+          grantKey: grantKey.trim() || `web_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          source: "ADMIN_WEB",
+        },
+      });
+      const g = (res.data || res).grant;
+      setNotice(`已为 ${g.playerName || g.playerUuid} 登记 ${g.days} 天月卡发放（单号 ${g.grantId}），玩家登录或打开商城时将自动叠加（严格遵守 ${draft.monthly.maxStackDays} 天上限）并同步 LuckPerms 节点。`);
+      setGrantPlayer("");
+      setGrantKey("");
+      await loadState(true);
+    } catch (err) {
+      setError(err.message || "直发月卡失败");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitQuotaAdjust = async (e) => {
+    e.preventDefault();
+    if (!adjPlayer.trim()) {
+      setError("请输入玩家游戏 ID 或 UUID。");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const res = await client.request("/api/v1/admin/shop/quota/adjust", {
+        method: "POST",
+        body: {
+          player: adjPlayer.trim(),
+          action: adjAction,
+          amount: Number(adjAmount),
+          reason: adjReason.trim() || "后台调整武库配额",
+          clientRequestId: makeId(),
+        },
+      });
+      const acct = (res.data || res).account;
+      setNotice(`调账成功：${acct.playerUuid} 当前武库配额余额为 ${acct.balance}。`);
+      setAdjPlayer("");
+      await loadQuotaAccounts();
+    } catch (err) {
+      setError(err.message || "调整武库配额失败");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyText = async (txt) => {
+    try {
+      await navigator.clipboard.writeText(txt);
+      setNotice("已复制到剪贴板。");
+    } catch {
+      setNotice(txt);
+    }
+  };
+
+  if (!draft) {
+    return (
+      <div className="shop-liveops">
+        <PageHead eyebrow="PROCUREMENT CENTER LIVEOPS" title="采购中心" subtitle="正在加载采购中心 LiveOps 配置…" />
+        {error ? <div className="shop-lo-banner is-err">{error}</div> : null}
+      </div>
+    );
+  }
+
+  const activeTabObj = draft.tabs.find((t) => t.key === channel);
+  const lpNode = draft.monthly.lpPermissionNode || "deuterium.shop.monthly_pass";
+  const lpCmd = `lp user <玩家名> permission settemp ${lpNode} true ${draft.monthly.durationDays}d`;
+  const opCmd = `/shop admin monthly grant <玩家名> ${draft.monthly.durationDays} with_instant 活动赠礼`;
+
+  return (
+    <div className="shop-liveops">
+      <PageHead
+        eyebrow="PROCUREMENT CENTER LIVEOPS"
+        title="采购中心"
+        subtitle="所见即所得管理 6 大栏位显隐与改名、精选月卡（LP 权限 + 180 天叠加上限 + 多通道直发）、武库配额交易货架及热发布版本。"
+      >
+        <Button secondary disabled={busy} onClick={() => loadState(false)}>
+          <RefreshCw size={15} />刷新
+        </Button>
+        <Button secondary disabled={busy} onClick={() => setRevisionsOpen(true)}>
+          <History size={15} />历史版本 ({state?.revisions?.length || 0})
+        </Button>
+        <Button secondary disabled={busy || !dirty} onClick={saveDraft}>
+          <Save size={15} />保存草稿
+        </Button>
+        <Button disabled={busy} onClick={() => setPublishOpen(true)}>
+          <Rocket size={15} />发布上线
+        </Button>
+      </PageHead>
+
+      <div className="shop-lo-topbar">
+        <div className="shop-lo-topbar-meta">
+          <span className="shop-lo-pill is-live">线上版本 Rev #{state?.latestHead?.revision || 1}</span>
+          <span className={`shop-lo-pill ${dirty || state?.hasUnpublished ? "is-dirty" : "is-muted"}`}>
+            {dirty ? "本地有未保存修改" : state?.hasUnpublished ? "草稿待发布" : "草稿与线上一致"}
+          </span>
+          <span className="shop-lo-pill is-muted">
+            可见栏位：{draft.tabs.filter((t) => t.visible).map((t) => t.label).join(" / ")}
+          </span>
+          <span className="shop-lo-pill is-muted">
+            月卡上限：{draft.monthly.maxStackDays} 天 · LP：{lpNode}
+          </span>
+        </div>
+        <div className="shop-lo-topbar-actions">
+          <Button
+            secondary
+            disabled={!dirty}
+            onClick={() => {
+              setDraft(cloneJson(state.draft));
+              setNotice("已撤销本地未保存修改。");
+            }}
+          >
+            <RotateCcw size={14} />撤销未保存
+          </Button>
+        </div>
+      </div>
+
+      {notice && <div className="shop-lo-banner is-ok"><span>{notice}</span><button type="button" className="shop-lo-btn-sm" onClick={() => setNotice("")}>关闭</button></div>}
+      {error && <div className="shop-lo-banner is-err"><span>{error}</span><button type="button" className="shop-lo-btn-sm" onClick={() => setError("")}>关闭</button></div>}
+
+      <div className="shop-lo-studio">
+        {/* LEFT RAIL: 1:1 Storefront Channel Mirror + Inline Visibility Toggles */}
+        <aside className="shop-lo-card">
+          <h3>栏位显隐与编辑</h3>
+          <div className="shop-lo-rail">
+            <div className="shop-lo-rail-title">游戏内 6 大栏位（点击即编辑）</div>
+            {draft.tabs.map((tab) => {
+              const count =
+                tab.key === "featured"
+                  ? `${draft.featuredItems.filter((f) => f.visible).length}/10 项可见`
+                  : tab.key === "quota"
+                    ? `${draft.quota.offers.filter((o) => o.enabled).length} 在售`
+                    : tab.key === "credit"
+                      ? `${draft.teamExchange.offers.filter((o) => o.enabled).length} 在售`
+                      : tab.key === "gem"
+                        ? `${draft.gems.offers.filter((o) => o.enabled).length} 档`
+                        : tab.key === "package"
+                          ? `${draft.packages.offers.filter((o) => o.enabled).length} 礼包`
+                          : `${draft.weaponShop.offers.filter((o) => o.enabled).length} 补给`;
+              return (
+                <div
+                  key={tab.key}
+                  className={`shop-lo-chan ${channel === tab.key ? "is-active" : ""}`}
+                  onClick={() => {
+                    setChannel(tab.key);
+                    setCheckedIds({});
+                    setSelectedOfferId("");
+                  }}
+                >
+                  <div className="shop-lo-chan-main">
+                    <span className="shop-lo-chan-name">{tab.label}</span>
+                    <span className="shop-lo-chan-sub">
+                      {tab.visible ? "玩家可见" : "已隐藏"} · {count}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`切换 ${tab.label} 玩家可见性`}
+                    className={`shop-lo-switch ${tab.visible ? "is-on" : ""}`}
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      mutateDraft((d) => {
+                        const target = d.tabs.find((x) => x.key === tab.key);
+                        if (!target) return;
+                        if (target.visible && d.tabs.filter((x) => x.visible).length <= 1) return;
+                        target.visible = !target.visible;
+                      });
+                    }}
+                  />
+                </div>
+              );
+            })}
+
+            <div className="shop-lo-rail-title">账本与运营</div>
+            <button
+              type="button"
+              className={`shop-lo-chan ${channel === "quota-ledger" ? "is-active" : ""}`}
+              onClick={() => setChannel("quota-ledger")}
+            >
+              <div className="shop-lo-chan-main">
+                <span className="shop-lo-chan-name">武库配额账本</span>
+                <span className="shop-lo-chan-sub">查询与手动调账</span>
+              </div>
+              <Coins size={15} />
+            </button>
+            <button
+              type="button"
+              className={`shop-lo-chan ${channel === "audit" ? "is-active" : ""}`}
+              onClick={() => setChannel("audit")}
+            >
+              <div className="shop-lo-chan-main">
+                <span className="shop-lo-chan-name">发放与发布审计</span>
+                <span className="shop-lo-chan-sub">{state?.auditLogs?.length || 0} 条记录</span>
+              </div>
+              <ShieldCheck size={15} />
+            </button>
+          </div>
+        </aside>
+
+        {/* CENTER WORKSPACE */}
+        <section className="shop-lo-center">
+          {activeTabObj && (
+            <div className="shop-lo-card">
+              <div className="shop-lo-chan-header">
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                  <strong style={{ fontSize: 15 }}>栏位名称：</strong>
+                  <input
+                    className="shop-lo-inline-input"
+                    style={{ width: 170, fontWeight: 700 }}
+                    value={activeTabObj.label}
+                    onChange={(e) =>
+                      mutateDraft((d) => {
+                        const t = d.tabs.find((x) => x.key === activeTabObj.key);
+                        if (t) t.label = e.target.value;
+                      })
+                    }
+                  />
+                  <span className={`shop-lo-pill ${activeTabObj.visible ? "is-live" : "is-muted"}`}>
+                    {activeTabObj.visible ? "当前对玩家可见" : "当前隐藏（可先编辑再开启）"}
+                  </span>
+                </div>
+                {channel === "quota" && (
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5 }}>
+                    <input
+                      type="checkbox"
+                      checked={!!draft.quota.hideSubTabs}
+                      onChange={(e) =>
+                        mutateDraft((d) => {
+                          d.quota.hideSubTabs = e.target.checked;
+                        })
+                      }
+                    />
+                    隐藏旧 3 子页签（全宽 7 列直铺）
+                  </label>
+                )}
+                {channel === "credit" && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 12.5 }}>
+                    <span className="shop-lo-pill is-muted">已永久移除「收取信用」与「?」</span>
+                    <label className="shop-lo-row-field">
+                      刷新费(信用点)
+                      <input
+                        type="number"
+                        className="shop-lo-inline-input"
+                        value={toDisplayPrice(draft.teamExchange.refreshCostCents, true)}
+                        onChange={(e) =>
+                          mutateDraft((d) => {
+                            d.teamExchange.refreshCostCents = fromDisplayPrice(e.target.value, true);
+                          })
+                        }
+                      />
+                    </label>
+                    <label className="shop-lo-row-field">
+                      每日次数
+                      <input
+                        type="number"
+                        className="shop-lo-inline-input"
+                        style={{ width: 56 }}
+                        value={draft.teamExchange.refreshLimit}
+                        onChange={(e) =>
+                          mutateDraft((d) => {
+                            d.teamExchange.refreshLimit = Math.max(0, Number(e.target.value) || 0);
+                          })
+                        }
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+
+              {/* FEATURED + MONTHLY PASS WORKSPACE */}
+              {channel === "featured" && (
+                <>
+                  <div>
+                    <h3 style={{ marginBottom: 8 }}>左侧精选推荐槽位（默认仅开启「月卡」，打开任意项即可向玩家展示）</h3>
+                    <div className="shop-lo-feat-grid">
+                      {draft.featuredItems.map((item) => (
+                        <div key={item.key} className={`shop-lo-feat-item ${item.visible ? "is-on" : ""}`}>
+                          <button
+                            type="button"
+                            className={`shop-lo-switch ${item.visible ? "is-on" : ""}`}
+                            onClick={() =>
+                              mutateDraft((d) => {
+                                const f = d.featuredItems.find((x) => x.key === item.key);
+                                if (f) f.visible = !f.visible;
+                              })
+                            }
+                          />
+                          <input
+                            className="shop-lo-inline-input"
+                            style={{ flex: 1, minWidth: 0 }}
+                            value={item.label}
+                            onChange={(e) =>
+                              mutateDraft((d) => {
+                                const f = d.featuredItems.find((x) => x.key === item.key);
+                                if (f) f.label = e.target.value;
+                              })
+                            }
+                          />
+                          <button
+                            type="button"
+                            className={`shop-lo-btn-sm ${item.newBadge ? "is-active" : ""}`}
+                            onClick={() =>
+                              mutateDraft((d) => {
+                                const f = d.featuredItems.find((x) => x.key === item.key);
+                                if (f) f.newBadge = !f.newBadge;
+                              })
+                            }
+                          >
+                            NEW
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <hr style={{ border: 0, borderTop: "1px solid var(--line, #e4e4e7)" }} />
+
+                  <div>
+                    <h3 style={{ marginBottom: 10 }}>
+                      <span>月卡核心参数 · 叠加防溢出 & LuckPerms 联动</span>
+                      <span className="shop-lo-pill is-live">支持 4 种发放通道</span>
+                    </h3>
+                    <div className="shop-lo-grid-2">
+                      <Field label="月卡显示名称">
+                        <input
+                          value={draft.monthly.name}
+                          onChange={(e) => mutateDraft((d) => { d.monthly.name = e.target.value; })}
+                        />
+                      </Field>
+                      <Field label="售价（信用点 / 30天）">
+                        <input
+                          type="number"
+                          min={0}
+                          value={toDisplayPrice(draft.monthly.priceCents, true)}
+                          onChange={(e) => mutateDraft((d) => { d.monthly.priceCents = fromDisplayPrice(e.target.value, true); })}
+                        />
+                      </Field>
+                      <Field label="单次开通天数">
+                        <input
+                          type="number"
+                          min={1}
+                          max={365}
+                          value={draft.monthly.durationDays}
+                          onChange={(e) => mutateDraft((d) => { d.monthly.durationDays = Math.max(1, Number(e.target.value) || 30); })}
+                        />
+                      </Field>
+                      <Field label="最高叠加天数上限（防溢出）">
+                        <input
+                          type="number"
+                          min={30}
+                          max={3650}
+                          value={draft.monthly.maxStackDays}
+                          onChange={(e) => mutateDraft((d) => { d.monthly.maxStackDays = Math.max(30, Number(e.target.value) || 180); })}
+                        />
+                      </Field>
+                      <Field label="LuckPerms 权限节点（直查 LP，不穿透 OP）">
+                        <input
+                          value={draft.monthly.lpPermissionNode}
+                          onChange={(e) => mutateDraft((d) => { d.monthly.lpPermissionNode = e.target.value; })}
+                        />
+                      </Field>
+                      <Field label="每日刷新时间（东八区小时）">
+                        <input
+                          type="number"
+                          min={0}
+                          max={23}
+                          value={draft.monthly.dailyResetHour}
+                          onChange={(e) => mutateDraft((d) => { d.monthly.dailyResetHour = Math.min(23, Math.max(0, Number(e.target.value) || 0)); })}
+                        />
+                      </Field>
+                    </div>
+                  </div>
+
+                  {/* Instant & Daily rewards */}
+                  <div className="shop-lo-grid-2">
+                    <div className="shop-lo-card" style={{ padding: 12 }}>
+                      <h3>
+                        <span>立得一次性奖励</span>
+                        <button
+                          type="button"
+                          className="shop-lo-btn-sm"
+                          onClick={() =>
+                            mutateDraft((d) => {
+                              d.monthly.instantRewards.push({
+                                kind: "VIRTUAL_ASSET",
+                                assetKey: "weapon_chip_credit",
+                                name: "武库配额",
+                                icon: "item-item_gachabyproducts_weapongold.png",
+                                rarity: 5,
+                                count: 120,
+                                deliveryMode: "INVENTORY",
+                              });
+                            })
+                          }
+                        >
+                          <Plus size={13} />添加
+                        </button>
+                      </h3>
+                      {draft.monthly.instantRewards.map((rw, idx) => (
+                        <div key={idx} className="shop-lo-row" style={{ "--rarity": RARITY_COLOR[rw.rarity || 5] }}>
+                          <div className="shop-lo-row-top">
+                            <input
+                              className="shop-lo-inline-input"
+                              style={{ flex: 1, minWidth: 100 }}
+                              value={rw.name}
+                              onChange={(e) => mutateDraft((d) => { d.monthly.instantRewards[idx].name = e.target.value; })}
+                            />
+                            <select
+                              className="shop-lo-inline-select"
+                              value={rw.kind}
+                              onChange={(e) => mutateDraft((d) => { d.monthly.instantRewards[idx].kind = e.target.value; })}
+                            >
+                              {KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+                            </select>
+                            <input
+                              type="number"
+                              className="shop-lo-inline-input"
+                              style={{ width: 72 }}
+                              value={rw.count}
+                              onChange={(e) => mutateDraft((d) => {
+                                const c = Math.max(1, Number(e.target.value) || 1);
+                                d.monthly.instantRewards[idx].count = c;
+                                if (d.monthly.instantRewards[idx].kind === "CURRENCY") d.monthly.instantRewards[idx].amountCents = c * 100;
+                              })}
+                            />
+                            <button
+                              type="button"
+                              className="shop-lo-btn-sm is-danger"
+                              onClick={() => mutateDraft((d) => { d.monthly.instantRewards.splice(idx, 1); })}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                          <div className="shop-lo-row-bottom">
+                            <input
+                              className="shop-lo-inline-input shop-lo-mono"
+                              style={{ flex: 1 }}
+                              placeholder={rw.kind === "VIRTUAL_ASSET" ? "assetKey (如 weapon_chip_credit)" : "itemId (如 deuterium_materials:...)"}
+                              value={rw.kind === "VIRTUAL_ASSET" ? rw.assetKey || "" : rw.itemId || ""}
+                              onChange={(e) => mutateDraft((d) => {
+                                if (rw.kind === "VIRTUAL_ASSET") d.monthly.instantRewards[idx].assetKey = e.target.value;
+                                else d.monthly.instantRewards[idx].itemId = e.target.value;
+                              })}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="shop-lo-card" style={{ padding: 12 }}>
+                      <h3>
+                        <span>每日自动发放奖励（×{draft.monthly.durationDays} 天累计）</span>
+                        <button
+                          type="button"
+                          className="shop-lo-btn-sm"
+                          onClick={() =>
+                            mutateDraft((d) => {
+                              d.monthly.dailyRewards.push({
+                                kind: "ITEM_TEMPLATE",
+                                itemId: "deuterium_materials:blue_iron_ore",
+                                name: "蓝铁矿",
+                                icon: "materials/blue_iron_ore.png",
+                                rarity: 3,
+                                count: 3,
+                                deliveryMode: "INVENTORY",
+                              });
+                            })
+                          }
+                        >
+                          <Plus size={13} />添加
+                        </button>
+                      </h3>
+                      {draft.monthly.dailyRewards.map((rw, idx) => (
+                        <div key={idx} className="shop-lo-row" style={{ "--rarity": RARITY_COLOR[rw.rarity || 4] }}>
+                          <div className="shop-lo-row-top">
+                            <input
+                              className="shop-lo-inline-input"
+                              style={{ flex: 1, minWidth: 96 }}
+                              value={rw.name}
+                              onChange={(e) => mutateDraft((d) => { d.monthly.dailyRewards[idx].name = e.target.value; })}
+                            />
+                            <select
+                              className="shop-lo-inline-select"
+                              value={rw.kind}
+                              onChange={(e) => mutateDraft((d) => { d.monthly.dailyRewards[idx].kind = e.target.value; })}
+                            >
+                              {KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+                            </select>
+                            <input
+                              type="number"
+                              className="shop-lo-inline-input"
+                              style={{ width: 64 }}
+                              value={rw.count}
+                              onChange={(e) => mutateDraft((d) => {
+                                const c = Math.max(1, Number(e.target.value) || 1);
+                                d.monthly.dailyRewards[idx].count = c;
+                                if (d.monthly.dailyRewards[idx].kind === "CURRENCY") d.monthly.dailyRewards[idx].amountCents = c * 100;
+                              })}
+                            />
+                            <span className="shop-lo-pill is-muted">总 ×{rw.count * draft.monthly.durationDays}</span>
+                            <button
+                              type="button"
+                              className="shop-lo-btn-sm is-danger"
+                              disabled={draft.monthly.dailyRewards.length <= 1}
+                              onClick={() => mutateDraft((d) => { d.monthly.dailyRewards.splice(idx, 1); })}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                          <div className="shop-lo-row-bottom">
+                            <input
+                              className="shop-lo-inline-input shop-lo-mono"
+                              style={{ flex: 1 }}
+                              placeholder={rw.kind === "CURRENCY" ? "CREDIT" : rw.kind === "VIRTUAL_ASSET" ? "assetKey" : "itemId"}
+                              value={rw.kind === "CURRENCY" ? rw.currency || "CREDIT" : rw.kind === "VIRTUAL_ASSET" ? rw.assetKey || "" : rw.itemId || ""}
+                              onChange={(e) => mutateDraft((d) => {
+                                if (rw.kind === "CURRENCY") d.monthly.dailyRewards[idx].currency = e.target.value;
+                                else if (rw.kind === "VIRTUAL_ASSET") d.monthly.dailyRewards[idx].assetKey = e.target.value;
+                                else d.monthly.dailyRewards[idx].itemId = e.target.value;
+                              })}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Direct grant console + copyable LP/OP commands */}
+                  <div className="shop-lo-card" style={{ padding: 12 }}>
+                    <h3>非购买通道 · 活动直发月卡 & LP/OP 指令</h3>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      <div className="shop-lo-cmd-box">
+                        <span>LuckPerms 直授：{lpCmd}</span>
+                        <button type="button" className="shop-lo-btn-sm" onClick={() => copyText(lpCmd)}><Copy size={12} />复制</button>
+                      </div>
+                      <div className="shop-lo-cmd-box">
+                        <span>游戏内 OP 指令：{opCmd}</span>
+                        <button type="button" className="shop-lo-btn-sm" onClick={() => copyText(opCmd)}><Copy size={12} />复制</button>
+                      </div>
+                    </div>
+
+                    <form onSubmit={submitMonthlyGrant} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 8, marginTop: 6 }}>
+                      <Field label="玩家游戏 ID / UUID">
+                        <input placeholder="例如 Steve 或 36 位 UUID" value={grantPlayer} onChange={(e) => setGrantPlayer(e.target.value)} />
+                      </Field>
+                      <Field label="发放天数">
+                        <input type="number" min={1} max={365} value={grantDays} onChange={(e) => setGrantDays(e.target.value)} />
+                      </Field>
+                      <Field label="发放原因（写审计）">
+                        <input value={grantReason} onChange={(e) => setGrantReason(e.target.value)} />
+                      </Field>
+                      <Field label="幂等单号（可选）">
+                        <input placeholder="留空自动生成" value={grantKey} onChange={(e) => setGrantKey(e.target.value)} />
+                      </Field>
+                      <div style={{ display: "flex", alignItems: "flex-end", gap: 10 }}>
+                        <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12.5, paddingBottom: 7 }}>
+                          <input type="checkbox" checked={grantInstant} onChange={(e) => setGrantInstant(e.target.checked)} />
+                          含立得奖励
+                        </label>
+                        <Button type="submit" disabled={busy}>
+                          <Send size={14} />直发月卡
+                        </Button>
+                      </div>
+                    </form>
+
+                    {state?.recentGrants?.length > 0 && (
+                      <table className="shop-lo-table">
+                        <thead>
+                          <tr><th>单号</th><th>玩家</th><th>天数</th><th>渠道</th><th>状态</th><th>原因 / 回执</th></tr>
+                        </thead>
+                        <tbody>
+                          {state.recentGrants.slice(0, 8).map((g) => (
+                            <tr key={g.grantId}>
+                              <td className="shop-lo-mono">{g.grantId}</td>
+                              <td>{g.playerName || g.playerUuid}</td>
+                              <td>+{g.days}天{g.includeInstant ? " (含立得)" : ""}</td>
+                              <td>{g.source}</td>
+                              <td>
+                                <Badge tone={g.status === "APPLIED" ? "ok" : g.status === "REJECTED_CAP" ? "danger" : "warn"}>
+                                  {g.status}
+                                </Badge>
+                              </td>
+                              <td>{g.resultNote || g.reason}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {/* SHELF WORKSPACE (Quota / TeamExchange / Gem / Package / Weapon) */}
+              {activeShelfMeta && (
+                <>
+                  <div className="shop-lo-shelf-toolbar">
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <label className="adm-search-box" style={{ minWidth: 210 }}>
+                        <Search size={14} />
+                        <input
+                          placeholder="搜索商品名称 / ID / 物品…"
+                          value={searchText}
+                          onChange={(e) => setSearchText(e.target.value)}
+                        />
+                      </label>
+                      <select
+                        className="shop-lo-inline-select"
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                      >
+                        <option value="all">全部 ({activeOffers.length})</option>
+                        <option value="on">在售 ({activeOffers.filter((o) => o.enabled).length})</option>
+                        <option value="off">已下架 ({activeOffers.filter((o) => !o.enabled).length})</option>
+                      </select>
+                    </div>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      <button
+                        type="button"
+                        className="shop-lo-btn-sm"
+                        onClick={() => {
+                          const allChecked = filteredOffers.length > 0 && filteredOffers.every((o) => checkedIds[o.id]);
+                          const next = {};
+                          if (!allChecked) filteredOffers.forEach((o) => { next[o.id] = true; });
+                          setCheckedIds(next);
+                        }}
+                      >
+                        <Check size={12} />全选当前
+                      </button>
+                      <button
+                        type="button"
+                        className="shop-lo-btn-sm"
+                        onClick={() => addOfferFromCatalog(state.officialCatalog[0])}
+                      >
+                        <Plus size={12} />新增商品
+                      </button>
+                    </div>
+                  </div>
+
+                  {checkedList.length > 0 && (
+                    <div className="shop-lo-batchbar">
+                      <strong>已选 {checkedList.length} 项：</strong>
+                      <button type="button" className="shop-lo-btn-sm" onClick={() => batchUpdate((o) => ({ ...o, enabled: true }))}>批量上架</button>
+                      <button type="button" className="shop-lo-btn-sm" onClick={() => batchUpdate((o) => ({ ...o, enabled: false }))}>批量下架</button>
+                      <button
+                        type="button"
+                        className="shop-lo-btn-sm"
+                        onClick={() => batchUpdate((o) => ({ ...o, oldPrice: Math.max(o.oldPrice, o.price), price: Math.max(1, Math.round(o.price * 0.8)) }))}
+                      >
+                        统一 8 折
+                      </button>
+                      <button
+                        type="button"
+                        className="shop-lo-btn-sm"
+                        onClick={() => batchUpdate((o) => ({ ...o, price: o.oldPrice > o.price ? o.oldPrice : o.price, oldPrice: 0 }))}
+                      >
+                        恢复原价
+                      </button>
+                      <button
+                        type="button"
+                        className="shop-lo-btn-sm is-danger"
+                        onClick={() => batchUpdate(() => null)}
+                      >
+                        批量删除
+                      </button>
+                    </div>
+                  )}
+
+                  {filteredOffers.length === 0 ? (
+                    <Empty title="当前货架暂无商品" subtitle="可从右侧「快捷上架」或「背包抓物」一键加入商品。" />
+                  ) : (
+                    <div className="shop-lo-rows">
+                      {filteredOffers.map((offer, idx) => {
+                        const discount =
+                          offer.oldPrice > offer.price && offer.oldPrice > 0
+                            ? Math.round(100 * (1 - offer.price / offer.oldPrice))
+                            : 0;
+                        return (
+                          <div
+                            key={offer.id}
+                            className={`shop-lo-row ${selectedOfferId === offer.id ? "is-selected" : ""} ${!offer.enabled ? "is-disabled" : ""}`}
+                            style={{ "--rarity": RARITY_COLOR[offer.rarity || 4] }}
+                          >
+                            {/* Line 1: select + reorder + rarity + name + actions */}
+                            <div className="shop-lo-row-top">
+                              <input
+                                type="checkbox"
+                                checked={!!checkedIds[offer.id]}
+                                onChange={(e) => setCheckedIds((m) => ({ ...m, [offer.id]: e.target.checked }))}
+                              />
+                              <button type="button" className="shop-lo-btn-sm" disabled={idx === 0} onClick={() => moveOffer(offer.id, -1)}><ArrowUp size={12} /></button>
+                              <button type="button" className="shop-lo-btn-sm" disabled={idx === filteredOffers.length - 1} onClick={() => moveOffer(offer.id, 1)}><ArrowDown size={12} /></button>
+                              <select
+                                className="shop-lo-inline-select"
+                                value={offer.rarity}
+                                onChange={(e) => updateOffer(offer.id, { rarity: Number(e.target.value) })}
+                              >
+                                {RARITIES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+                              </select>
+                              <input
+                                className="shop-lo-inline-input"
+                                style={{ flex: 1, minWidth: 140, fontWeight: 600 }}
+                                value={offer.name}
+                                onChange={(e) => updateOffer(offer.id, { name: e.target.value })}
+                              />
+                              <span className="shop-lo-kind-tag">{KIND_LABELS[offer.kind] || offer.kind}</span>
+                              {discount > 0 && <span className="shop-lo-discount">-{discount}%</span>}
+                              <button
+                                type="button"
+                                className={`shop-lo-btn-sm ${offer.newBadge ? "is-active" : ""}`}
+                                onClick={() => updateOffer(offer.id, { newBadge: !offer.newBadge })}
+                              >
+                                NEW
+                              </button>
+                              <button
+                                type="button"
+                                className={`shop-lo-switch ${offer.enabled ? "is-on" : ""}`}
+                                title={offer.enabled ? "已上架（点击下架）" : "已下架（点击上架）"}
+                                onClick={() => updateOffer(offer.id, { enabled: !offer.enabled })}
+                              />
+                            </div>
+
+                            {/* Line 2: inline price / oldPrice / qty / stock / cycle / timer / edit / copy / del */}
+                            <div className="shop-lo-row-bottom">
+                              <label className="shop-lo-row-field">
+                                现价({activeShelfMeta.currencyLabel})
+                                <input
+                                  type="number"
+                                  min={0}
+                                  className="shop-lo-inline-input"
+                                  value={toDisplayPrice(offer.price, activeShelfMeta.cents)}
+                                  onChange={(e) => updateOffer(offer.id, { price: fromDisplayPrice(e.target.value, activeShelfMeta.cents) })}
+                                />
+                              </label>
+                              <label className="shop-lo-row-field">
+                                原价
+                                <input
+                                  type="number"
+                                  min={0}
+                                  className="shop-lo-inline-input"
+                                  value={toDisplayPrice(offer.oldPrice, activeShelfMeta.cents)}
+                                  onChange={(e) => updateOffer(offer.id, { oldPrice: fromDisplayPrice(e.target.value, activeShelfMeta.cents) })}
+                                />
+                              </label>
+                              <label className="shop-lo-row-field">
+                                每份×
+                                <input
+                                  type="number"
+                                  min={1}
+                                  className="shop-lo-inline-input"
+                                  style={{ width: 58 }}
+                                  value={offer.quantity}
+                                  onChange={(e) => updateOffer(offer.id, { quantity: Math.max(1, Number(e.target.value) || 1) })}
+                                />
+                              </label>
+                              <label className="shop-lo-row-field">
+                                库存(-1无限)
+                                <input
+                                  type="number"
+                                  min={-1}
+                                  className="shop-lo-inline-input"
+                                  style={{ width: 58 }}
+                                  value={offer.stock}
+                                  onChange={(e) => updateOffer(offer.id, { stock: Number(e.target.value) })}
+                                />
+                              </label>
+                              <select
+                                className="shop-lo-inline-select"
+                                value={offer.cycle}
+                                onChange={(e) => updateOffer(offer.id, { cycle: e.target.value })}
+                              >
+                                {CYCLES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                              </select>
+                              <label className="shop-lo-row-field">
+                                倒计时(天)
+                                <input
+                                  type="number"
+                                  min={0}
+                                  className="shop-lo-inline-input"
+                                  style={{ width: 52 }}
+                                  value={offer.timerDays || 0}
+                                  onChange={(e) => updateOffer(offer.id, { timerDays: Math.max(0, Number(e.target.value) || 0) })}
+                                />
+                              </label>
+                              <div style={{ marginLeft: "auto", display: "flex", gap: 5 }}>
+                                <button
+                                  type="button"
+                                  className={`shop-lo-btn-sm ${selectedOfferId === offer.id ? "is-active" : ""}`}
+                                  onClick={() => {
+                                    setSelectedOfferId(offer.id);
+                                    setDockTab("inspector");
+                                  }}
+                                >
+                                  <SlidersHorizontal size={12} />详情
+                                </button>
+                                <button type="button" className="shop-lo-btn-sm" onClick={() => duplicateOffer(offer)}><Copy size={12} /></button>
+                                <button type="button" className="shop-lo-btn-sm is-danger" onClick={() => deleteOffer(offer.id)}><Trash2 size={12} /></button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {/* QUOTA LEDGER WORKSPACE */}
+          {channel === "quota-ledger" && (
+            <div className="shop-lo-card">
+              <h3>武库配额账本（weapon_chip_credit · 通行证与采购中心共享）</h3>
+              <form onSubmit={submitQuotaAdjust} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8 }}>
+                <Field label="玩家游戏 ID / UUID">
+                  <input value={adjPlayer} onChange={(e) => setAdjPlayer(e.target.value)} placeholder="玩家名或 UUID" />
+                </Field>
+                <Field label="操作">
+                  <select value={adjAction} onChange={(e) => setAdjAction(e.target.value)}>
+                    <option value="add">发放 (+)</option>
+                    <option value="deduct">扣除 (-)</option>
+                  </select>
+                </Field>
+                <Field label="数量">
+                  <input type="number" min={1} max={1000000} value={adjAmount} onChange={(e) => setAdjAmount(e.target.value)} />
+                </Field>
+                <Field label="原因">
+                  <input value={adjReason} onChange={(e) => setAdjReason(e.target.value)} />
+                </Field>
+                <div style={{ display: "flex", alignItems: "flex-end" }}>
+                  <Button type="submit" disabled={busy}>执行调账</Button>
+                </div>
+              </form>
+
+              <div style={{ display: "flex", gap: 8 }}>
+                <input
+                  className="shop-lo-inline-input"
+                  style={{ flex: 1 }}
+                  placeholder="按玩家名或 UUID 筛选配额账户…"
+                  value={quotaQuery}
+                  onChange={(e) => setQuotaQuery(e.target.value)}
+                />
+                <Button secondary onClick={() => loadQuotaAccounts(quotaQuery)}>查询</Button>
+              </div>
+
+              {quotaAccounts.length === 0 ? (
+                <Empty title="暂无武库配额流水账户" subtitle="玩家领取协议通行证配额奖励或后台调账后将在此显示。" />
+              ) : (
+                <table className="shop-lo-table">
+                  <thead>
+                    <tr><th>玩家 UUID</th><th>当前余额</th><th>累计获得</th><th>累计消费</th><th>更新时间</th></tr>
+                  </thead>
+                  <tbody>
+                    {quotaAccounts.map((a) => (
+                      <tr key={a.playerUuid}>
+                        <td className="shop-lo-mono">{a.playerUuid}</td>
+                        <td><strong>{a.balance}</strong></td>
+                        <td>{a.lifetimeEarned}</td>
+                        <td>{a.lifetimeSpent}</td>
+                        <td>{fmtTime(a.updatedAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+
+          {/* AUDIT WORKSPACE */}
+          {channel === "audit" && (
+            <div className="shop-lo-card">
+              <h3>采购中心发布与直发审计日志</h3>
+              <table className="shop-lo-table">
+                <thead>
+                  <tr><th>时间</th><th>操作人</th><th>动作</th><th>版本</th><th>详情</th></tr>
+                </thead>
+                <tbody>
+                  {(state?.auditLogs || []).map((log) => (
+                    <tr key={log.id}>
+                      <td>{fmtTime(log.createdAt)}</td>
+                      <td className="shop-lo-mono">{log.operatorId}</td>
+                      <td><Badge>{log.action}</Badge></td>
+                      <td>{log.revision > 0 ? `#${log.revision}` : "—"}</td>
+                      <td className="shop-lo-mono" style={{ maxWidth: 360, wordBreak: "break-all" }}>
+                        {typeof log.detail === "string" ? log.detail : JSON.stringify(log.detail)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {/* RIGHT DOCK: 1-Click Official Catalog / Operator Bag / Advanced Property Inspector */}
+        <aside className="shop-lo-card shop-lo-dock">
+          <div className="shop-lo-dock-tabs">
+            <button type="button" className={`shop-lo-dock-tab ${dockTab === "catalog" ? "is-active" : ""}`} onClick={() => setDockTab("catalog")}>
+              <Sparkles size={12} /> 快捷上架
+            </button>
+            <button type="button" className={`shop-lo-dock-tab ${dockTab === "bag" ? "is-active" : ""}`} onClick={() => setDockTab("bag")}>
+              <Backpack size={12} /> 背包抓物
+            </button>
+            <button type="button" className={`shop-lo-dock-tab ${dockTab === "inspector" ? "is-active" : ""}`} onClick={() => setDockTab("inspector")}>
+              <SlidersHorizontal size={12} /> 详情编辑
+            </button>
+          </div>
+
+          {dockTab === "catalog" && (
+            <div className="shop-lo-palette">
+              <p style={{ margin: 0, fontSize: 12, color: "var(--muted, #71717a)" }}>
+                点击「+ 上架」直接添加到当前货架（默认「武库配额交易」）。
+              </p>
+              {(state?.officialCatalog || []).map((tpl) => (
+                <div key={tpl.catalogKey} className="shop-lo-palette-item" style={{ "--rarity": RARITY_COLOR[tpl.rarity || 4] }}>
+                  <div className="shop-lo-palette-info">
+                    <div className="shop-lo-palette-name">{tpl.name}</div>
+                    <div className="shop-lo-palette-sub">
+                      {KIND_LABELS[tpl.kind] || tpl.kind} · 默认 ×{tpl.defaultQty} · 参考价 {tpl.defaultPrice}
+                    </div>
+                  </div>
+                  <button type="button" className="shop-lo-btn-sm" onClick={() => addOfferFromCatalog(tpl)}>
+                    <Plus size={12} />上架
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {dockTab === "bag" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <div style={{ display: "flex", gap: 6 }}>
+                <input
+                  className="shop-lo-inline-input"
+                  style={{ flex: 1, minWidth: 0 }}
+                  placeholder="管理员游戏 ID（或执行 /shop admin bag）"
+                  value={bagQuery}
+                  onChange={(e) => setBagQuery(e.target.value)}
+                />
+                <Button secondary disabled={bagBusy} onClick={loadOperatorBag}>
+                  {bagBusy ? "读取中…" : "拉取"}
+                </Button>
+              </div>
+              {bagData ? (
+                <div className="shop-lo-palette">
+                  <div className="shop-lo-pill is-live">
+                    通道：{bagData.channel === "live" ? "在线节点实时" : "命令快照"} · {bagData.gameId || bagData.playerUuid}
+                  </div>
+                  {(bagData.slots || []).length === 0 ? (
+                    <Empty title="背包为空" subtitle="请把待上架的物品/枪械放入背包后重新拉取。" />
+                  ) : (
+                    bagData.slots.map((slot, i) => (
+                      <div key={`${slot.slot}-${i}`} className="shop-lo-palette-item" style={{ "--rarity": RARITY_COLOR[slot.defaultRarity || 4] }}>
+                        <div className="shop-lo-palette-info">
+                          <div className="shop-lo-palette-name">{slot.name || slot.itemId} ×{slot.amount}</div>
+                          <div className="shop-lo-palette-sub">
+                            {slot.slot} · {slot.gunId || slot.itemId}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="shop-lo-btn-sm"
+                          disabled={bagBusy || slot.savable === false}
+                          onClick={() => addOfferFromBagSlot(slot)}
+                        >
+                          <Plus size={12} />上架
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              ) : (
+                <p style={{ margin: 0, fontSize: 12, color: "var(--muted, #71717a)" }}>
+                  支持实时拉取在线管理员背包，或在游戏内执行 <code>/shop admin bag</code> 上报安全模板化快照（枪械自动剥离实例 ID）。
+                </p>
+              )}
+            </div>
+          )}
+
+          {dockTab === "inspector" && (
+            selectedOffer ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
+                <div className="shop-lo-pill is-muted">商品 ID：{selectedOffer.id}</div>
+                <Field label="商品名称">
+                  <input value={selectedOffer.name} onChange={(e) => updateOffer(selectedOffer.id, { name: e.target.value })} />
+                </Field>
+                <Field label="分类副标题">
+                  <input value={selectedOffer.typeLabel || ""} onChange={(e) => updateOffer(selectedOffer.id, { typeLabel: e.target.value })} />
+                </Field>
+                <Field label="图标路径">
+                  <input className="shop-lo-mono" value={selectedOffer.icon || ""} onChange={(e) => updateOffer(selectedOffer.id, { icon: e.target.value })} />
+                </Field>
+                <Field label="交付类型">
+                  <select value={selectedOffer.kind} onChange={(e) => updateOffer(selectedOffer.id, { kind: e.target.value })}>
+                    {KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+                  </select>
+                </Field>
+                {selectedOffer.kind === "ITEM_TEMPLATE" && (
+                  <>
+                    <Field label="物品 ID (itemId)">
+                      <input className="shop-lo-mono" value={selectedOffer.itemId || ""} onChange={(e) => updateOffer(selectedOffer.id, { itemId: e.target.value })} />
+                    </Field>
+                    <Field label="模板 SNBT（可选，枪械/带组件物品）">
+                      <textarea rows={3} className="shop-lo-mono" value={selectedOffer.templateSnbt || ""} onChange={(e) => updateOffer(selectedOffer.id, { templateSnbt: e.target.value })} />
+                    </Field>
+                  </>
+                )}
+                {selectedOffer.kind === "VIRTUAL_ASSET" && (
+                  <Field label="虚拟资产键 (assetKey)">
+                    <select value={selectedOffer.assetKey || "supply_ticket_limited"} onChange={(e) => updateOffer(selectedOffer.id, { assetKey: e.target.value })}>
+                      <option value="supply_ticket_limited">限定武器补给券 (supply_ticket_limited)</option>
+                      <option value="supply_ticket_standard">常驻武器补给券 (supply_ticket_standard)</option>
+                      <option value="weapon_chip_credit">武库配额 (weapon_chip_credit)</option>
+                    </select>
+                  </Field>
+                )}
+                {selectedOffer.kind === "CURRENCY" && (
+                  <Field label="发放信用点数量（每份）">
+                    <input
+                      type="number"
+                      min={1}
+                      value={toDisplayPrice(selectedOffer.amountCents || selectedOffer.quantity * 100, true)}
+                      onChange={(e) => {
+                        const cents = fromDisplayPrice(e.target.value, true);
+                        updateOffer(selectedOffer.id, { rewardCurrency: "CREDIT", amountCents: cents, quantity: Math.max(1, Math.round(cents / 100)) });
+                      }}
+                    />
+                  </Field>
+                )}
+                {selectedOffer.kind === "PERMISSION" && (
+                  <>
+                    <Field label="LuckPerms 权限节点">
+                      <input className="shop-lo-mono" value={selectedOffer.permissionNode || ""} onChange={(e) => updateOffer(selectedOffer.id, { permissionNode: e.target.value })} />
+                    </Field>
+                    <Field label="有效期（秒，0 为永久）">
+                      <input type="number" min={0} value={selectedOffer.permissionDurationSeconds || 0} onChange={(e) => updateOffer(selectedOffer.id, { permissionDurationSeconds: Math.max(0, Number(e.target.value) || 0) })} />
+                    </Field>
+                  </>
+                )}
+                <Field label="交付通道">
+                  <select value={selectedOffer.deliveryMode || "INVENTORY"} onChange={(e) => updateOffer(selectedOffer.id, { deliveryMode: e.target.value })}>
+                    <option value="INVENTORY">优先背包（满则合寄邮箱）</option>
+                    <option value="MAIL">直发游戏邮箱</option>
+                  </select>
+                </Field>
+                <Field label="商品详情说明">
+                  <textarea rows={2} value={selectedOffer.description || ""} onChange={(e) => updateOffer(selectedOffer.id, { description: e.target.value })} />
+                </Field>
+                <Field label="背景风味文案">
+                  <textarea rows={2} value={selectedOffer.flavor || ""} onChange={(e) => updateOffer(selectedOffer.id, { flavor: e.target.value })} />
+                </Field>
+              </div>
+            ) : (
+              <Empty title="未选中商品" subtitle="在中间货架任意一行点击「详情」按钮，即可在此编辑模板 SNBT、交付方式与说明文案。" />
+            )
+          )}
+        </aside>
+      </div>
+
+      {/* Publish modal */}
+      {publishOpen && (
+        <Modal title="发布采购中心 LiveOps 配置" onClose={() => setPublishOpen(false)}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <p style={{ margin: 0, fontSize: 13 }}>
+              发布后将生成新的不可变版本快照并写入审计日志。所有在线游戏服将在 30 秒内自动热同步，无需重启。
+            </p>
+            <Field label="本次变更说明">
+              <input
+                placeholder="例如：上架 12 月武库配额限定折扣商品"
+                value={changelog}
+                onChange={(e) => setChangelog(e.target.value)}
+              />
+            </Field>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <Button secondary onClick={() => setPublishOpen(false)}>取消</Button>
+              <Button disabled={busy} onClick={publishNow}><Rocket size={14} />确认发布</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Revisions modal */}
+      {revisionsOpen && (
+        <Modal title="历史发布版本与一键回滚" onClose={() => setRevisionsOpen(false)}>
+          <table className="shop-lo-table">
+            <thead>
+              <tr><th>版本</th><th>发布时间</th><th>发布人</th><th>说明</th><th>操作</th></tr>
+            </thead>
+            <tbody>
+              {(state?.revisions || []).map((r) => (
+                <tr key={r.revision}>
+                  <td><strong>#{r.revision}</strong></td>
+                  <td>{fmtTime(r.publishedAt)}</td>
+                  <td className="shop-lo-mono">{r.publishedBy}</td>
+                  <td>{r.changelog}</td>
+                  <td>
+                    <Button secondary disabled={busy} onClick={() => rollbackTo(r.revision)}>
+                      <RotateCcw size={13} />回滚
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Modal>
+      )}
+    </div>
+  );
+}

@@ -113,6 +113,15 @@ const ADMIN_DOMAINS = [
         allow: (all) => all,
       },
       {
+        to: "/admin?section=shop",
+        section: "shop",
+        label: "采购中心",
+        shortDesc: "管理游戏内精选月卡、LP 权限直发、武库配额交易货架与 6 大栏位 LiveOps 发布",
+        icon: ShoppingBag,
+        keywords: ["shop", "procurement", "monthly", "quota", "cgzx", "caigou", "yk", "yueka", "peie", "采购中心", "月卡", "武库配额", "游戏商城"],
+        allow: (all) => all,
+      },
+      {
         to: "/admin?section=dungeons",
         section: "dungeons",
         label: "副本编辑器",
@@ -303,6 +312,7 @@ export function adminNavigation(permissions = []) {
     ["/merchant", "商店管理", Store],
     ...(all ? [["/admin?section=supply", "补给管理", Boxes]] : []),
     ...(all ? [["/admin?section=pass", "协议通行证", Award]] : []),
+    ...(all ? [["/admin?section=shop", "采购中心", ShoppingBag]] : []),
     ...(all ? [["/admin?section=dungeons", "副本编辑器", Map]] : []),
     ...(all ? [["/admin?section=coupons", "优惠券", Ticket], ["/admin?section=desktop-launcher", "启动器", Monitor]] : []),
     ...(all || permissions.includes("intervention.manage") ? [["/admin?section=interventions", "平台介入", Gavel]] : []),
