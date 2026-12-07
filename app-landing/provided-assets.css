@@ -25,6 +25,6 @@
 @media(max-width:900px) and (min-width:761px){.wallet-stage{height:579px}.wallet-object.wallet-user-phone{right:47px;width:230px;top:38px}.event-photo-card{right:34px;width:273px;height:277px;top:222px}.event-photo-card figcaption{font-size:10px}}
 @media(max-width:760px){
  .wallet-stage{height:965px}.wallet-object.wallet-user-phone{top:410px;left:calc(50% - 122px);right:auto;width:244px}
- .event-photo-card{top:399px;left:calc(50% - 137px);right:auto;width:274px;height:270px;border-width:7px;border-bottom-width:47px}.event-photo-card figcaption{bottom:-34px;font-size:10px}
+ .event-stage{height:680px}.event-photo-card{top:325px;left:calc(50% - 137px);right:auto;width:274px;height:270px;border-width:7px;border-bottom-width:47px}.event-photo-card figcaption{bottom:-34px;font-size:10px}
  .payment-dialog{padding:27px 18px 19px}.payment-dialog h2{font-size:22px;margin-inline:17px;margin-bottom:16px}#payment-video{height:63dvh;border-radius:13px}.payment-playback-actions{gap:8px;margin-top:14px}.payment-playback-actions>button{font-size:10px;padding:10px 12px}#payment-video-note{font-size:9px;margin-inline:0;margin-top:12px}
 }
