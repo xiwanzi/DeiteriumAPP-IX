@@ -10,8 +10,8 @@ const journeyScreen = document.querySelector('#journey-screen');
 const journeyImages = [
   { src: 'assets/provided-commission.png', alt: '玩家委托详情 · 用户提供带壳截图' },
   { src: 'assets/provided-acceptance.png', alt: '工程已完成、待验收 · 用户提供带壳截图' },
-  { src: 'assets/provided-chat.png', alt: '与 Mori 私聊 · 用户提供带壳截图' },
-  { src: 'assets/provided-wallet.png', alt: '我的钱包与最近流水 · 用户提供带壳截图' },
+  { src: 'assets/provided-chat-v2.png', alt: '聊天界面 · 用户提供带壳截图' },
+  { src: 'assets/provided-wallet-v2.png', alt: '我的钱包与最近流水 · 用户提供带壳截图' },
 ];
 let journeyIndex = 0;
 let journeyChange;
@@ -79,18 +79,6 @@ function showRichMedia(src, title) {
 }
 document.querySelectorAll('[data-media]').forEach(button => button.addEventListener('click', () => showRichMedia(button.dataset.media, button.dataset.mediaTitle)));
 
-document.querySelectorAll('[data-category]').forEach(button => button.addEventListener('click', () => {
-  const category = button.dataset.category;
-  document.querySelectorAll('[data-category]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-  let visible = 0;
-  document.querySelectorAll('[data-product-category]').forEach(product => {
-    product.hidden = category !== 'all' && product.dataset.productCategory !== category;
-    if (!product.hidden) visible++;
-  });
-  document.querySelector('.demo-products').dataset.visibleCount = String(visible);
-  document.querySelector('#category-status').textContent = `当前显示 ${visible} 种 Minecraft 物品`;
-}));
-
 const paymentDialog = document.querySelector('#payment-dialog');
 const paymentVideo = document.querySelector('#payment-video');
 const paymentSound = document.querySelector('#payment-sound');
@@ -122,12 +110,6 @@ paymentDialog.addEventListener('close', () => {
   paymentSound.pause();
   paymentSound.currentTime = 0;
   resetSoundButton();
-});
-
-const glassRange = document.querySelector('#glass-range');
-glassRange.addEventListener('input', () => {
-  document.querySelector('#glass-example').style.setProperty('--glass-blur', `${glassRange.value}px`);
-  document.querySelector('#glass-output').textContent = glassRange.value;
 });
 
 const galleryItems = [

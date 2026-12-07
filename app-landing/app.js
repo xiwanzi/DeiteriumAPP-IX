@@ -1,7 +1,7 @@
 const screenDetails = {
-  store: { src: 'assets/provided-store.png', alt: '商城首页 · 用户提供带壳截图', caption: '商城好物，清楚呈现。' },
-  chat: { src: 'assets/provided-chat.png', alt: '与 Mori 私聊 · 用户提供带壳截图', caption: '熟悉的朋友，随时相连。' },
-  wallet: { src: 'assets/provided-wallet.png', alt: '我的钱包 · 用户提供带壳截图', caption: '每一份收支，都心中有数。' },
+  store: { src: 'assets/provided-store-v2.png', alt: '商城首页 · 用户提供带壳截图', caption: '商城好物，清楚呈现。' },
+  chat: { src: 'assets/provided-chat-v2.png', alt: '聊天界面 · 用户提供带壳截图', caption: '熟悉的朋友，随时相连。' },
+  wallet: { src: 'assets/provided-wallet-v2.png', alt: '我的钱包 · 用户提供带壳截图', caption: '每一份收支，都心中有数。' },
   player: { src: 'assets/provided-player.png', alt: 'Mori 的玩家资料 · 用户提供带壳截图', caption: '你的个性，也值得被认识。' },
 };
 const heroScreen = document.querySelector('#hero-screen');
@@ -22,42 +22,9 @@ document.querySelectorAll('[data-screen]').forEach(button => {
   });
 });
 
-const webToggle = document.querySelector('#web-toggle');
-const webOptions = document.querySelector('#web-options');
-function closeOptions() {
-  webOptions.hidden = true;
-  webToggle.setAttribute('aria-expanded', 'false');
-}
-webToggle.addEventListener('click', () => {
-  const isOpen = webToggle.getAttribute('aria-expanded') === 'true';
-  webOptions.hidden = isOpen;
-  webToggle.setAttribute('aria-expanded', String(!isOpen));
-});
-webToggle.addEventListener('keydown', event => {
-  if (event.key === 'ArrowDown') {
-    event.preventDefault();
-    webOptions.hidden = false;
-    webToggle.setAttribute('aria-expanded', 'true');
-    webOptions.querySelector('button').focus();
-  }
-});
-document.addEventListener('click', event => {
-  if (!event.target.closest('.web-split')) closeOptions();
-});
-document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && !webOptions.hidden) {
-    closeOptions();
-    webToggle.focus();
-  }
-});
-document.addEventListener('focusin', event => {
-  if (!event.target.closest('.web-split')) closeOptions();
-});
-
 const dialogReturnTargets = new WeakMap();
 function showDialog(dialog) {
   dialogReturnTargets.set(dialog, document.activeElement);
-  closeOptions();
   dialog.showModal();
   document.body.style.overflow = 'hidden';
 }
@@ -68,7 +35,7 @@ document.querySelectorAll('[data-coming]').forEach(button => {
     document.querySelector('#coming-platform').textContent = platform;
     document.querySelector('#coming-description').textContent = platform === 'Android App'
       ? 'App 下载暂未开放，敬请期待。'
-      : '此入口暂未开放，敬请期待。';
+      : '网页版社区暂未开放，敬请期待。';
     showDialog(comingDialog);
   });
 });
@@ -83,7 +50,6 @@ document.querySelectorAll('dialog').forEach(dialog => {
     document.body.style.overflow = '';
     const target = dialogReturnTargets.get(dialog);
     if (target?.isConnected && target.getClientRects().length) target.focus();
-    else if (target && webOptions.contains(target)) webToggle.focus();
   });
 });
 
