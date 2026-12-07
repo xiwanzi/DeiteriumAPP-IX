@@ -1,5 +1,7 @@
 # App 宣传页上线（2026-09-19）
 
+**2026-12-07 22:48:31（UTC+8）内容与素材更新已上线并完成公网核验**：按用户要求以最新四张带壳 App 截图替换商城（`provided-store-v2.png`）、聊天（`provided-chat-v2.png`）、钱包（`provided-wallet-v2.png`）与商品分类（`provided-categories.png`，替换原 6 枚像素图标示例）素材并清理旧图；移除「细节与质感 / 看起来轻盈。用起来，也一样。」栏目、「商家工作台」入口（保留 Android App 与网页版社区，双列对称呈现）及「看看社区实景」按钮。源码 `031a800`，站点目录 `/var/www/deuterium-app/releases/app-landing-refresh-031a800`，发布包 `/var/backups/deuterium/app-landing-20261207/app-landing-refresh-031a800.tar.gz`（27 个静态文件，不含 README/APK，SHA-256 `921310826f39342ac64a7cfc8ace0d1fd3ab990a4002b9fb99a2d3d698c5b909`），线上首页与本地 `index.html` 逐字节一致（SHA-256 `24123e9da3a5ad6fb6808faf0f25aaf5f0c8c89df79d767e5c625e7550b6d923`）。公网验证四张新图 200、旧图与 `/README.md`、`/downloads/`、`.apk` 均 404，线上无头浏览器零报错、零坏图、零横向溢出；前一版本 `/var/www/deuterium-app/releases/app-landing-icon-e352b6d` 保留用于秒级回退。Nginx、chat 站点（`2.0.57`）、Go 后端、数据库及游戏服未操作。下方为早期记录。
+
 21:43 后续修正：用户指出旧图标，现已将页面五处图标及 favicon 替换为当前 App 正式白底黑色分体弧线 D，直接复用 `web-app/src/assets/launcher-icons/default.svg`。线上图标配置只读确认为 `default` / version 3。资源更名为 `app-icon-default-v208.svg` 避免旧缓存；页面保持圆角裁切。当前目录为 `/var/www/deuterium-app/releases/app-landing-icon-e352b6d`，前一静态版本仍保留用于回退。浏览器验证五处加载、favicon 新地址、期待弹窗及无 APK 链接通过；图标文件 SHA-256 为 `aca22a58f9740d02b7aa4bb192ba5a1372f7cac3ff9e05cae91688e2e77ae4ec`。下方为首次部署记录。
 
 **21:36:58（UTC+8）**，用户确认的第七版宣传页已部署到 https://app.deuteriumix.com 。用户本轮要求删除“尚未连接正式服务”等旧说明，App 下载和网页版仍为“敬请期待”。
