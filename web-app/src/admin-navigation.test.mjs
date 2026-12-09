@@ -8,13 +8,13 @@ import {
   matchAdminSearch,
 } from "./admin-navigation.js";
 
-test("platform admin receives all 21 modules grouped into 5 operational domains plus overview", () => {
+test("platform admin receives all 22 modules grouped into 5 operational domains plus overview", () => {
   const { groups, flatItems, hasOverview, supportOnly } = adminNavigationGroups(["platform.admin"]);
   assert.equal(supportOnly, false);
   assert.equal(hasOverview, true);
   assert.equal(groups.length, 5);
-  assert.equal(flatItems.length, 21);
-  assert.equal(adminNavigation(["platform.admin"]).length, 21);
+  assert.equal(flatItems.length, 22);
+  assert.equal(adminNavigation(["platform.admin"]).length, 22);
   // Every flat adminNavigation path appears in grouped navigation
   const groupedPaths = new Set(flatItems.map((i) => i.to));
   for (const [to] of adminNavigation(["platform.admin"])) {
@@ -26,6 +26,12 @@ test("platform admin receives all 21 modules grouped into 5 operational domains 
   assert.equal(matchAdminSearch(pass, "txz"), true);
   assert.equal(matchAdminSearch(pass, "协议通行证"), true);
   assert.equal(matchAdminSearch(pass, "battlepass"), true);
+  const shop = flatItems.find((i) => i.section === "shop");
+  assert.equal(shop?.label, "采购中心");
+  assert.equal(shop?.groupId, "commerce");
+  assert.equal(matchAdminSearch(shop, "cgzx"), true);
+  assert.equal(matchAdminSearch(shop, "采购中心"), true);
+  assert.equal(matchAdminSearch(shop, "月卡"), true);
   const dungeons = flatItems.find((i) => i.section === "dungeons");
   assert.equal(dungeons?.label, "副本编辑器");
   assert.equal(dungeons?.groupId, "commerce");

@@ -138,6 +138,8 @@ func (s *Server) Handler() http.Handler {
 	s.registerSupplyGame(mux)
 	s.registerPassAdmin(mux)
 	s.registerPassGame(mux)
+	s.registerShopAdmin(mux)
+	s.registerShopGame(mux)
 	s.registerDungeonEditor(mux)
 	s.registerPlayerNames(mux)
 	s.registerSocialV2(mux)
