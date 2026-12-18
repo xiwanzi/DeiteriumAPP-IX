@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -15,15 +16,20 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	mods "github.com/xiwanzi/DeuteriumAPP/backend-next/internal/launchermods"
 	"github.com/xiwanzi/DeuteriumAPP/backend-next/internal/store"
 )
 
 type desktopRuntime struct {
+	modSnapshot                                                                    atomic.Pointer[signedSnapshot]
+	modKey                                                                         ed25519.PrivateKey
+	optional                                                                       map[string]bool
 	nativeURL, nativeUser, nativePassword, bucket, publicURL, accessKey, secretKey string
 	client                                                                         *http.Client
 	objects                                                                        *s3.Client
@@ -32,12 +38,7 @@ type desktopRuntime struct {
 	syncMu                                                                         sync.Mutex
 	applicationMu                                                                  sync.Mutex
 }
-type desktopIndexEntry struct {
-	Label    string `json:"label"`
-	Filename string `json:"filename"`
-	Offset   int64  `json:"offset"`
-	Length   int64  `json:"length"`
-}
+type desktopIndexEntry = mods.Index
 
 func (s *Server) initDesktopLauncher() {
 	raw := os.Getenv("DEUTERIUM_LAUNCHER_MCPATCH_URL")
@@ -66,27 +67,9 @@ func (s *Server) initDesktopLauncher() {
 			}
 		}
 	}
-	go func() {
-		// A service restart may have interrupted only the HTTP wait, while native McPatch kept uploading.
-		v, err := s.Store.LatestDesktopSync(s.ctx)
-		if err != nil || v == nil || v.State != "RUNNING" {
-			return
-		}
-		ctx, cancel := context.WithTimeout(s.ctx, 45*time.Second)
-		defer cancel()
-		expected, err := d.nativePublic(ctx, "index.json", http.MethodGet)
-		if err == nil {
-			err = d.verifySynced(ctx, expected)
-		}
-		// Persist the outcome even when the verification deadline has expired.
-		finishCtx, finishCancel := context.WithTimeout(context.WithoutCancel(s.ctx), 10*time.Second)
-		defer finishCancel()
-		if err == nil {
-			_ = s.Store.FinishDesktopSync(finishCtx, v.ID, "SUCCEEDED", "已核对 OSS，同步内容完整。", expected)
-		} else {
-			_ = s.Store.FinishDesktopSync(finishCtx, v.ID, "FAILED", "上次同步等待中断。请在 McPatch 任务结束后重新同步，已上传文件会复用。", nil)
-		}
-	}()
+	d.initModSigning()
+	d.syncMu.Lock()
+	go s.restoreModPublication()
 }
 
 func (d *desktopRuntime) redact(text string) string {
@@ -210,7 +193,7 @@ func parseDesktopIndex(raw []byte) ([]desktopIndexEntry, error) {
 	if json.Unmarshal(raw, &entries) != nil || len(entries) == 0 || len(entries) > 10000 {
 		return nil, errors.New("更新索引为空或无效。")
 	}
-	names := regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,139}\.tar$`)
+	names := regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,139}\.tar$`)
 	seen := map[string]bool{}
 	for _, e := range entries {
 		if !names.MatchString(e.Filename) || e.Label == "" || seen[e.Label] || e.Offset < 0 || e.Length <= 0 {
@@ -221,7 +204,7 @@ func parseDesktopIndex(raw []byte) ([]desktopIndexEntry, error) {
 	return entries, nil
 }
 
-func (d *desktopRuntime) verifySynced(ctx context.Context, expected []byte) error {
+func (d *desktopRuntime) verifySynced(ctx context.Context, expected []byte, sizes map[string]int64) error {
 	entries, err := parseDesktopIndex(expected)
 	if err != nil {
 		return err
@@ -238,13 +221,17 @@ func (d *desktopRuntime) verifySynced(ctx context.Context, expected []byte) erro
 	checked := map[string]bool{}
 	for _, entry := range entries {
 		if checked[entry.Filename] {
+			if entry.Offset > sizes[entry.Filename]-entry.Length {
+				return errors.New("更新包范围无效")
+			}
 			continue
 		}
 		checked[entry.Filename] = true
 		head, err := d.objects.HeadObject(ctx, &s3.HeadObjectInput{Bucket: aws.String(d.bucket), Key: aws.String(entry.Filename)})
-		if err != nil || aws.ToInt64(head.ContentLength) < entry.Offset+entry.Length {
+		if err != nil || entry.Offset > aws.ToInt64(head.ContentLength)-entry.Length {
 			return errors.New("OSS 更新包缺失或尚未上传完整：" + entry.Filename)
 		}
+		sizes[entry.Filename] = aws.ToInt64(head.ContentLength)
 		local, err := d.nativePublic(ctx, entry.Filename, http.MethodHead)
 		if err != nil || string(local) != fmt.Sprint(aws.ToInt64(head.ContentLength)) {
 			return errors.New("更新包大小与 McPatch 不一致：" + entry.Filename)
@@ -255,6 +242,11 @@ func (d *desktopRuntime) verifySynced(ctx context.Context, expected []byte) erro
 
 func (s *Server) registerDesktopLauncher(mux *http.ServeMux) {
 	s.registerDesktopApplication(mux)
+	mux.HandleFunc("GET /api/v1/launcher/mods/{kind}", s.publicMods)
+	mux.HandleFunc("GET /api/v1/launcher/mods/release/{label}", s.publicMods)
+	for _, method := range []string{"GET", "POST", "PUT"} {
+		mux.HandleFunc(method+" /api/v1/admin/desktop-launcher/mods", s.adminMods)
+	}
 	mux.HandleFunc("GET /api/v1/launcher/content", s.publicDesktopContent)
 	mux.HandleFunc("GET /api/v1/launcher/updates/index.json", s.publicDesktopIndex)
 	mux.HandleFunc("GET /api/v1/launcher/updates/{file}", s.publicDesktopPackage)
@@ -438,13 +430,15 @@ func (s *Server) syncDesktopLauncher(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var run store.DesktopLauncherSync
-	if json.Unmarshal(raw, &run) == nil && s.desktop.syncMu.TryLock() {
+	if json.Unmarshal(raw, &run) == nil && run.State == "RUNNING" {
 		go s.runDesktopSync(run.ID)
 	}
 	v2Success(w, r, raw)
 }
 
 func (s *Server) runDesktopSync(id string) {
+	// An initial read-only import may still own the lock. Never strand a new RUNNING row.
+	s.desktop.syncMu.Lock()
 	defer s.desktop.syncMu.Unlock()
 	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Minute)
 	defer cancel()
@@ -452,24 +446,7 @@ func (s *Server) runDesktopSync(id string) {
 	if err != nil || latest == nil || latest.ID != id || latest.State != "RUNNING" {
 		return
 	}
-	expected, err := s.desktop.nativePublic(ctx, "index.json", http.MethodGet)
-	if err == nil {
-		_, err = parseDesktopIndex(expected)
-	}
-	if err == nil {
-		_, err = s.desktop.native(ctx, "/api/task/upload", map[string]any{}, true)
-	}
-	if err == nil {
-		err = s.desktop.verifySynced(ctx, expected)
-	}
-	// A timed-out upload must still leave RUNNING so administrators can retry.
-	finishCtx, finishCancel := context.WithTimeout(context.WithoutCancel(s.ctx), 10*time.Second)
-	defer finishCancel()
-	if err != nil {
-		_ = s.Store.FinishDesktopSync(finishCtx, id, "FAILED", s.desktop.redact(err.Error()), nil)
-		return
-	}
-	_ = s.Store.FinishDesktopSync(finishCtx, id, "SUCCEEDED", "最新更新已同步到 OSS，索引与文件完整性检查通过。", expected)
+	s.finishRelease(ctx, id, true)
 }
 
 func (s *Server) accessDesktopLauncher(w http.ResponseWriter, r *http.Request) {

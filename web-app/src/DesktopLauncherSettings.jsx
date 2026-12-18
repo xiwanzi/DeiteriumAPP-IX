@@ -19,6 +19,7 @@ import { Badge, Button, Field, Modal, PageHead, Tabs } from "./components.jsx";
 import { id } from "./format.js";
 import { useUnsavedChanges } from "./unsaved-changes.js";
 import "./desktop-launcher.css";
+import LauncherModPolicy from "./LauncherModPolicy.jsx";
 import LauncherApplicationRelease from "./LauncherApplicationRelease.jsx";
 
 const copy = (value) => JSON.parse(JSON.stringify(value));
@@ -104,6 +105,7 @@ export default function DesktopLauncherSettings({ client }) {
   const mounted = useRef(false);
   const saveRequest = useRef(null);
   const syncRequest = useRef(null);
+  const modDirty = useRef(false);
   const changes = useUnsavedChanges(draft, busy);
 
   async function load(keepDraft = false) {
@@ -284,15 +286,17 @@ export default function DesktopLauncherSettings({ client }) {
 
       <div className="dl-editor-heading">
         <Tabs
-          values={["内容与素材", "整包发布", "启动器版本"]}
+          values={["内容与素材", "整包发布", "启动器版本", "模组规则"]}
           value={tab}
           onChange={(value) => {
-            if (!busy) setTab(value);
+            if (!busy && (!modDirty.current || value === tab || window.confirm("放弃未发布的模组规则修改？"))) setTab(value);
           }}
         />
       </div>
 
-      {tab === "启动器版本" ? (
+      {tab === "模组规则" ? (
+        <LauncherModPolicy client={client} onBusyChange={setBusy} dirtyRef={modDirty} />
+      ) : tab === "启动器版本" ? (
         <LauncherApplicationRelease client={client} onBusyChange={setBusy} />
       ) : (
         <>
@@ -320,6 +324,7 @@ export default function DesktopLauncherSettings({ client }) {
               <span>
                 最新资源包 <strong>{versions.at(-1)?.label || "尚未打包"}</strong>
               </span>
+              {sync?.message && <small role="status">{sync.message}</small>}
               <small>最近同步：{sync ? formatDate(sync.updatedAt) : "尚未同步"}</small>
               {data?.settings?.publishedVersion && (
                 <small>· 已发布内容 v{data.settings.publishedVersion}</small>
