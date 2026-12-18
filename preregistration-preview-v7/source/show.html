@@ -1,0 +1,59 @@
+<section id="print" class="paper edition" aria-labelledby="printTitle">
+  <div class="pin">
+    <div class="watermark" aria-hidden="true">PRINTSTREAM</div>
+    <div class="editionGrid" aria-hidden="true"><span>+</span><span>+</span><span>+</span><span>+</span></div>
+    <div class="editionHeader column">
+      <div><div class="eyebrow">LIMITED EDITION　/　02</div><h2 id="printTitle">彗星印花集</h2></div>
+      <div class="caption"><span class="tag">QBZ-191　//　PRINTSTREAM</span><b>公测限定外观</b><p>黑白底色，藏在珠光下的像素印记。</p></div>
+    </div>
+    <div class="sculpture" role="slider" aria-label="横向拖动旋转外观" tabindex="0" aria-valuemin="0" aria-valuemax="359" aria-valuenow="33">
+      <div class="turntable">
+        <img src="assets/edition-13.webp" alt="彗星印花集黑白限定外观" loading="lazy">
+        <video muted playsinline preload="none" aria-hidden="true"></video>
+      </div>
+    </div>
+    <div class="collectorScene" aria-hidden="true"><video muted playsinline preload="none"></video></div>
+    <div class="editionFoot column">
+      <div class="limit"><span class="micro">解锁进度</span><div><b data-total>—</b><span> / 200 人</span></div><div class="bar"><div class="fill"></div></div></div>
+      <div class="views">
+        <div class="angles" role="group" aria-label="外观视角">
+          <button data-angle="0" aria-label="正面全貌" aria-pressed="false"><img loading="lazy" src="assets/edition-0.webp" alt=""></button>
+          <button data-angle="13" aria-label="斜侧展示" aria-pressed="true"><img loading="lazy" src="assets/edition-13.webp" alt=""></button>
+          <button data-angle="72" aria-label="反面全貌" aria-pressed="false"><img loading="lazy" src="assets/edition-72.webp" alt=""></button>
+          <button data-angle="128" aria-label="印花特写" aria-pressed="false"><img loading="lazy" src="assets/edition-128.webp" alt=""></button>
+        </div>
+        <span class="rotateHint"><svg class="prev"><use href="#arr"/></svg> 拖动环视　·　点选特写 <svg><use href="#arr"/></svg></span>
+      </div>
+      <button class="jump dark" data-register><span data-label="预约助力解锁">预约助力解锁</span><svg><use href="#arr"/></svg></button>
+    </div>
+  </div>
+</section>
+
+<section id="squad" class="squad paper" aria-labelledby="squadTitle">
+  <div class="formation">
+    <div class="squadCopy reveal">
+      <div class="eyebrow">SQUAD ASSEMBLY　/　03</div>
+      <h2 id="squadTitle">公测小队</h2>
+      <p>邀请好友入队，四人到齐后可拍摄合影。</p>
+      <div class="capacity"><span>小队席位</span><strong id="size">0</strong> / 4<div id="slots"></div></div>
+      <div class="squadButtons">
+        <button class="jump dark" id="teamAction">创建小队 <svg><use href="#arr"/></svg></button>
+        <button id="invite" class="simple" hidden></button>
+      </div>
+      <input type="text" readonly id="ixShareURL" hidden aria-label="小队分享链接" autocomplete="off">
+      <small class="localNote" aria-live="polite">每人限加入一支小队</small>
+      <button type="button" id="groupPhoto" hidden><svg aria-hidden="true"><use href="#camera"/></svg><span>拍张小队合影</span><svg aria-hidden="true"><use href="#arr"/></svg></button>
+    </div>
+    <div class="portraits assemble">
+      <div aria-hidden="true" class="outlineWord">SQUAD</div>
+      <div id="members" role="group" aria-label="小队阵容"></div>
+    </div>
+  </div>
+  <div class="teamLoot">
+    <img src="assets/reunion.webp" loading="lazy" alt="" class="cover">
+    <div class="column reveal">
+      <div class="lootLead"><div class="eyebrow">SQUAD REWARDS</div><h3>小队奖励</h3><p>开服后 30 天内，按小队实际进服并完成验证的人数逐档解锁。</p></div>
+      <div id="perks"></div>
+    </div>
+  </div>
+</section>

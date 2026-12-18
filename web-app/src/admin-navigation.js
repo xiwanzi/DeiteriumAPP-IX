@@ -25,6 +25,7 @@ import {
   Layers,
   Map,
   HardDrive,
+  CalendarCheck,
 } from "lucide-react";
 
 const ADMIN_DOMAINS = [
@@ -93,6 +94,15 @@ const ADMIN_DOMAINS = [
           all ||
           !p.includes("support.manage") ||
           p.some((x) => ["store.manage", "store.members.manage", "commerce.manage"].includes(x)),
+      },
+      {
+        to: "/admin?section=reservation",
+        section: "reservation",
+        label: "公测预约",
+        shortDesc: "管理预约开放状态、里程碑与好友小队",
+        icon: CalendarCheck,
+        keywords: ["reservation", "reserve", "yuyue", "gongce", "小队", "邀请", "里程碑"],
+        allow: (all) => all,
       },
       {
         to: "/admin?section=supply",
@@ -310,6 +320,7 @@ export function adminNavigation(permissions = []) {
     ...(all ? [["/admin?section=support", "工单系统", Ticket]] : []),
     ...(all ? [["/admin?section=image-review", "图片审核", ScanEye]] : []),
     ["/merchant", "商店管理", Store],
+    ...(all ? [["/admin?section=reservation", "公测预约", CalendarCheck]] : []),
     ...(all ? [["/admin?section=supply", "补给管理", Boxes]] : []),
     ...(all ? [["/admin?section=pass", "协议通行证", Award]] : []),
     ...(all ? [["/admin?section=shop", "采购中心", ShoppingBag]] : []),

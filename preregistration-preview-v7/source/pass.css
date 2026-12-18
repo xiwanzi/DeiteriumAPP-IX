@@ -1,0 +1,69 @@
+/* Local record / keepsake */
+.utilities .handle{min-width:0;gap:.48em;font-size:.87em}
+.utilities .handle span{max-width:6.12em;white-space:nowrap;display:block;overflow:hidden;text-overflow:ellipsis}
+.utilities .handle:hover{color:var(--y)}
+.day .utilities .handle:hover{color:#886300}
+.utilities .handle[hidden]{display:none}
+dialog.pass{width:min(87vw,133vh,1300px);background:linear-gradient(140deg,#1e2833,#10151b 64%)}
+.pass #inside{padding:0;display:grid;grid-template-columns:49% 51%;align-items:center}
+.passDisplay{position:relative;min-height:100%;display:grid;place-items:center;background:radial-gradient(ellipse at 45% 44%,#4a525d 0%,#19222b 53%,#0e151d 83%);overflow:hidden;touch-action:pan-y pinch-zoom;isolation:isolate}
+.passDisplay:before{content:"";position:absolute;inset:0;background-image:linear-gradient(90deg,#ffffff08 1px,transparent 1px),linear-gradient(#ffffff08 1px,transparent 1px);background-size:54px 54px;mask-image:linear-gradient(105deg,#000,transparent 47%,#000)}
+.passDisplay canvas,.passDisplay img{width:66%;height:auto;aspect-ratio:2/3;object-fit:cover;box-shadow:0 1.16em 3.18em #0007;rotate:-4.13deg;animation:present .68s var(--ease) both;transition:rotate .55s var(--ease),scale .55s var(--ease);outline:1px solid #ffffff38;margin-block:11%}
+.passDisplay canvas:hover{rotate:0deg;scale:1.035}
+@keyframes present{from{transform:translate3d(-27px,44px,0) rotate(11deg) scale(.928);opacity:0}to{transform:none;opacity:1}}
+.passOptions{padding:clamp(48px,4.65vw,92px) clamp(38px,4.1vw,86px) clamp(32px,3.2vw,68px);min-width:0}
+#player{display:block;font:700 1.48em/1.21 var(--sans);letter-spacing:-.02em;margin:.83em 0 .49em;color:var(--y);overflow-wrap:anywhere}
+#inside .passOptions p{font-size:.95em;line-height:1.71;margin:.78em 0 1.49em}
+.passLegend{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #ffffff31;padding-top:1.5em}
+.passLegend span{font:500 .83em/1.45 var(--mono);color:#aaaeb9}
+.passPicker{display:flex;gap:.46em;margin:1.18em 0 .86em}
+.passPicker button{flex:1;color:#bbbfc4;padding:.84em .1em;font:550 .96em var(--mono);background:#ffffff09;border-bottom:2px solid #ffffff50;transition:border-color .3s,background .3s}
+.passPicker button:hover,.passPicker button[aria-pressed=true]{background:#ffffff18;border-color:var(--y);color:var(--y)}
+.passOptions #keepPass[aria-disabled=true]{opacity:.68;pointer-events:none}
+.passOptions .calendar{color:white;background:#ffffff0d}
+.passOptions .calendar:before{background:#ffffff1c}
+.passOptions .calendar:hover{color:var(--y)}
+@media(max-width:1210px){.utilities .handle{display:none}}
+@media(max-width:1070px){
+  dialog.pass{width:92vw}
+  .passOptions{padding:3.44em 2.23em 2.09em}
+  .passDisplay canvas,.passDisplay img{width:73%}
+}
+@media(max-height:725px){
+  .passOptions{padding-block:3.76em 1.41em}
+  .pass #player{font-size:1.36em}
+  .pass #inside .jump{min-height:43px;padding-block:.93em}
+  .passLegend{padding-top:.88em}
+  .pass .subActions{margin-top:.62em}
+  .passPicker{margin:.81em 0 .51em}
+  .passPicker button{padding:.64em .1em}
+}
+@media(max-width:760px) and (orientation:portrait),(max-aspect-ratio:3/4){
+  .pass#panel{width:min(94vw,520px)}
+  .pass #inside{display:flex;flex-direction:column;align-items:stretch}
+  .passDisplay{min-height:0;height:clamp(223px,40vh,422px);flex:none}
+  .passDisplay canvas,.passDisplay img{height:85%;max-height:calc(var(--screen)*.345);width:auto;max-width:73%;margin-block:0}
+  .passOptions{padding:1.52em 1.68em 1.12em}
+  .pass #inside .eyebrow{display:none}
+  .pass #inside #panelTitle{font-size:1.52em}
+  .pass #player{font-size:1.132em;margin:.66em 0 0}
+  #inside .passOptions p{font-size:12px;margin:.72em 0 1.05em}
+  .pass .passLegend{font-size:13px;padding-top:1.18em}
+  .passPicker{margin:.79em 0 .42em}
+  .passPicker button{min-height:37px;padding:.56em 0}
+  #inside .passOptions .jump{min-height:44px;padding-block:.77em;font-size:14px}
+  .passOptions .subActions{margin-top:.77em}
+}
+@media (max-height:530px) and (orientation:landscape){
+  .pass#panel{width:min(91vw,164vh)}
+  .pass #inside{grid-template-columns:40% 60%}
+  .passOptions{font-size:11px;padding:1.88em 2.4em .45em}
+  .passOptions .eyebrow,#inside .passLegend{display:none}
+  #inside .passOptions h2{font-size:19px}
+  .passOptions #player{margin-top:.68em}
+  #inside .passOptions p{font-size:11px;margin:.4em 0}
+  .pass .passPicker button{font-size:11px;min-height:31px}
+  #inside .passOptions .jump{font-size:12px;min-height:31px;padding-block:.69em}
+  .pass .subActions{font-size:11px}
+  .passDisplay canvas,.passDisplay img{width:auto;height:calc(var(--screen)*.623);margin:0}
+}

@@ -1,0 +1,239 @@
+/* The gate and the three arena reels share the same lower margin.
+   Keep the title, subtitle, controls and their gradients off the video layer. */
+.field{height:calc(var(--h)*5.44);background:#06090e}
+.fieldView{background:#06090e}
+.fieldFrame,.fieldShade,.flare,.battlePlates,.combatShot,.battleScrim{position:absolute;inset:0;overflow:hidden}
+.fieldFrame video,.combatShot video{opacity:0}
+.fieldFrame video.ready,.combatShot video.ready{opacity:1}
+.flare{pointer-events:none;opacity:0;z-index:5}
+.front{position:relative;margin-top:calc(var(--h)*-1);opacity:0;visibility:hidden}
+.battleStage{position:relative;height:var(--h);overflow:hidden;isolation:isolate;background:#070b10}
+.battlePlates{--crop:0;bottom:calc(100% * var(--crop) * (1 - var(--fullHeight,0)));z-index:-1}
+.combatShot>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--framing,66% center)}
+.fieldView,.battleStage{
+  --veil:1;
+  --foot:max(clamp(24px,5svh,84px),env(safe-area-inset-bottom));
+  --track:max(50px,3.54em);
+  --gap:clamp(17px,3svh,48px);
+  --caption:clamp(16px,1.13vw,24px);
+  --key:clamp(13px,.96vw,19px);
+  --creditSize:clamp(39px,min(4vw,7.1svh),86px);
+  --legible:0 1px 4px #030710be,0 1px 19px #0207109c;
+}
+.fieldShade,.battleScrim{
+  opacity:var(--veil);pointer-events:none;
+  background:linear-gradient(0deg,#03080eeb,transparent 22%),
+    linear-gradient(26deg,#010911dc 5%,#050b1533 32%,transparent 45%),
+    linear-gradient(-26deg,#03071093,transparent 22%);
+}
+.fieldShade:before,.battleScrim:before{
+  content:"";position:absolute;inset:0;background:linear-gradient(62deg,#030a12b5,transparent 47%);
+}
+.fieldShade:before{transition:opacity .45s ease}
+.fieldView:not([data-chapter="0"]) .fieldShade:before{opacity:.16}
+.screenCaption,.screenDock{position:absolute;left:var(--g);opacity:var(--veil);text-shadow:var(--legible)}
+.screenCaption{
+  bottom:calc(var(--foot) + var(--track) + var(--gap));
+  z-index:2;pointer-events:none;
+  transition:bottom .42s var(--ease);
+}
+.frameKicker{
+  display:flex;align-items:center;gap:.9em;margin-bottom:1.08em;
+  font-size:clamp(12px,.92vw,19px);letter-spacing:.22em;line-height:1.5;font-weight:600;color:#fff;
+}
+.frameKicker:before{content:"";width:2.1em;height:2px;background:var(--y)}
+.screenCaption h2,.establishing{font-size:var(--creditSize);line-height:1.16;letter-spacing:.018em;font-weight:800}
+.missionCredit,.modeBeat{padding-bottom:clamp(14px,1.21vw,26px)}
+.missionCredit{opacity:var(--credit,1);transform:translateY(calc((var(--credit,1) - 1)*12px))}
+.transmission,.objective{display:flex;align-items:center;gap:.82em;font-size:var(--caption);color:#fafafa}
+.transmission,.objective p{line-height:1.55;letter-spacing:.055em;font-weight:500}
+.transmission svg{width:1.47em;height:1em;color:var(--y);stroke-width:1.85}
+
+/* A single establishing credit. In manual view the selected tab already
+   names the mode. The guided cut replaces those tabs with the mode title. */
+html:not(.touring) #modeTitle{
+  position:absolute;overflow:hidden;white-space:nowrap;clip-path:inset(50%);width:1px;height:1px;
+}
+.touring .establishing,.modeLine b,.touring .modeLine :is(svg,span){display:none}
+.touring .modeLine b{display:inline;font-weight:650}
+.modeLine{
+  display:inline-flex;align-items:center;gap:.45em;order:1;font-size:.89em;
+  letter-spacing:.075em;font-weight:500;color:#f0f1f4;
+  opacity:0;translate:-6px 0;transition:opacity .13s;
+}
+.modeLine svg{width:1.12em;height:1.12em;stroke-width:1.8}
+.modeLine:before{content:"";height:1em;width:1px;margin-right:.6em;background:#ffffff75}
+.modeBeat{transition:opacity .23s ease,translate .3s var(--ease)}
+.front.staged :is(.modeBeat,.modeLine),.front.staged .battleScrim:before{will-change:opacity,transform}
+.battleScrim:before{transition:opacity .28s ease}
+html:not(.quiet) .inPlay .battleScrim:before{opacity:0}
+html:not(.quiet) .inPlay .modeBeat{opacity:0;translate:0 -9px}
+html:not(.quiet) .inPlay .modeLine{opacity:1;translate:0;transition:opacity .24s .1s,translate .32s var(--ease) .1s}
+
+/* Thumb-friendly targets with a fine visible track. The route's fill is
+   continuous within each shot, the arena's underline selects a whole reel. */
+.screenDock{
+  right:var(--g);bottom:var(--foot);z-index:3;display:flex;
+  align-items:end;justify-content:space-between;gap:3vw;
+  font-size:var(--key);
+}
+.screenDock button{white-space:nowrap;text-shadow:inherit;font:inherit;min-height:44px;transition:color .23s}
+.screenDock button:focus-visible{outline:2px solid var(--y);outline-offset:1px}
+.route,.modeMenu{display:grid;gap:clamp(8px,1.02vw,22px);align-items:end;width:min(43vw,48em)}
+.route{grid-template-columns:repeat(4,1fr);touch-action:pan-y pinch-zoom;user-select:none;cursor:ew-resize}
+.route.seeking button{cursor:ew-resize}
+.modeMenu{grid-template-columns:repeat(3,1fr);width:min(38vw,41em)}
+:is(.route,.modeMenu) button{
+  position:relative;display:flex;align-items:center;gap:.61em;
+  color:#d5d9df;letter-spacing:.07em;text-align:left;
+  height:var(--track);padding-top:.72em;
+}
+.modeMenu button{font-size:1.14em}
+.modeMenu b{font-weight:650}
+.modeMenu svg{width:1.22em;height:1.22em;stroke-width:1.85}
+:is(.route,.modeMenu) button[aria-pressed=true]{color:var(--y)}
+.route i,.modeMenu button:before,.modeMenu button:after{
+  position:absolute;left:0;right:0;top:6px;height:1px;background:#ffffff60;content:"";pointer-events:none;
+}
+.route i:after,.modeMenu button:after{
+  content:"";position:absolute;inset:0;height:100%;background:var(--y);
+  transform-origin:0 50%;scale:var(--read,0) 1;
+}
+.modeMenu button:after{top:5.5px;height:2px;transition:scale .4s var(--ease)}
+.modeMenu button[aria-pressed=true]:after{scale:1}
+.route button[aria-pressed=true] i:before{
+  content:"";position:absolute;width:6px;height:6px;left:calc(var(--read,0)*100%);top:50%;
+  translate:-50% -50%;rotate:45deg;background:var(--y);
+}
+.reelActions{display:flex;align-items:center;gap:clamp(19px,2.16vw,54px);font-size:.96em}
+.reelActions button{display:inline-flex;align-items:center;justify-content:center;gap:.65em;color:#f7f7f7;letter-spacing:.05em;font-weight:550}
+.reelActions button>svg{width:1.33em;height:1.33em;stroke-width:1.65}
+@media(hover:hover){
+  .screenDock button:hover{color:var(--y)}
+  .modeMenu button:hover:after{scale:1}
+  .reelActions button>svg{transition:translate .25s var(--ease)}
+  .reelActions button:hover>svg{translate:0 -2px}
+}
+
+.fieldFrame{container-type:size;--fy:50%}
+.fieldFrame :is(img,video,canvas){object-position:var(--focus,63%) var(--fy)}
+.valvePlane{
+  position:absolute;pointer-events:none;z-index:1;
+  width:max(100%,100cqh * 16 / 9);height:max(100%,100cqw * 9 / 16);
+  left:var(--focus,63%);top:var(--fy);
+  translate:calc(-1 * var(--focus,63%)) calc(-1 * var(--fy));
+}
+.propMarker{
+  pointer-events:auto;position:absolute;z-index:3;width:48px;height:48px;translate:-50% -50%;
+  color:#fff;font-size:var(--key);text-shadow:var(--legible);
+}
+.propMarker span{
+  display:grid;place-items:center;width:28px;height:28px;margin:auto;color:#fff;
+  background:#0a1119a6;border:1px solid #ffffffda;border-radius:50%;
+  transition:color .22s,background .22s,scale .3s var(--ease);
+}
+.propMarker svg{width:14px;height:14px;stroke-width:2}
+.propMarker em{
+  position:absolute;left:50%;top:100%;white-space:nowrap;translate:-50% -4px;
+  background:#030810c7;padding:.45em .76em;color:white;font-size:.91em;
+  opacity:0;transition:opacity .21s,translate .28s var(--ease);pointer-events:none
+}
+.propMarker:is(:hover,:focus-visible) span{scale:1.1;background:var(--y);color:var(--ink);border-color:transparent}
+.propMarker:is(:hover,:focus-visible) em{opacity:1;translate:-50% 0}
+
+/* The portrait film has its own framing. This percentage is also read by
+   measureLineup(), so the last frame stays locked to the live model. */
+@media(max-width:760px) and (orientation:portrait){
+  .fieldFrame{bottom:calc(17% * (1 - var(--fullHeight,0)))}
+  .fieldFrame{--fy:42%}
+  .battlePlates{--crop:.165}
+  .fieldShade,.battleScrim{
+    background:linear-gradient(0deg,#070b10 0%,#070b10 17%,#070b10dd 21%,#070b1061 31%,transparent 47%);
+  }
+  .fieldShade:before,.battleScrim:before{background:linear-gradient(23deg,#010713b5 16%,transparent 49%)}
+}
+@media(max-width:945px) and (orientation:portrait){
+  .fieldView,.battleStage{
+    --foot:max(2.84svh,env(safe-area-inset-bottom));--track:98px;--gap:clamp(16px,3svh,32px);
+    --creditSize:clamp(32px,min(9vw,5.6svh),50px);
+    --caption:clamp(14px,3.62vw,18px);--key:clamp(12px,3.23vw,16px);
+  }
+  .screenCaption{right:var(--g)}
+  .missionCredit,.modeBeat{padding-bottom:12px}
+  .frameKicker{font-size:12px;margin-bottom:.64em}
+  .screenDock{flex-direction:column;align-items:stretch;gap:9px}
+  .screenDock :is(.modeMenu,.route){width:100%;gap:2.4vw}
+  .screenDock :is(.modeMenu,.route) button{height:45px;letter-spacing:.024em}
+  .modeMenu button{gap:.47em}
+  .reelActions{gap:2em;justify-content:flex-start;font-size:1em}
+  .reelActions button{gap:.51em;letter-spacing:.018em}
+  .combatDock .reelActions{justify-content:flex-start;gap:2.5em}
+  /* On narrow screens keep room for the rule under the credit. */
+  .front .modeLine{display:none}
+  html:not(.quiet) .front .inPlay .modeBeat{opacity:1;translate:0}
+  .front .modeBeat .frameKicker{display:none}
+  .establishing,.modeBeat h2{font-size:calc(var(--creditSize)*.84)}
+  .objective p{letter-spacing:.026em}
+  .front .modeBeat{padding-bottom:8px}
+}
+@media(max-width:370px) and (orientation:portrait){
+  .fieldView,.battleStage{--gap:13px}
+  .fieldDock .reelActions{font-size:11.5px}
+  .reelActions button{gap:.4em}
+  .modeMenu button{font-size:13px}
+}
+@media(max-height:720px) and (orientation:portrait){
+  .fieldView,.battleStage{--foot:max(10px,env(safe-area-inset-bottom));--gap:14px}
+  .fieldShade,.battleScrim{background:linear-gradient(0deg,#070b10 17%,#070b10ed 25%,transparent 56%)}
+  .missionCredit .frameKicker{display:none}
+  .missionCredit{padding-bottom:8px}
+}
+@media(orientation:landscape) and (max-width:1100px){
+  .fieldView,.battleStage{--key:12px;--caption:15px;--creditSize:min(5vw,7svh)}
+  .reelActions{gap:1.7vw}
+  .modeMenu{width:42vw}
+}
+@media(orientation:landscape) and (max-width:920px){
+  .screenDock,.screenCaption{left:4vw;right:4vw}
+  .fieldDock .route{width:auto;flex:1}
+  .reelActions{font-size:12px}
+  .reelActions button{gap:.5em;letter-spacing:.02em}
+}
+@media(orientation:landscape) and (max-height:530px){
+  .fieldView,.battleStage{--gap:7px;--foot:2svh;--track:44px;--caption:13px;--creditSize:min(4.8vw,7.3svh)}
+  .screenCaption .frameKicker{display:none}
+  .missionCredit,.modeBeat{padding-bottom:7px}
+  .fieldShade,.battleScrim{background:linear-gradient(0deg,#03080ef1,transparent 38%),linear-gradient(30deg,#02060eaf,transparent 49%)}
+  .modeMenu button{font-size:12px}
+  .modeMenu{width:46vw}
+}
+@media(orientation:landscape) and (max-width:735px){
+  .fieldView,.battleStage{--key:11px}
+  .reelActions{font-size:11px;gap:2.7vw}
+  .reelActions button>svg{display:none}
+  .modeMenu svg{width:1em;height:1em}
+  .screenDock :is(.modeMenu,.route) button{letter-spacing:0;gap:.35em}
+}
+@media(orientation:landscape) and (max-width:560px){
+  .modeMenu svg,.reelActions .noteCount{display:none}
+  .modeMenu{width:53vw}
+  .reelActions{gap:2vw}
+  .route{gap:3px}
+}
+
+/* The global tour keeps captions visible and restores controls on interruption. */
+.screenDock :is(.route,.modeMenu,.reelActions),.fieldDock :is(#brief,#inspectBoss){
+  transition:opacity .22s ease,visibility 0s,color .23s;
+}
+.touring .screenDock>*{
+  opacity:0;visibility:hidden;pointer-events:none;transition-delay:0s,.22s,0s;
+}
+.touring .screenDock{pointer-events:none}
+.touring .propMarker{visibility:hidden}
+.touring .screenCaption{bottom:calc(var(--foot) + 12px)}
+@media(max-width:945px) and (orientation:portrait){
+  .touring .screenCaption{bottom:calc(var(--foot) + 32px)}
+}
+@media(forced-colors:active){
+  .screenDock [aria-pressed=true]{outline:2px solid Highlight;outline-offset:-2px}
+}

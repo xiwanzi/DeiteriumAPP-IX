@@ -1,0 +1,97 @@
+/* Residents and the model stage. */
+.casting{background:#080a0c;overflow:hidden}
+.castingStage{position:relative;isolation:isolate;min-height:var(--h);display:grid;align-items:center;padding:calc(var(--header) + 5vw) 0 clamp(64px,6vw,135px);background:radial-gradient(ellipse at 72% 48%,color-mix(in srgb,var(--accent) 35%,transparent),transparent 66%)}
+.castingBody{display:grid;grid-template-columns:48% 52%;align-items:center}
+.appInfo h2{font-size:clamp(32px,4.05vw,94px);line-height:1.17}
+.castingControls{display:flex;gap:2.42em;align-items:center;margin-top:clamp(38px,4.75vw,94px)}
+
+/* Life outside the arena */
+.city{padding:clamp(90px,9.21vw,217px) 0 clamp(76px,8.2vw,180px)}
+.city .sectionHead h2{line-height:1.22}
+.cityAlbum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,1.09vw,27px);margin-top:clamp(47px,4.21vw,99px)}
+.cityStory{position:relative;cursor:default;user-select:none;padding:0;text-align:left;overflow:hidden;background:#0e1317;isolation:isolate;color:white;height:clamp(310px,25vw,573px)}
+.cityStory:nth-child(1),.cityStory:nth-child(4){grid-column:span 2}
+.cityStory img{z-index:-2;width:100%;height:119%;top:-9.5%;translate:0 calc(var(--pan,0)*100%);pointer-events:none}
+/* The inscription at the foot of the photograph is part of the shot. */
+.cityAlbum .cityStory:first-child img{object-position:43% 78%;height:100%;top:0;translate:none}
+.cityAlbum .cityStory:first-child:before{background:linear-gradient(153deg,#060b14da,transparent 48%)}
+.cityStory:first-child .storyCopy{inset:clamp(18px,2.1vw,46px) auto auto clamp(18px,2.1vw,46px);text-shadow:0 1px 7px #030813bf}
+.cityStory:nth-child(2) img{height:139%;top:-19.5%}
+.cityStory:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#080b0ef7,#090c10bd 18%,#0f0e122b 54%,transparent)}
+.storyCopy{position:absolute;inset:auto 2.12em 2.23em}
+.storyCopy .micro{display:block;font-weight:600;margin-bottom:1.14em;color:#edece9;font-size:.78em}
+.storyCopy .micro:before{content:"";display:inline-block;width:.54em;height:.54em;background:var(--y);vertical-align:middle;margin-right:.8em;rotate:45deg}
+.storyCopy strong{font-size:clamp(24px,2.03vw,46px);letter-spacing:-.05em;line-height:1.22}
+
+/* Companion */
+.companion{height:calc(var(--h)*2.42);background:#090c0f}
+.companion .pin{display:grid;align-items:center;padding-top:var(--header)}
+.appBackdrop{position:absolute;inset:0;z-index:-1;overflow:hidden;background:radial-gradient(ellipse at 66% 47%,#41402d8a,transparent 53%),radial-gradient(ellipse at 19% 66%,#18242b80,transparent 36%),linear-gradient(130deg,#080b0f,#0c1014 72%,#0a0d10)}
+.appBackdrop b{position:absolute;font:900 clamp(142px,17.1vw,462px)/1 var(--sans);letter-spacing:-.089em;color:transparent;-webkit-text-stroke:1px #ffffff0e;left:3.1%;bottom:-.19em}
+.appStage{display:grid;grid-template-columns:43% 1fr;align-items:center}
+.appInfo{position:relative;z-index:2}
+.featureList{display:grid;width:min(95%,34em);margin:clamp(24px,3.65vh,86px) 0;border-top:1px solid #fff4}
+.featureList button{display:grid;grid-template-columns:auto auto 1fr auto;align-items:center;text-align:left;gap:1.17em;padding:1.19em .12em;border-bottom:1px solid #fff3;opacity:.63;transition:opacity .32s}
+.featureList i{font:500 .79em/1 var(--mono);opacity:.91}
+.featureList b{font-size:1em;white-space:nowrap}
+.featureList span{font-size:.848em;color:#d5d7d9;line-height:1.54}
+.featureList svg{display:block;width:1.21em;transition:transform .4s var(--ease)}
+.featureList button[aria-pressed=true],.featureList button:hover{opacity:1}
+.featureList button[aria-pressed=true] i,.featureList button[aria-pressed=true] svg{color:var(--y)}
+.featureList button[aria-pressed=true] svg{transform:translateX(.24em)}
+.devices{position:relative;display:grid;place-items:center;height:calc(var(--h)*.762);isolation:isolate;touch-action:pan-y}
+.deviceOrbit{position:absolute;width:107%;aspect-ratio:1;border-radius:100%;border:1px solid #fff2;z-index:-1;top:50%;left:55%;translate:-50% -50%}
+.deviceOrbit:before,.deviceOrbit:after{content:"";position:absolute;inset:8%;border:1px dashed #fff1;border-radius:inherit}
+.deviceOrbit:after{inset:20%;border:1px solid #fff2}
+.deviceOrbit span{position:absolute;width:.67em;height:.67em;display:block;background:var(--y);top:19.7%;right:9.1%;rotate:45deg}
+.screens{width:100%;height:100%;display:grid;place-items:center;perspective:1400px;transform:translateY(var(--lift,0)) rotate(var(--spin,0deg))}
+.screens img{position:absolute;max-width:53%;width:auto;height:87%;object-fit:contain;transition:transform .86s var(--ease),opacity .52s,filter .63s;backface-visibility:hidden;filter:drop-shadow(0 1.7em 2em #0009)}
+.screens [data-layer="0"]{z-index:3;transform:translate3d(-13%,-1%,0) rotateY(12deg) rotateZ(-7deg)}
+.screens [data-layer="1"]{z-index:2;transform:translate3d(58%,0,-118px) rotateY(-9deg) rotateZ(9deg) scale(.86);filter:brightness(.72) drop-shadow(0 1.9em 1.6em #0009)}
+.screens [data-layer="2"]{z-index:1;transform:translate3d(60%,0,-170px) rotateY(-15deg) rotateZ(13deg) scale(.81);opacity:0}
+.screens [data-layer="3"]{z-index:1;transform:translate3d(-47%,5%,-120px) rotateY(19deg) rotateZ(-12deg) scale(.84);opacity:0}
+.appStamp{position:absolute;bottom:9%;right:10%;display:flex;gap:.91em;align-items:center;background:linear-gradient(112deg,#171b21ca,#24272caf);padding:1.21em 2.07em 1.21em 1.23em;font-size:1em;border-top:1px solid #fff4;backdrop-filter:blur(22px);box-shadow:0 12px 55px #0003;font-weight:700}
+.appStamp svg{width:3.12em;height:3.12em;border-radius:22%;overflow:hidden;stroke:none}
+.appStamp small{display:block;color:var(--y);font:500 .7em/1.25 var(--mono);margin-top:.57em;letter-spacing:.054em}
+
+.screens{cursor:zoom-in}
+.screens [data-layer="1"]{cursor:pointer}
+.screens [data-layer="2"],.screens [data-layer="3"]{pointer-events:none}
+.appStamp{pointer-events:none;padding-right:1.48em}
+.appStamp .maximize{width:1.26em;height:1.26em;stroke:currentColor;margin-left:.86em}
+dialog.appReader{width:min(80vw,110vh,1060px);background:radial-gradient(ellipse at 28% 57%,#31343b,#101318 61%);overflow:hidden}
+.appReader #inside{display:grid;align-items:center;grid-template-columns:53% 47%;padding:0}
+.devicePlate{display:grid;place-items:center;height:min(88vh,73vw,1050px);isolation:isolate;position:relative;touch-action:pan-y pinch-zoom}
+.devicePlate:before{content:"";position:absolute;width:97%;aspect-ratio:1;border:1px solid #fff2;border-radius:50%;z-index:-1;box-shadow:0 0 0 5vw #ffffff03,0 0 0 11vw #ffffff02}
+.devicePlate img{position:absolute;width:92%;height:91%;object-fit:contain;filter:drop-shadow(.66em 2em 2em #0008)}
+.readerBody{position:relative;padding:3em 3em 3em 1em}
+.readerBody .micro{color:var(--y);margin-bottom:1.04rem}
+.appReader .readerBody h2{font-size:clamp(32px,min(3.4vw,6.1vh),69px)}
+.readerBody p{color:#d8dade;line-height:1.8;max-width:17.5em;margin-top:1.4em;min-height:4.7em;font-size:1.05em}
+.readerNav,.phoneSteps{display:flex;align-items:center}
+.readerNav{gap:1.1em;margin-top:2.4em}
+.readerNav>button{display:grid;place-items:center;width:43px;height:43px;border:1px solid #fff3}
+.readerNav>button:hover{background:var(--y);color:#0b0d10}
+.phoneSteps button{height:44px;width:clamp(24px,2.4vw,42px);display:grid;place-items:center}
+.phoneSteps button:before{content:"";width:84%;height:3px;background:#ffffff42}
+.phoneSteps button[aria-pressed=true]:before{background:var(--y)}
+@media(max-width:730px) and (orientation:portrait){
+  dialog.appReader{width:min(92vw,470px)}
+  .appReader #inside{grid-template-columns:100%;padding-top:13px}
+  .devicePlate{height:min(66svh,131vw)}
+  .devicePlate img{height:94%}
+  .readerBody{padding:.4em 1.4em 1.2em;text-align:center}
+  .readerBody .micro{margin-bottom:.54em;font-size:10px}
+  .appReader .readerBody h2{font-size:21px}
+  .readerBody p{margin:.45em auto;max-width:95%;min-height:0;font-size:12px}
+  .readerNav{justify-content:center;margin:0}
+  .phoneSteps button{width:32px}
+}
+@media (max-height:550px) and (orientation:landscape){
+  dialog.appReader{width:min(89vw,172vh)}
+  .appReader #inside{grid-template-columns:43% 57%}
+  .devicePlate{height:86vh}
+  .readerBody{padding:.9em 2.1em .9em 0}
+  .readerNav{margin-top:.3em}
+  .readerBody p{min-height:3.2em;margin-top:.62em}
+}

@@ -1,0 +1,195 @@
+/* Character cards and the full-size turntable share the same eight wardrobe IDs. */
+.member .face{width:100%;height:108%;object-fit:cover;object-position:50% 21%;left:0;top:-1%}
+.avatarSelect .face{height:204%;object-position:50% 13%;top:0}
+.teamLoot>img{object-position:50% 63%;opacity:.43}
+.teamLoot:before{background:linear-gradient(90deg,#070d13f5 0%,#0a1018bc 40%,#070c1270 95%),linear-gradient(0deg,#060d13bf,transparent)}
+.castingStage{padding:calc(var(--header) + clamp(26px,3.19vw,78px)) 0 clamp(38px,4.9vw,118px)}
+/* The pool of light stays on the set. Keep it independent of the very
+   large, animated foreground scale and the clipped character cards. */
+.castingStage.inStudio{background:#0c1118}
+.castingStage.inStudio:before{content:"";position:absolute;inset:-4% 4% 22% 38%;background:var(--accent);border-radius:50%;filter:blur(11vw);opacity:.40;z-index:-3;pointer-events:none}
+.castingCopy{position:relative;z-index:3}
+.castMode{display:flex;align-items:center;justify-content:space-between;gap:1em}
+.castMode .stageLabel{color:var(--y);font-weight:670;font-size:1.02em;white-space:nowrap}
+.castMode button{font-weight:670;min-height:40px;white-space:nowrap}
+#castTitle{font:600 var(--label)/1.3 var(--mono);letter-spacing:.12em;margin-bottom:clamp(18px,2vw,40px)}
+.castingCopy .billing{width:min(26em,90%);margin:0;border:none;padding:0;position:static}
+.billing{display:flex;align-items:flex-end;justify-content:space-between}
+.castingCopy .billing h3{font-size:clamp(32px,4.3vw,92px);line-height:1.18;letter-spacing:.012em;margin:.18em 0 .26em;text-wrap:balance}
+.castingCopy .castMode{border-top:1px solid #ffffff30;padding-top:.8em;width:min(26em,90%);margin-top:2.35em}
+.billing span{color:#cdd4dc;font-size:.728em}
+.billing b{font-weight:650;color:white}
+.billing .roleCode{display:block;color:var(--y);letter-spacing:.17em}
+#byline{min-height:37px;display:inline-flex;align-items:center;font-size:.8em;font-weight:570;color:#e1e6ee;gap:.822em}
+#byline svg{width:1.18em;height:1.18em}
+#byline:hover{color:var(--y)}
+.studioStand{isolation:isolate;height:clamp(412px,min(39vw,60svh),839px);position:relative;user-select:none;-webkit-user-select:none}
+.constellation,.turnStage{position:absolute;inset:0;pointer-events:none}
+.turnStage{display:grid;place-items:center}
+.constellation{display:grid;place-items:center;color:#fafbfd;inset:0 -9%;overflow:hidden;z-index:-2}
+.echoNumber{font:850 min(42vw,67svh,908px)/.98 var(--sans);letter-spacing:-.105em;transform:translate(-.04em,-.033em) skew(-8deg);color:#fff1;-webkit-text-stroke:1px #fff3;opacity:.716}
+.orbitLine{position:absolute;height:85%;aspect-ratio:1;border-radius:50%;border:1px solid #ffffff24;top:5%}
+.orbitLine:after{content:"";position:absolute;inset:6%;border-radius:inherit;border:1px solid #fff2}
+.constellation i{position:absolute;right:20%;top:21%;width:7px;aspect-ratio:1;rotate:45deg;background:var(--y)}
+.constellation i:last-child{top:54%;right:auto;left:16%;width:4px}
+.arcFloor{width:min(70%,35vh);height:9%;position:absolute;left:50%;bottom:2.72%;translate:-50%;stroke-width:1}
+/* Match the orthographic fit of the live model, including the wider wings. */
+.poseFallback{position:absolute;left:50%;translate:-50%;top:-4%;height:108%;width:auto;max-width:138%;object-fit:contain;pointer-events:none}
+.poseFallback[src$="idle-21.webp"]{max-width:106.277%}
+.walkIn .poseFallback{height:99%;top:0}
+.figureModel{position:absolute;left:0;top:-4%;width:100%;height:108%;pointer-events:auto;touch-action:pan-y pinch-zoom;cursor:grab;opacity:0;outline-offset:-11px}
+.figureModel:active{cursor:grabbing}
+.modeled .figureModel{opacity:1}
+.modeled .poseFallback{display:none}
+.studioToolbar{position:absolute;inset:auto -3% 2% auto;display:flex;flex-direction:column;align-items:flex-end;gap:7px;z-index:2}
+.studioToolbar span{writing-mode:vertical-rl;letter-spacing:.24em;color:#ccd3df;font-size:.738em;padding:0 1.27em 1.89em;opacity:.847}
+.studioToolbar button{display:inline-flex;align-items:center;justify-content:center;min-width:42px;height:42px;background:#0c131e57;border-radius:99px;border:1px solid #ffffff2e;color:#fff;font-size:12px;transition:background .23s,color .23s}
+.studioToolbar svg{width:19px;height:19px}
+.studioToolbar #sayHello{font-weight:700;gap:12px;padding:0 12px 0 16px}
+.studioToolbar button:hover,.studioToolbar button.active,.studioToolbar button[aria-pressed=true]{color:var(--ink);background:var(--y)}
+#dolly[aria-pressed=true] .verticalStroke,.flat .studioToolbar>:not(#inspectCast),.flat .figureModel,.walkIn #inspectCast,.closeLook .arcFloor{display:none}
+.studioStand.closeLook .turnStage{overflow:hidden;mask-image:linear-gradient(#000 90%,transparent 99%)}
+.castingControls{margin-top:clamp(31px,3.1vw,86px)}
+.modelShots{display:grid;flex:1;grid-template-columns:repeat(8,minmax(0,1fr));gap:clamp(7px,.73vw,17px)}
+.modelShots button{aspect-ratio:1.085;position:relative;overflow:hidden;isolation:isolate;color:white;opacity:.586;transition:opacity .37s,translate .46s var(--ease);clip-path:polygon(0 0,100% 0,100% calc(100% - 1.1em),calc(100% - 1.1em) 100%,0 100%)}
+.modelShots img{position:absolute;inset:-11% 0 auto;width:100%;height:205%;object-fit:cover;object-position:50% 0%;z-index:-2;transition:scale .56s var(--ease);transform-origin:50% 24%}
+.modelShots button:hover img{scale:1.09}
+.modelShots button:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(transparent 51%,#05070be6 102%);transform:translateZ(0)}
+.modelShots button:after{content:"";position:absolute;height:3px;inset:auto 0 0;background:var(--y);transform:scaleX(0);transform-origin:left;transition:transform .43s var(--ease)}
+.modelShots span{position:absolute;left:11%;bottom:10%;font-size:clamp(11px,.91vw,20px);font-weight:700;text-shadow:0 1px 5px #0a090b80}
+.modelShots button:hover,.modelShots button[aria-pressed=true]{opacity:1;translate:0 -5%}
+.modelShots button[aria-pressed=true]:after{transform:none}
+#artistRoll{margin-left:1.26em;color:#d7dbe2;text-decoration:underline;text-underline-offset:.2em}
+#artistRoll:hover{color:var(--y)}
+#panel.castCredits{width:min(630px,93vw);color:var(--ink);background:#f8f8f4}
+.castCredits #inside{padding:clamp(27px,4.3vw,56px)}
+.castCredits #panelTitle{font-size:clamp(31px,3vw,54px)}
+.castCredits #inside p{color:#3e444d;font-size:14px;line-height:1.88;margin:1.2em 0}
+.castCredits p:last-child{margin-bottom:0}
+.castCredits a{text-decoration:underline}
+.castCredits dl{font-size:14px;line-height:1.5}
+.castCredits dl div{display:grid;grid-template-columns:7.14em 1fr;padding:.713em 0;border-block-end:1px solid #0002}
+.castCredits dt{font-weight:780}
+.castCredits dd{margin:0;color:#464c53}
+#panel.walkIn{width:100vw;max-width:100%;height:100svh;max-height:100svh;color:white;background:radial-gradient(ellipse at 50% 51%,color-mix(in srgb,var(--accent) 66%,#172334),#090d15 83%)}
+.walkIn #inside,.lookFull{width:100%;height:100%;padding:0}
+.walkIn .studioStand{height:100%;width:min(82vw,116vh);margin:auto}
+.walkIn .figureModel{height:99%;top:0;touch-action:none}
+.walkIn .constellation{inset:0}
+.walkIn .arcFloor{bottom:6.6%}
+.lookLabel{position:absolute;inset:6% auto auto 5%;z-index:2;pointer-events:none}
+.lookLabel h2{font-size:clamp(30px,3.368vw,74px);margin-top:.25em}
+.lookLabel span{color:var(--y)}
+.walkIn .studioToolbar{right:-5%;bottom:9%}
+.lookArrows{position:absolute;left:5%;bottom:9%;z-index:2}
+.quiet .studioStand *,.quiet .modelShots *{transition:none}
+
+
+@media(max-width:1100px) and (min-width:761px){
+  .studioStand{height:clamp(357px,min(51vw,57svh),564px)}
+  .studioToolbar{right:-8%}
+  .castingCopy .castMode{margin-top:1.55em}
+  .modelShots button{aspect-ratio:.85}
+}
+@media(max-width:760px){
+  .castingStage .castingCopy{position:static}
+  .castingStage{padding:calc(var(--header) + 7.43vw) 0 11vw}
+  .castingStage.inStudio{background:#0a0e14}
+  .castingStage.inStudio:before{inset:27% 2% 9% 10%;filter:blur(19vw);opacity:.52}
+  .castingCopy #castTitle{margin-bottom:1.15em}
+  .castingCopy .billing{width:100%;max-width:none;text-align:left}
+  .castingCopy .billing h3{font-size:clamp(24px,7.6vw,39px);margin:0 0 .22em}
+  .castingCopy .castMode{width:100%;margin-top:.9em;padding-top:.39em}
+  .castMode .stageLabel{font-size:14px}
+  .billing span:first-child{display:none}
+  .billing span{font-size:10px}
+  #byline{padding-left:1em;font-size:12px}
+  .studioStand{margin:1.19em auto 0;width:100%;height:min(102vw,51svh,532px);min-height:311px}
+  .studioToolbar{right:-2%;gap:5px}
+  .studioToolbar button{min-width:37px;height:37px}
+  .studioToolbar svg{width:16px;height:16px}
+  .studioToolbar #sayHello{font-size:11px;gap:6px;padding:0 8px}
+  .studioToolbar span{font-size:9px;padding:0 1.42em 1.25em}
+  .echoNumber{font-size:82vw}
+  .constellation{inset:0 -8%}
+  .modelShots{display:flex;gap:6px;overflow-x:auto;padding:.7em 1px 0;scrollbar-width:none;scroll-snap-type:x proximity}
+  .modelShots button{flex:none;width:max(59px,17.44vw);aspect-ratio:.789;scroll-snap-align:start}
+  .modelShots button:hover,.modelShots button[aria-pressed=true]{translate:0}
+  .modelShots span{font-size:11px}
+  .modelShots img{height:192%}
+  .modelShots button:before{background:linear-gradient(transparent 44%,#06080dba 83%)}
+  .castingStage .castingControls{margin-top:1.14em}
+  .lookLabel{left:7%;top:8%}
+  .lookLabel h2{font-size:31px}
+  .walkIn .studioStand{height:78%;top:12%;margin:0 auto;width:97%}
+  .walkIn .constellation{inset:0}
+  .walkIn .studioToolbar{right:4%;bottom:-5%}
+  .walkIn .arcFloor{display:none}
+  .lookArrows{left:8%;bottom:6%}
+  .lookArrows button{width:41px}
+  #artistRoll{display:block;margin:5px 0 0;min-height:30px}
+  .castCredits dl{font-size:12px}
+  .castCredits p{font-size:13px}
+}
+@media(max-height:530px) and (orientation:landscape){
+  .castingStage.inStudio{padding:calc(var(--header) + 5svh) 0 6svh}
+  .inStudio .castingBody{display:grid;grid-template-columns:45% 55%}
+  .inStudio .castingCopy{position:relative}
+  .inStudio #castTitle{margin-bottom:.9em}
+  .castingCopy .billing h3{font-size:min(6.2svh,3.6vw)}
+  .castingStage .castingCopy .castMode{gap:1.3em;margin-top:.8em;padding-top:.38em}
+  .inStudio .studioStand{margin:0 auto;height:61svh;min-height:215px;width:89%}
+  .echoNumber{font-size:59svh}
+  .studioToolbar{right:-8%;gap:4px}
+  .studioToolbar span{display:none}
+  .studioToolbar button{height:33px;min-width:33px}
+  .studioToolbar #sayHello{padding-inline:7px;font-size:10px;gap:6px}
+  .studioToolbar svg{width:15px}
+  .castingStage .billing span:first-child{display:none}
+  .castingControls{margin-top:3.2svh}
+  .modelShots{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;padding:0}
+  .modelShots button{width:100%;aspect-ratio:1.2}
+  .modelShots span{font-size:10px}
+  .walkIn .studioToolbar{right:-5%;bottom:8%}
+  .walkIn .studioStand{height:100%;top:0;margin:auto;width:59%}
+  .lookLabel{left:6%}
+  .lookLabel h2{font-size:23px}
+}
+
+/* A YSM outfit can be brought back to any local slot with confirmation. */
+#addLook{display:flex;align-items:center;gap:.43em;font-size:.9em;color:#f3f4f8}
+#addLook:hover{color:var(--y)}
+#addLook svg{color:var(--y);width:.97em}
+.editMember .avatarSelect{gap:.76em;margin:.91em 0 1.32em}
+.editMember .avatarSelect button{aspect-ratio:1.15;opacity:.61}
+.editMember .avatarSelect button:is(:hover,[aria-pressed=true]){opacity:1}
+.editMember .avatarSelect .face{height:219%;object-position:center 26%}
+.pickerName{display:flex;align-items:center;justify-content:space-between;font-size:.9em;color:#c7cbd1}
+.pickerName strong{color:var(--y);font-size:1.02em}
+.lookSummary{display:flex;align-items:center;gap:1.63em}
+.lookSummary figure{width:7.2em;height:8.85em;position:relative;overflow:hidden;clip-path:polygon(12% 0,100% 0,100% 92%,88% 100%,0 100%,0 8%)}
+.lookSummary .face{height:161%;object-position:50% 14%}
+.lookSummary .micro{color:var(--y);font-weight:640}
+.lookSummary h2{margin-top:.351em;font-size:2em}
+.takeSeat{display:grid;grid-template-columns:1fr 1fr;gap:.73em;margin:1.33em 0}
+.takeSeat button{display:flex;align-items:center;text-align:left;gap:.83em;font-size:.95em;padding:1.05em;color:#d6dbe2;background:#ffffff12;overflow:hidden}
+.takeSeat button:hover{background:#fff2}
+.takeSeat button[aria-pressed=true]{background:var(--y);color:#0a0b10;font-weight:760}
+.takeSeat small{font:600 .81em var(--mono);opacity:.65}
+.takeSeat span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:1050px){
+  #addLook{margin-left:0}
+  .castingStage .castMode{gap:1.42em}
+}
+@media(max-width:760px){
+  .castMode #addLook{font-size:12px;margin-left:auto}
+  .takeSeat button{gap:.532em;padding:.95em .68em}
+  .lookSummary{gap:1.14em}
+  .lookSummary h2{font-size:1.73em}
+  .editMember .avatarSelect{gap:.63em}
+}
+@media(max-height:720px){
+  .editMember #inside{padding-block:2.45em}
+  .editMember .avatarSelect button{aspect-ratio:1.39}
+  .editMember .avatarSelect .face{height:242%}
+}

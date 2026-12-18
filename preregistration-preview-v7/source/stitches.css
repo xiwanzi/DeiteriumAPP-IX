@@ -1,0 +1,107 @@
+/* Keep pointer interaction on native controls and avoid relayout on each seek. */
+:root {scroll-behavior:auto}
+.field .fieldFrame .cover{transition:none}
+.launchWindow .launchFilm video.ready{transition:none}
+.launch.current .banners div,.launch.current .endCopy,.launch.current .launchTint,.launch.current .launchFilm video{will-change:transform,opacity}
+/* Composite the light on the glass on its own. Repainting both gradients
+   every time the orbit mix changes stalls the first visible date frame. */
+.launch.current .launchTint:after{will-change:opacity}
+.launch.current .endCopy h2{backface-visibility:hidden}
+.launch.current .banners{contain:layout style;transform:translateZ(0)}
+.launch .launchWindow .banners div{backface-visibility:hidden}
+.launchWindow .launchFilm{overflow:hidden}
+.fieldView .fieldFrame,.launchFilm,.passageFilm{contain:layout paint}
+
+
+/* Camera bridges share a viewport with the section that follows.
+   A reduced-motion preference removes both their footage and their runway. */
+.diversion{position:relative;z-index:3;isolation:isolate;pointer-events:none;margin-bottom:calc(-1 * var(--h));visibility:hidden}
+.freight{height:calc(var(--h)*2.42)}
+.waterfront{height:calc(var(--h)*3.86)}
+.diversion .pin{background:#090e13;--signal:1;--shutter:0}
+.diversion .pin:after{position:absolute;content:"";inset:0;background:#06090d;opacity:var(--shutter);pointer-events:none}
+.cabin .cover{object-position:var(--sight,50%) 50%}
+.diversion video{opacity:0}
+.diversion video.ready{opacity:1}
+.cueStrip{position:absolute;bottom:0;left:0;width:100%;height:30%;padding:0 var(--g) clamp(26px,6svh,80px);display:flex;align-items:flex-end;justify-content:space-between;gap:18px;background:linear-gradient(0deg,#03060bdf,transparent);color:white;opacity:var(--signal);z-index:1}
+.cueStrip>span{font:550 clamp(10px,.82vw,18px)/1.5 var(--mono);letter-spacing:.13em;align-self:flex-end;min-height:44px;display:inline-flex;align-items:center;gap:15px}
+.cueStrip>span:before{width:23px;height:2px;background:var(--y);content:""}
+.waterGate{background:#a2c8af}
+/* The physical 9:16 exposure occupies (9/16)^2 of the 16:9 plate.
+   It meets the full-width photograph exactly before the card unfolds. */
+.riverPortrait .sunlit :is(video,canvas){
+  width:31.640625%;
+  right:auto;
+  transform:translate3d(var(--frameLeft,108.024691%),0,0);
+}
+.riverPortrait .sunlit :is(video.ready,canvas){opacity:var(--riverLive,1)}
+
+.sunlit{position:absolute;inset:0 auto auto 0;width:var(--surface,100vw);aspect-ratio:16/9;transform-origin:0 0;transform:var(--panorama);backface-visibility:hidden}
+.city .cityAlbum .cityStory:nth-child(2) img{height:100%;top:0;translate:none;object-position:56% center}
+.city.docking .reveal {opacity:1;transform:none;translate:none;transition:none}
+.city.docking:not(.arrived) .cityStory{pointer-events:none}
+.quiet .diversion{display:none}
+@media(max-width:760px){
+  .cueStrip{padding:0 6vw max(5.6svh,29px);gap:7px}
+  .cueStrip>span{font-size:10px;letter-spacing:.04em;gap:8px}
+  .cueStrip>span:before{width:12px}
+}
+@media(max-width:359px){.cueStrip>span{letter-spacing:0}.cueStrip>span:before{display:none}}
+
+.cardInk{position:absolute;left:0;top:0;opacity:0;background:linear-gradient(0deg,#080b0ef7,#090c10bd 18%,#0f0e122b 54%,transparent);color:white;text-align:left}
+
+@media (orientation:portrait){
+  .cabin .cover{top:50%;height:var(--iris,50%);transform:translateY(-50%);object-position:var(--sight,50%) 50%}
+  .cabin:before{position:absolute;inset:0;content:"";background:linear-gradient(#05070b,#0c131e,#04080c)}
+  .cabin .cueStrip{height:18%;padding-bottom:max(7.3svh,31px)}
+}
+
+/* Camera follows the lead actor on to the studio set. */
+.lensGap{height:calc(var(--h)*.392);background:#0a0f17;pointer-events:none}
+.front.leaving{z-index:2;will-change:transform,opacity}
+.front .battlePlates{transform-origin:0 0}
+.front.leaving .modeContent,.front.leaving .combatDock,.front.leaving .battleScrim{opacity:var(--out)}
+.front.leaving .modeContent{transform:translateY(calc((1 - var(--out))*12px))}
+.front.leaving .combatDock{transform:translateY(calc((1 - var(--out))*12px))}
+.casting.developing{pointer-events:none;will-change:transform}
+.casting.developing .studioStand{transform-origin:0 0;will-change:transform}
+.casting.developing .castingCopy,.casting.developing .castingControls,.casting.developing .studioToolbar,.casting.developing .constellation,.casting.developing .arcFloor{transition:none;opacity:var(--copy)}
+.casting.developing .castingControls{transform:translateY(calc(64px * (1 - var(--copy))))}
+.casting.developing .castingCopy{transform:translateX(calc(-3vw * (1 - var(--copy))))}
+/* Keep the title, rings and eight portrait uploads on separate frames.
+   Everything follows the same reversible camera clock, including a hard seek. */
+.casting.developing :is(.constellation,.arcFloor){
+  opacity:clamp(0,(var(--copy) - .15) / .85,1);
+  will-change:opacity;
+}
+.casting.developing .inStudio .castingControls{opacity:1}
+.casting.developing .inStudio .castingControls .arrows{opacity:var(--copy)}
+.casting.developing .modelShots button{
+  --arrival:clamp(0,(var(--copy) - .05 - var(--delay) * .052) / .53,1);
+  opacity:calc(var(--arrival) * .586);
+  transition:none;
+  will-change:opacity;
+}
+.casting.developing .modelShots button:is([aria-pressed=true],:hover){opacity:var(--arrival)}
+.casting.developing.exposed{pointer-events:auto}
+.casting.developing:not(.exposed) .studioToolbar button{pointer-events:none}
+.casting,.archive,.lensGap,.diversion,.companion,.city{overflow-anchor:none}
+.quiet .lensGap{display:none}
+
+@media (max-width:760px) and (orientation:portrait){
+  .casting.developing .castingCopy{transform:none;translate:none}
+
+}
+.casting .castingStage{min-height:var(--h)}
+
+/* The DSA cover and the first camera exposure share a lens. */
+.reelRunway{height:calc(var(--h) * 1.168);background:#0b0e12;pointer-events:none}
+.quiet .reelRunway{display:none}
+.archive.projecting{will-change:transform}
+.projecting .sectionHead,.projecting .archiveEnd{opacity:var(--lower);transition:none}
+.projecting .film{transition:none;transform:translate3d(calc(var(--travel) * (100% + var(--gap))),0,0);will-change:transform}
+.projecting .filmStill:after{will-change:opacity}
+.projecting .filmInfo,.projecting .filmStill:after{opacity:var(--dim)}
+.launchWindow.entering{z-index:4;will-change:transform,clip-path}
+.launchWindow.entering .launchFilm{transform-origin:left top;top:0;left:0;will-change:transform}
+.launchWindow.entering .launchCue,.launchWindow.entering:after{opacity:var(--cue)}

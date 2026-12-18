@@ -29,6 +29,7 @@ import (
 var ErrForbidden = errors.New("forbidden")
 
 type Server struct {
+	reservation          reservationCache
 	backupAgents         backupAgentHub
 	keySecret            []byte
 	OfficialUUIDResolver func(context.Context, string) (store.AdmissionProfile, error)
@@ -100,6 +101,9 @@ func New(s *store.Store, c config.Config) *Server {
 	server.supplyExchangeSlots = make(chan struct{}, 4)
 	go server.supplyWorker()
 	server.initDungeonEditor()
+	if s != nil && s.DB != nil {
+		go server.reservationClock()
+	}
 	return server
 }
 func (s *Server) Close() {
@@ -127,6 +131,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerChatMedia(mux)
 	s.registerGameChat(mux)
 	s.registerChatFriends(mux)
+	s.registerReservation(mux)
 	s.registerKeybindings(mux)
 	s.registerGameTitles(mux)
 	s.registerSupplyAdmin(mux)
