@@ -27,13 +27,13 @@ func (b *requestBudget) enter() bool {
 }
 
 type requestCapacity struct {
-	http, realtime, ai, control, core, auth *requestBudget
+	http, realtime, ai, control, core, auth, reservation *requestBudget
 }
 
 func newRequestCapacity(c config.Concurrency) *requestCapacity {
 	c = c.WithDefaults()
 	return &requestCapacity{newRequestBudget(c.HTTPRequests), newRequestBudget(c.RealtimeConnections),
-		newRequestBudget(c.AIStreams), newRequestBudget(c.ControlRequests), newRequestBudget(32), newRequestBudget(128)}
+		newRequestBudget(c.AIStreams), newRequestBudget(c.ControlRequests), newRequestBudget(32), newRequestBudget(128), newRequestBudget(c.RealtimeConnections)}
 }
 
 // Classify registered operations, never client-supplied Upgrade/Accept headers.
@@ -47,6 +47,8 @@ func (c *requestCapacity) budget(r *http.Request) *requestBudget {
 		return c.auth
 	case "GET /api/v1/chat/ws":
 		return c.realtime
+	case "GET /api/v1/reservation/live":
+		return c.reservation
 	case "GET /bridge/v1/connect", "GET /api/pve/editor/v1/events":
 		return c.core
 	case "POST /api/v1/ai/chat/stream":
@@ -80,7 +82,7 @@ type budgetSnapshot struct {
 
 func (c *requestCapacity) snapshot() map[string]budgetSnapshot {
 	out := make(map[string]budgetSnapshot)
-	for name, b := range map[string]*requestBudget{"http": c.http, "realtime": c.realtime, "aiStreams": c.ai, "control": c.control, "core": c.core, "auth": c.auth} {
+	for name, b := range map[string]*requestBudget{"http": c.http, "realtime": c.realtime, "aiStreams": c.ai, "control": c.control, "core": c.core, "auth": c.auth, "reservation": c.reservation} {
 		out[name] = budgetSnapshot{len(b.slots), cap(b.slots), b.rejected.Load()}
 	}
 	return out

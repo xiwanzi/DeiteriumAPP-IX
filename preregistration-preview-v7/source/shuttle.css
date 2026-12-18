@@ -1,0 +1,7 @@
+/* A video and its temporary cache surface share the identical crop. */
+video.behind{visibility:hidden}
+video.matched{transition:none!important}
+.quiet canvas.instant,.quiet canvas.heldExposure{display:none}
+canvas.instant,canvas.heldExposure{pointer-events:none}
+.opening .passageFilm.ready{transition:opacity .088s linear}
+.quiet .passageFilm.ready{transition:none}

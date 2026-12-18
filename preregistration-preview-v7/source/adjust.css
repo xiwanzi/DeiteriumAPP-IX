@@ -1,0 +1,123 @@
+/* Type, crop and layout adapt to the expected reading distance. */
+.clock{font-size:calc(min(7.6vw,12.85vh,178px)*var(--fit,1))}
+.reel{clip-path:inset(-8px min(-11vw,calc((1510px - 100vw)*.5 - 1px)) -4px -3px)}
+.reel:after{height:max(8.2em,105px)}
+.hero .scenes,.filmViewport,.devices,.realFrame{touch-action:pan-y pinch-zoom}
+#sceneRail button{min-width:24px}
+.scenes{user-select:none}
+.fieldFrame video.ready,.turntable video.ready,.combatShot video.ready{transition:opacity .16s}
+.sculpture:focus-visible{outline-offset:-5px}
+.panelTitle,.lightCaption{overflow-wrap:anywhere}
+@media(min-width:2210px){
+  :root{--g:calc((100vw - 1900px)/2)}
+  .reel{--cell:min(47%,37.5vw)}
+  .editionGrid{inset-inline:calc(var(--g) - 5vw)}
+  .outlineWord{font-size:371px}
+  .watermark{font-size:12.16vw}
+}
+@media(min-aspect-ratio:2/1) and (min-width:1101px){
+  :root{--g:max(8vw,(100vw - 215vh)/2);--unit:clamp(14px,1.99vh,21px);--label:clamp(10px,1.35vh,16px);--header:clamp(56px,8.6vh,86px)}
+  .heroIntro{font-size:max(11px,1.45vh)}
+  .dateline{margin-block:3.26vh}
+  .dateline time{font-size:max(19px,2.54vh)}
+  .hero .cta,.endCopy .cta{height:max(58px,8.85vh);min-width:max(213px,27.9vh);font-size:max(19px,2.54vh)}
+  .scenes{width:22em}
+  h2,.appInfo h2{font-size:max(39px,7.6vh)}
+  .dial{width:135vh}
+  .editionFoot,.editionHeader{width:min(165vh,83vw)}
+  .appStage{width:min(173vh,76vw)}
+  .appStamp{right:17%}
+  .deviceOrbit{width:93%}
+  .banners{font-size:14.73vh}
+}
+@media(max-width:1220px){
+  :root{--col:85vw;--wide:88vw;--g:6vw}
+  #top nav{gap:1.3vw}
+  #top .brand{letter-spacing:.076em;font-size:13px}
+  .editionHeader,.editionFoot{width:81vw}
+  .caption{width:auto}
+  .prize{font-size:.91em}
+  .squadCopy h2{font-size:4.4vw}
+  .squadCopy p{font-size:1em}
+  .appStage{grid-template-columns:49% 51%}
+  .angles{gap:.49em}
+  .angles button{width:5.6vw}
+  .appStamp{right:5%}
+  .castingControls{gap:1.1em}
+}
+@media(max-width:1080px){
+  #top{grid-template-columns:1fr 1fr;padding-inline:4vw}
+  #top nav{display:none}
+  #top .brand{font-size:14px}
+  .utilities{gap:max(14px,2.2vw)}
+  .heroActions{gap:1.6em}
+  .heroBody{top:50%}
+  .appInfo h2{font-size:clamp(40px,4.84vw,48px)}
+  .clock{font-size:calc(min(9.9vw,13vh)*var(--fit,1))}
+  .prize strong{font-size:max(1.17vw,10px)}
+  .prize small,.prize .prizeState{font-size:10px}
+  .prize .prizeState{padding:.5em .54em}
+  .squadButtons{gap:1.12em}
+  .squadButtons button{padding-inline:1.12em;gap:1.1em}
+  .squadButtons #invite{padding-inline:0}
+  #members{height:38.3vw}
+  .member .identity,.member .slotTop{left:7%;right:7%}
+  .identity strong{font-size:1.34vw}
+  .identity small{font-size:.93vw;letter-spacing:.058em}
+  .slotTop b{font-size:1.12em}
+  .member.empty span{font-size:.89em}
+  .perk b{font-size:.98em}
+  .perk small{font-size:10px}
+  .featureList button{gap:.75em}
+  .storyCopy{inset:auto 1.38em 1.6em}
+  .appStage{grid-template-columns:51% 49%}
+  .devices{height:min(72vh,57vw)}
+  .appStamp{font-size:.89em;right:3%;bottom:5%}
+  .menuContent{padding-inline:5vw}
+  .endCopy h2{font-size:10.37vw}
+  .theater .exit{right:0;top:-48px}
+  .lightCaption span{display:block;margin:.61em 0 0}
+}
+@media(min-width:761px) and (max-aspect-ratio:6/5){
+  .heroBody{top:auto;bottom:22%;translate:0}
+  .heroVeil{background:linear-gradient(#070c14a1,transparent 17%,transparent 38%,#060a1098 71%,#060a10f7 104%),linear-gradient(45deg,#04070fe8,transparent 61%)}
+  .heroFoot{bottom:6%}
+  .timer .dial{width:120vw}
+  .editionHeader{top:15%}
+  .editionFoot{bottom:12%}
+  .turntable{width:106vw;rotate:14deg}
+  .formation{min-height:auto;padding:16vw 0 15vw}
+  .squadCopy .capacity{max-width:24vw}
+  .squadCopy p{font-size:1.44vw}
+  #members{height:54vw}
+  .castingStage{min-height:86vh}
+  .devices{height:59vw}
+  .caption{max-width:34vw}
+}
+@media (min-width:761px) and (max-height:714px){
+  :root{--unit:14px;--header:54px;--label:10px}
+  .heroBody{top:49.1%}
+  .heroFoot{bottom:3.51%}
+  .dateline{margin-block:3.27vh}
+  .hero .cta,.endCopy .cta{min-width:201px;height:57px;font-size:18px}
+  .dateline time{font-size:18px}
+  .timerContent h2,.editionHeader h2,.appInfo h2{font-size:clamp(32px,6.86vh,46px)}
+  .timerContent .eyebrow{margin-bottom:.8em}
+  .launchAt{margin-top:1.16em}
+  .clock{margin:4.77vh 0;font-size:calc(min(8.65vw,12.12vh)*var(--fit,1))}
+  .meter{margin-bottom:1.69vh}
+  .meter strong{font-size:2.27em}
+  .editionHeader,.editionGrid{top:calc(var(--header) + 4.7vh)}
+  .caption{font-size:12px;padding-top:.65em}
+  .editionFoot{bottom:6.11%}
+  .sculpture{top:calc(var(--header) + 4.7vh + 74px);bottom:19.6%}
+  .angles button{width:min(5.68vw,11vh)}
+  .rotateHint{font-size:10px}
+  .featureList{margin:2.77vh 0}
+  .featureList button{padding:.88em 0;font-size:13px}
+  .appInfo .jump{min-height:45px;padding-block:.96em}
+  .appStamp{font-size:.82em}
+  .endCopy h2{font-size:min(9vw,16.3vh)}
+  .launchCue{bottom:3.42vh}
+  .banners{font-size:14vh}
+}

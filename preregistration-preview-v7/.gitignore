@@ -1,0 +1,16 @@
+/node_modules/
+/test-results/
+/playwright-report/
+*.log
+.DS_Store
+Thumbs.db
+/review/
+/backup/
+/dist/
+/.web-video.json
+
+/assets/
+/index.html
+/style.css
+/app.js
+/release-reserve/

@@ -1,0 +1,74 @@
+/* Optional physical inserts in the Fogport notebook */
+#unseal{position:absolute;right:1.74em;bottom:1.21em;display:flex;align-items:center;gap:1.65em;background:var(--y);color:var(--ink);font-size:.92em;min-height:42px;padding:1.05em 1.42em;font-weight:700;clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%)}
+#unseal svg{transition:transform .49s var(--ease)}
+#unseal:hover svg{transform:translateX(4px)}
+#unseal:focus-visible{background:white}
+dialog.reader{width:min(86vw,98vh,1100px);background:#0f1317}
+.reader #inside{padding:0}
+.reader .exit{color:var(--ink);background:#f9f7ee83}
+.binding{perspective:1600px;position:relative;isolation:isolate;touch-action:pan-y pinch-zoom;overflow:hidden}
+.stationPage{min-height:clamp(364px,min(48.6vw,65vh),740px);display:flex;flex-direction:column;isolation:isolate;color:#3b3328;padding:7.37% 10.81% 5.82% 8.4%;background:#fcf1df url(assets/station-mail.webp) center/100% 100%;font-size:clamp(14px,min(1.24vw,2.05vh),24px);position:relative}
+.stationPage.report{color:#202f3f;background:#e5e9ef url(assets/station-report.webp) center/100% 100%;padding-right:19.07%}
+.stationPage[aria-hidden]{position:absolute;inset:0;pointer-events:none;backface-visibility:hidden}
+.paperId,.paperEnd{display:flex;justify-content:space-between;align-items:center;gap:1em;font:600 .77em/1.4 var(--mono);letter-spacing:.093em}
+.paperId{border-bottom:1px solid #392f2080;padding-bottom:1.39em;position:relative}
+.paperId:after{content:"";position:absolute;inset:auto 0 -.3em;border-bottom:1px solid #392f2038}
+.paperId b{font-weight:750;font-size:1.17em}
+.paperId span{white-space:nowrap}
+.paperType{font-size:.81em;font-weight:700;letter-spacing:.15em;margin:3.09em 0 1.25em}
+#inside .stationPage h2{font-size:2.01em;line-height:1.22;font-weight:700;letter-spacing:.056em}
+.mail #panelTitle,.mail .paperBody{font-family:STKaiti,KaiTi,"Songti SC",SimSun,serif}
+#inside .paperBody{margin:1.73em 0 2.33em}
+#inside .stationPage p{color:inherit;letter-spacing:.062em;font-size:1.13em;line-height:1.93;margin:0 0 .6em;text-wrap:pretty}
+#inside .report p{font-size:1em;letter-spacing:.041em}
+.paperEnd{margin-top:auto;font-size:.73em;opacity:.78;letter-spacing:.063em;padding-top:1.09em;border-top:1px solid #392f203e}
+.mail .paperEnd{margin-right:5%}
+.readingToolbar,.readingNav{display:flex;justify-content:space-between;gap:2.1em;align-items:center}
+.readingToolbar{padding:1.23em 1.54em 1.24em 1.94em}
+.reader .simple{border:0;gap:.84em;font-size:.94em}
+.reader .simple:hover,.outerPage:hover{color:var(--y)}
+.readingNav{gap:1.57em}
+#paperN{min-width:max-content}
+#inside .readingNav .jump{margin:0;min-width:9.6em;gap:1.53em;min-height:47px}
+.outerPage{padding:.43em}
+.outerPage:disabled{opacity:.31;pointer-events:none}
+.signMark{position:absolute;right:22%;bottom:16.3%;width:8em;padding:.39em .46em .66em;rotate:-13deg;text-align:center;color:#ad331d;mix-blend-mode:multiply;border:.14em solid;outline:.084em solid;outline-offset:.19em;opacity:0;user-select:none}
+.mail .signMark{right:15%}
+.signed .signMark{opacity:.84}
+.signed.fresh .signMark{animation:seal .48s both}
+.signMark b{font-size:1.4em;letter-spacing:.21em;display:block;text-indent:.24em;padding:.44em 0 0}
+.signMark span{font:630 .66em/1.36 var(--mono);letter-spacing:.086em;border-bottom:1px solid;display:block;padding-bottom:.39em;white-space:nowrap}
+@keyframes seal{0%{opacity:0;scale:1.76;filter:blur(3px)}46%{opacity:1;scale:.954;filter:blur(0)}100%{opacity:.84;scale:1}}
+@media(max-width:760px) and (orientation:portrait){
+  .reader#panel{width:min(93vw,585px)}
+  .reader .exit{width:35px;height:35px;top:6px;right:6px}
+  .stationPage{font-size:14px;min-height:clamp(384px,62vh,545px);padding:3.51em 1.92em 2.08em}
+  .stationPage.report{padding-right:17%}
+  .stationPage .paperId{gap:.96em;font-size:10px}
+  .mail .paperId{margin-right:1.19em}
+  .paperType{margin:2.36em 0 1.19em}
+  .paperEnd{font-size:9px;line-height:1.6}
+  #inside .paperBody{margin:1.3em 0 4.9em}
+  #inside .stationPage h2{font-size:1.6em}
+  #inside .stationPage p{font-size:1.04em}
+  .signMark{font-size:11px;bottom:17%}
+  .readingToolbar,.readingNav{gap:.68em}
+  .readingToolbar{padding:1.2em 1.06em;font-size:13px}
+  #inside .readingNav .jump{min-width:0;gap:.72em;padding:1em 1.06em;font-size:13px;white-space:nowrap;min-height:41px}
+  .readingToolbar .simple{font-size:12px;gap:.55em;min-height:40px}
+  .readingNav .outerPage{padding:.32em}
+  #unseal{right:1em;bottom:1em;min-height:38px;font-size:12px}
+  .dossiers .detailPhoto .micro{bottom:1.42em;left:1.23em}
+}
+@media(max-width:350px){#paperN{display:none}}
+@media(max-height:530px) and (orientation:landscape){
+  .reader#panel{width:min(84vw,150vh)}
+  .stationPage{font-size:12px;min-height:calc(var(--screen) - 115px);padding-top:5%;padding-bottom:4%}
+  #inside .stationPage h2{font-size:1.61em}
+  .paperType{margin:1.34em 0 .71em}
+  #inside .paperBody{margin:.76em 0 1.68em}
+  #inside .stationPage p{font-size:1.04em;line-height:1.56}
+  .signMark{font-size:10px;bottom:16%}
+  .readingToolbar{padding:.53em 1.39em}
+  #inside .readingNav .jump{min-height:36px;padding-block:.91em}
+}

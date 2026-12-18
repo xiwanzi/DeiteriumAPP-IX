@@ -1,0 +1,156 @@
+<div class="freight diversion" aria-label="前往雾港">
+  <div class="pin cabin">
+    <img loading="lazy" src="assets/transfer.webp" class="cover" alt="">
+    <video class="cover" muted playsinline preload="none" aria-hidden="true"></video>
+    <div class="cueStrip">
+      <span>FOGPORT　/　货运升降梯</span>
+    </div>
+  </div>
+</div>
+
+<section class="field" id="expedition" aria-label="异常远征 · 雾港七号闸">
+  <div class="pin fieldView">
+    <div class="fieldFrame">
+      <img class="cover" loading="lazy" src="assets/sluice.webp" alt="雾港七号闸场景演绎">
+      <video muted playsinline preload="none" class="cover" aria-hidden="true"></video>
+      <div class="valvePlane">
+        <button class="propMarker" type="button" aria-haspopup="dialog" aria-label="查看物件"><span><svg aria-hidden="true"><use href="#plus"/></svg></span><em></em></button>
+      </div>
+    </div>
+    <div class="fieldShade"></div>
+    <div class="fieldStory screenCaption">
+      <div class="missionCredit">
+        <div class="frameKicker">异常远征</div>
+        <h2 id="missionTitle">雾港七号闸</h2>
+      </div>
+      <p class="transmission">
+        <svg aria-hidden="true" viewBox="0 0 28 18"><path d="M2 7v4M6 5v8M10 1v16M14 6v6M18 3v12M22 5v8M26 8v2"/></svg>
+        <span></span>
+      </p>
+    </div>
+    <div class="fieldDock screenDock">
+      <div class="route" role="group" aria-label="远征镜头，可点选或横向拖动"></div>
+      <div class="reelActions">
+        <button type="button" id="brief" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#evidence"/></svg>调查物件 <span class="noteCount"></span></button>
+        <button type="button" id="inspectBoss" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#exhibit"/></svg>首领档案</button>
+      </div>
+    </div>
+    <div class="flare" aria-hidden="true"></div>
+  </div>
+</section>
+
+<section id="frontline" aria-labelledby="modeTitle" class="front">
+  <div class="battleStage">
+    <div class="gateLight" aria-hidden="true"></div>
+    <div class="battlePlates">
+      <div class="combatShot chosen"><img loading="lazy" src="assets/arena-team.webp" alt=""><video muted loop playsinline preload="none" aria-hidden="true" data-src="contest"></video></div>
+      <div class="combatShot"><img loading="lazy" src="assets/arena-dom.webp" alt=""><video muted loop playsinline preload="none" aria-hidden="true" data-src="dominion"></video></div>
+      <div class="combatShot"><img loading="lazy" src="assets/arena-zone.webp" alt=""><video muted loop playsinline preload="none" aria-hidden="true" data-src="hotspot"></video></div>
+    </div>
+    <div class="battleScrim" aria-hidden="true"></div>
+    <div class="modeContent screenCaption">
+      <div class="modeBeat">
+        <div class="frameKicker">多人前线</div>
+        <h2 id="modeTitle">团队死斗</h2>
+        <div class="establishing" aria-hidden="true"></div>
+      </div>
+      <div class="objective">
+        <span class="modeLine" aria-hidden="true"><svg><use href="#place"/></svg><span></span><b></b></span>
+        <p></p>
+      </div>
+    </div>
+    <div class="combatDock screenDock">
+      <div id="modes" class="modeMenu" role="group" aria-label="多人对战模式"></div>
+    </div>
+  </div>
+</section>
+
+<div class="lensGap" aria-hidden="true"></div>
+<section id="residents" class="casting" aria-labelledby="castTitle">
+  <div class="castingStage inStudio">
+    <div class="column">
+      <div class="castingBody">
+        <div class="castingCopy reveal">
+          <h2 class="eyebrow" id="castTitle">居民群像　/　06</h2>
+          <div class="billing">
+            <div aria-live="polite"><span class="micro">YSM　/　<b id="actorIndex">01</b> / 08</span><h3></h3><span class="micro roleCode"></span></div>
+            <button id="byline" type="button" aria-haspopup="dialog">创作者 <svg class="out"><use href="#arr"/></svg></button>
+          </div>
+          <div class="castMode" role="group" aria-label="居民展厅">
+            <span class="stageLabel">模型展台</span>
+            <button type="button" id="addLook" aria-haspopup="dialog"><svg><use href="#plus"/></svg>带入小队</button>
+          </div>
+        </div>
+        <div class="studioStand">
+          <div class="constellation" aria-hidden="true">
+            <div class="echoNumber">01</div><div class="orbitLine"></div><i></i><i></i>
+          </div>
+          <div class="turnStage">
+            <svg class="arcFloor" aria-hidden="true" focusable="false">
+              <ellipse cx="50%" cy="50%" rx="50%" ry="50%" fill="#a0c8ff18" stroke="#fff3"/>
+              <ellipse cx="50%" cy="50%" rx="56%" ry="32%" stroke="#fff2"/>
+            </svg>
+            <img class="poseFallback" loading="lazy" src="assets/idle-16.webp" alt="">
+            <canvas class="figureModel" width="480" height="480" role="slider" aria-label="旋转角色" aria-describedby="turnHint" aria-valuemin="-180" aria-valuemax="180" aria-valuenow="0" tabindex="0"></canvas>
+          </div>
+          <div class="studioToolbar">
+            <span id="turnHint">左右拖动旋转</span>
+            <button type="button" id="sayHello">打招呼 <svg viewBox="0 0 24 24"><path d="M5 12l-1-1a1.7 1.7 0 0 0-2 2l6 7c4 4 12 1 12-5V8c0-2-3-2-3 0V4a1.5 1.5 0 1 0-3 0v6-8a1.5 1.5 0 0 0-3 0v8-6a1.5 1.5 0 0 0-3 0v10l-3-2Zm12-4v3"/></svg></button>
+            <button type="button" id="dolly" aria-label="拉近镜头" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7.6"/><path d="m15.7 15.7 6.1 6.1M6.4 10h7.2"/><path class="verticalStroke" d="M10 6.4v7.2"/></svg></button>
+            <button type="button" id="straighten" aria-label="恢复视角"><svg viewBox="0 0 24 24"><path d="M3 9A9.5 9.5 0 1 1 3 16M3 3v6h6"/></svg></button>
+            <button type="button" id="inspectCast" aria-label="全屏查看角色" aria-haspopup="dialog"><svg><use href="#full"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <div class="castingControls">
+        <div class="arrows"><button aria-label="上一位"><svg class="prev"><use href="#arr"/></svg></button></div>
+        <div class="modelShots" role="group" aria-label="酒狐造型"></div>
+        <div class="arrows"><button aria-label="下一位"><svg><use href="#arr"/></svg></button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="waterfront diversion" aria-label="河岸午后">
+  <div class="pin waterGate">
+    <div class="sunlit">
+      <img loading="lazy" src="assets/canal.webp" class="cover" alt="">
+      <video muted playsinline preload="none" aria-hidden="true" class="cover"></video>
+    </div>
+    <div class="cueStrip">
+      <span>RIVERSIDE　/　河岸午后</span>
+    </div>
+  </div>
+</div>
+
+<section class="city paper" id="city" aria-labelledby="cityTitle">
+  <div class="column">
+    <div class="sectionHead reveal">
+      <div><div class="eyebrow">CITY LIFE　/　07</div><h2 id="cityTitle">城市生活</h2></div>
+    </div>
+    <div class="cityAlbum" aria-label="居民玩法精选"></div>
+  </div>
+</section>
+
+<div class="signalGap" aria-hidden="true"></div>
+<section id="app" class="companion" aria-labelledby="appTitle">
+  <div class="pin">
+    <div class="appBackdrop" aria-hidden="true"><b>DEUTERIUM</b></div>
+    <div class="appStage column">
+      <div class="appInfo">
+        <div class="eyebrow">COMPANION APP　/　08</div>
+        <h2 id="appTitle">Deuterium App</h2>
+        <div class="featureList" role="group" aria-label="App 功能"></div>
+        <a class="jump" href="https://app.deuteriumix.com/" target="_blank" rel="noopener">了解玩家 App <svg class="out"><use href="#arr"/></svg></a>
+      </div>
+      <div class="devices">
+        <div class="deviceOrbit" aria-hidden="true"><span></span></div>
+        <button type="button" class="screens" aria-label="放大查看 App 界面" aria-haspopup="dialog"></button>
+        <div class="appStamp">
+          <svg viewBox="0 0 512 512" fill="none" stroke="none" aria-hidden="true"><rect width="512" height="512" fill="white"/><rect width="68" height="300" x="116.367" y="106.002" rx="34" fill="black"/><path fill="black" d="M228.367 106.002C342.367 106.002 416.367 170.002 416.367 256.002S342.367 406.002 228.367 406.002V336.002C298.367 336.002 346.367 306.002 346.367 256.002S298.367 176.002 228.367 176.002Z"/></svg>
+          <div>Deuterium<small id="appCurrent"></small></div><svg class="maximize"><use href="#full"/></svg>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

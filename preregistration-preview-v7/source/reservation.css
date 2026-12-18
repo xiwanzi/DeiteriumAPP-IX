@@ -1,0 +1,105 @@
+/* Reservation controls live on the paper section itself. */
+#top .handle{display:inline-flex;align-items:center;max-width:8em}
+#top .handle svg{width:1.14em;height:1.14em}
+#teamAction{white-space:nowrap}
+#invite[hidden],#cancel[hidden],#groupPhoto[hidden]{display:none}
+#members .member:disabled{cursor:default}
+#members .member.empty:disabled:hover{background-color:#e9e9e3}
+#members .member.empty{border:0;background:#e4e5df}
+#members .empty figure{opacity:.44;filter:grayscale(1);mask-image:linear-gradient(to bottom,#000 42%,#0007 72%,transparent 98%)}
+#members .empty .ixSeat{position:absolute;top:5%;left:11%;font:680 1.46em/1 var(--mono);transform:skewX(7deg)}
+#members .member.empty span{position:absolute;bottom:6.5%;left:11%;gap:.8em;align-items:flex-start;font-weight:650}
+#members .member.empty svg{height:1.55em;width:1.55em}
+#members .member.empty:enabled:hover{background:var(--y)}
+#members .member.empty:enabled:hover figure{opacity:.72;filter:none}
+#members .member:disabled:hover{flex:1;translate:0 var(--rise)}
+#ixShareURL{width:min(100%,25em);background:none;color:var(--ink);font:500 .87em var(--mono);border:0;border-bottom:2px solid var(--ink);margin-bottom:.88em;padding:.74em 0}
+#ixShareURL:not([hidden]){display:block}
+#teamAction[hidden]{display:none}
+#teamAction[aria-busy=true],[data-register][aria-busy=true]{cursor:progress;opacity:.78}
+#invite{font-size:.92em;font-weight:550;min-height:34px;color:#54595c;border-color:#20252a44}
+#invite:hover{color:var(--ink);border-color:currentColor}
+#members .member:enabled:focus-visible{outline-offset:-3px}
+#members .member.empty:enabled:hover span{color:var(--ink)}
+#members .member.updated{animation:appear .36s var(--ease) both}
+#members .member:disabled:hover img{scale:1}
+#members .member:disabled:hover:after{opacity:1}
+#members .member.empty:enabled:focus-visible{background:var(--y)}
+#members .member.empty:enabled:hover .ixSeat{color:var(--ink)}
+#panel[aria-busy=true] #inside button{pointer-events:none;opacity:.58}
+#panel .menuContent .subActions{flex-wrap:wrap;gap:.8em}
+#toast{font-size:.94em;bottom:clamp(24px,7vh,84px);background:var(--ink);color:var(--paper);box-shadow:0 12px 40px #080b141f;border:0;padding:1.05em 1.8em;clip-path:polygon(0 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%)}
+#toast:before{content:"";width:.54em;height:.54em;background:var(--y);display:inline-block;margin-right:1.05em;rotate:45deg;vertical-align:.1em}
+
+#panel:is(.ixCampaign,.editMember,.pass){
+  --notch:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%);
+  --fade:#566067;--rule:#181f282f;
+  background:var(--paper);color:var(--ink);color-scheme:light;border:0;border-radius:0;
+  box-shadow:0 32px 120px #03071073;scrollbar-width:thin;scrollbar-color:#62646377 transparent;
+  max-height:calc(100dvh - 36px);overscroll-behavior:contain
+}
+#panel:is(.ixCampaign,.editMember,.pass)::backdrop{
+  background:rgba(7,11,14,.62);backdrop-filter:blur(10px) saturate(.74);animation:appear .28s ease both
+}
+#panel:is(.ixCampaign,.pass,.editMember) .exit{
+  width:42px;height:42px;right:11px;top:11px;background:none;border-radius:0;backdrop-filter:none;color:var(--ink);transition:color .22s,background .22s
+}
+#panel:is(.ixCampaign,.pass,.editMember) .exit:hover{color:var(--y);background:var(--ink)}
+@media(max-width:1210px){#top .handle{display:none}}
+
+/* The squad and ticket share the same typography and negative space. */
+#panel:is(.ixCampaign,.editMember,.pass) .eyebrow:before{background:#ddc800}
+#panel:is(.ixCampaign,.editMember,.pass) #inside p{color:var(--fade)}
+#panel.ixCampaign{width:min(525px,92vw)}
+#panel.ixCampaign #inside{padding:0 clamp(22px,3.1vw,44px) clamp(22px,2.4vw,32px)}
+#panel.ixCampaign #inside:before{
+  content:"";display:block;margin:0 clamp(-44px,-3.1vw,-22px) clamp(26px,2.7vw,37px);height:clamp(117px,22vh,187px);
+  background:url(assets/reunion.webp) center 56%/cover
+}
+#panel.ixCampaign .exit{color:white;background:#0a1019ae}
+#panel.ixCampaign #inside h2{font-size:clamp(26px,2.2vw,35px);overflow-wrap:anywhere}
+#panel.ixCampaign #inside p{line-height:1.76;margin:1em 0 1.74em}
+#panel.ixCampaign .ixActions{display:flex;align-items:center;gap:1.64em}
+#panel.ixCampaign .ixActions .jump,#panel.editMember #ixSaveLook,#panel.pass #keepPass{background:var(--ink);color:white}
+#panel.ixCampaign .ixActions .jump{flex:1;max-width:64%;margin:0;padding-inline:1.38em;min-height:49px}
+#panel.ixCampaign .jump:after,#panel.editMember #ixSaveLook:after{content:"";width:.52em;height:.52em;rotate:45deg;background:var(--y)}
+#panel:is(.ixCampaign,.editMember,.pass) #inside .jump:before{background:var(--y)}
+#panel:is(.ixCampaign,.editMember,.pass) #inside .jump:hover{color:var(--ink)}
+#panel.ixCampaign .ixButton{color:#434a50;font-weight:650;font-size:.94em;min-height:44px;border-bottom:1px solid #15192150}
+#panel.ixCampaign .ixButton:hover{color:var(--ink);border-color:currentColor}
+#panel.editMember{width:min(565px,92vw)}
+#panel.editMember .avatarSelect button{opacity:.73;filter:grayscale(.45)}
+#panel.editMember .avatarSelect button:hover,#panel.editMember .avatarSelect button[aria-pressed=true]{filter:none;opacity:1}
+#panel.editMember .avatarSelect button[aria-pressed=true]{outline:3px solid var(--ink)}
+#panel.editMember .pickerName{margin:1em 0 1.55em;gap:1.15em}
+#panel.editMember .pickerName:after{content:"";height:1px;background:var(--rule);flex:1}
+#panel.editMember .pickerName strong{color:var(--fade)}
+#panel.editMember .avatarSelect .face{height:204%;object-position:center 42%}
+#panel.editMember .avatarSelect button{aspect-ratio:.93}
+#panel.editMember #ixSaveLook{margin-top:1em}
+#panel.pass{width:min(90vw,128vh,1110px)}
+#panel.pass .passDisplay{background:linear-gradient(150deg,#0e182781,#0b1018b0),url(assets/reconstruction.webp) 53% center/cover}
+#panel.pass .passDisplay:before{background:none;backdrop-filter:blur(9px);mask-image:none;inset:-12px}
+#panel.pass #player{color:var(--ink);display:flex;align-items:center;gap:.47em}
+#panel.pass #player:before{content:"";flex:none;height:.52em;width:.52em;background:#e1cb00;rotate:45deg;margin-left:.12em}
+#panel.pass .passLegend{border-color:var(--rule)}
+#panel.pass .passLegend span,#panel.pass .subActions{color:var(--fade)}
+#panel.pass .passPicker button{color:var(--fade);border-color:#151d2542;background:#161c2609}
+#panel.pass .passPicker button:hover,#panel.pass .passPicker button[aria-pressed=true]{border-color:var(--ink);background:var(--y);color:var(--ink)}
+#panel.pass #keepPass svg{color:var(--y)}
+#panel.pass #keepPass:hover svg,#panel.pass .subActions button:hover{color:var(--ink)}
+#panel.pass .calendar{background:#1017220d;color:var(--ink)}
+@media(max-width:760px) and (orientation:portrait),(max-aspect-ratio:3/4){
+  #panel.pass{width:min(94vw,520px)}
+  #panel.pass .exit{color:white;background:#0a1019ae}
+}
+@media(max-height:530px) and (orientation:landscape){#panel.pass{width:min(91vw,164vh)}}
+@media(max-width:460px){
+  #panel.ixCampaign .ixActions{gap:1.4em}
+  #panel.ixCampaign .ixActions .jump{max-width:60%;padding-inline:1em}
+  #panel.editMember #inside{padding:35px 20px 22px}
+  #members .empty .ixSeat{font-size:1.12em}
+  #members .member.empty span{font-size:11px}
+  #members .member.empty svg{width:1.4em}
+}
+@media(prefers-reduced-motion:reduce){#panel[open],#panel::backdrop{animation:none}}

@@ -1,0 +1,19 @@
+# Short marketing address. Leave Location fragment-free so #invite survives.
+server {
+    listen 80;
+    server_name reserve.deuteriumix.com;
+    root /var/www/deuterium-acme;
+    location ^~ /.well-known/acme-challenge/ { try_files $uri =404; }
+    location / { return 302 https://www.deuteriumix.com/reserve/; }
+}
+server {
+    listen 443 ssl;
+    server_name reserve.deuteriumix.com;
+    ssl_certificate /etc/letsencrypt/live/deuterium-reserve/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/deuterium-reserve/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_tickets off;
+    add_header Cache-Control no-store always;
+    add_header Referrer-Policy no-referrer always;
+    location / { return 302 https://www.deuteriumix.com/reserve/; }
+}

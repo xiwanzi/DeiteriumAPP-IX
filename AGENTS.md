@@ -1,3 +1,9 @@
+2026-12-16：**[预约页模型展台](https://www.deuteriumix.com/reserve/#residents) 15:05 已移除「游戏留影」入口及相册**。现行预约静态版本 `20261216-03`，官网仍为 `reserve-link-20261216-02`。桌面、手机模拟及公网回归通过，见[上线与回退记录](docs/deployment/reservation-20261216.md)。
+
+2026-12-16：**官网与预约页已于 13:59 同步更新**。[官网](https://www.deuteriumix.com/) 首屏「前往预约」直达活动，预约页复用官网标题及账号弹窗，移除三处展示和下载入口。现行静态目录分别为 `reserve-link-20261216-02` 与 `20261216-02`，公网 13 个文件校验一致。预约持续开放，数据库、Go 及 OSS 未变，见[上线与回退记录](docs/deployment/reservation-20261216.md)。
+
+2026-12-16：**[公测预约](https://reserve.deuteriumix.com/) 已于 13:40 正式开放**。官网同源登录、实时里程碑、链接邀请组队和[预约管理台](https://chat.deuteriumix.com/admin?section=reservation)已上线。预约素材单独使用雨云新实例的 `guanwangyuyue` 桶，189 个对象公网回读校验一致。Go 和工作台已切版，058、059 迁移完成，游戏服与原站素材保持。游戏发奖留待第二阶段。维护分支 `feat/local-preregistration`，本地构件发布，见[上线记录及回退说明](docs/deployment/reservation-20261216.md)。
+
 2026-12-07：**App 宣传页（`https://app.deuteriumix.com`）素材与栏目更新已于 22:48 上线并完成公网核验**（源码 `031a800`，发布目录 `/var/www/deuterium-app/releases/app-landing-refresh-031a800`）。替换商城、聊天、钱包、分类四张最新带壳截图并清理旧图与旧分类示例图标，移除「细节与质感」栏、「商家工作台」入口及「看看社区实景」按钮，入口保留 Android App 与网页版社区两项；旧发布目录 `app-landing-icon-e352b6d` 保留可秒级回退。仅切换独立静态站，未修改 Nginx/chat（`2.0.57`）/Go/数据库/游戏服。维护 `.worktrees/app-landing` / `xiwanzi/app-landing-refresh`，见[上线记录](docs/deployment/app-landing-live.md)。
 
 2026-11-27：**白名单申请页管理员锁定（Admission 1.0.3）已于 16:37 上线并完成三入口核验**（PR #154，合并 `d6782ab3bc51`）。申请页前端采用默认拒绝（Fail-Closed）机制，优先校验官网登录态与 `platform.admin` 权限，未登录访客及非管理员账号直接展示深曜石色严肃 403 拒绝访问页；Nginx 同步通过 Lua 内部鉴权锁定三入口（`www.deuteriumix.com`、`chat.deuteriumix.com`、`47.103.99.34`）的 `/api/v1/admission/*` 接口（匿名/非管理员返回 `401`/`403 ADMISSION_ADMIN_ONLY`），Go 源码同步加锁。Go 后端 PID `3917899`、Velocity Gateway 桥接与已有白名单数据保持不受影响，保留 `admission-1.0.2-3541a73604f9` 及 Nginx 备份可秒级回退。维护 `.worktrees/admission-admin-lock`，见[上线记录](docs/deployment/admission-admin-lock-live.md)。
