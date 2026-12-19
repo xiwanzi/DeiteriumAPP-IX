@@ -63,7 +63,10 @@ def files(folder, label):
             p = Path(parent) / n
             if is_audit_log(p, label):
                 continue
-            if n.lower() in SKIP or n.endswith((".log", ".log.gz")):
+            if n.lower() in SKIP or n.endswith((".log", ".log.gz", ".log.0.lck")):
+                continue
+            if (label == "velocity/plugins" and p.parent.name == "deuterium-gateway"
+                    and n in {"d9-maintenance", "d9-accepted"}):
                 continue
             check(p)
             yield p, label + "/" + p.relative_to(folder).as_posix()

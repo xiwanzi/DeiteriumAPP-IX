@@ -9,6 +9,7 @@ import assets
 import calendar6 as cal
 import drill
 import evidence
+import game
 import runner
 import vault
 import window
@@ -20,6 +21,43 @@ class Revision(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
+
+    def test_scoped_panel_only_uses_bound_instances_and_one_login(self):
+        secret = self.dir / "account"
+        secret.write_text("fixture")
+        ids = {n: "id-" + n for n in window.NODES}
+        paths = {n: str(self.dir / n) for n in window.NODES}
+        panel = window.Panel(dict(nodes=paths, panel=dict(
+            keyFile=str(secret), url="https://panel.invalid", user="worker", daemon="d", ids=ids
+        )))
+
+        def request(path, params, body=None):
+            if path == "auth/token":
+                return "test-session"
+            if path == "auth/login":
+                return {}
+            self.assertEqual(path, "instance/")
+            self.assertEqual(params["token"], "test-session")
+            self.assertNotIn("apikey", params)
+            node = params["uuid"][3:]
+            if node == "login":
+                raise TimeoutError()
+            return dict(config=dict(cwd=paths[node]), status=3)
+
+        panel.request = Mock(side_effect=request)
+        with patch.object(window.atexit, "register"):
+            self.assertEqual(panel.status(), {n: -1 if n == "login" else 3 for n in window.NODES})
+        self.assertEqual(panel.request.call_count, 6)
+
+    def test_table_only_export_requires_verified_absence_of_objects(self):
+        with patch.object(game, "metadata", return_value="0 0 0") as m:
+            game.check_objects({})
+            m.assert_not_called()
+            game.check_objects({"tablesOnly": True})
+        for result in ("1 0 0", "0 1 0", "0 0 1", "", "0 0"):
+            with patch.object(game, "metadata", return_value=result):
+                with self.assertRaisesRegex(ValueError, "extra_database_objects"):
+                    game.check_objects({"tablesOnly": True})
 
     def test_qa_empty_guns_and_legal_empty(self):
         def q(_):
@@ -298,6 +336,13 @@ class Revision(unittest.TestCase):
         self.assertTrue(path.exists())
         window.resume(p, path, True)
         self.assertEqual(p.events, [("login", "open")])
+
+    def test_runtime_files_are_not_restored(self):
+        root = self.dir / "deuterium-gateway"
+        root.mkdir()
+        for name in ("d9-accepted", "d9-maintenance", "config.json", "latest.log.0.lck"):
+            (root / name).touch()
+        self.assertEqual([p.name for p, _ in assets.files(self.dir, "velocity/plugins")], ["config.json"])
 
     def test_cp_exclusions(self):
         root = self.dir / "CoreProtect"

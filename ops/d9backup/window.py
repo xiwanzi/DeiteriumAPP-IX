@@ -1,6 +1,9 @@
 """Local recovery owner. Only an announced, armed daily window may disconnect players."""
 
+import atexit
 import contextlib
+import http.cookiejar
+import threading
 import json
 import os
 import socket
@@ -102,36 +105,63 @@ class Panel:
             "panel_origin",
         )
         self.http = urllib.request.build_opener(
-            urllib.request.ProxyHandler({}), NoRedirect()
+            urllib.request.ProxyHandler({}), NoRedirect(),
+            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()),
         )
+        self.auth_lock = threading.Lock()
+        self.token = None
 
-    def api(self, path, **kw):
-        query = urllib.parse.urlencode(
-            dict(apikey=self.secret, daemonId=self.panel["daemon"], **kw)
+    def request(self, path, params, body=None):
+        base = self.panel["url"].rstrip("/")
+        query = urllib.parse.urlencode(params)
+        req = urllib.request.Request(
+            base + "/api/" + path + ("?" + query if query else ""),
+            data=json.dumps(body).encode("utf8") if body else None,
+            headers={"Origin": base, "Referer": base + "/", "X-Requested-With": "XMLHttpRequest",
+                     "Content-Type": "application/json", "Accept": "application/json"},
         )
-        with self.http.open(
-            self.panel["url"].rstrip("/") + "/api/" + path + "?" + query, timeout=10
-        ) as res:
+        with self.http.open(req, timeout=10) as res:
             result = json.load(res)
         need(result["status"] == 200, "panel_rejected")
         return result["data"]
 
+    def logout(self):
+        with contextlib.suppress(Exception):
+            self.request("auth/logout", {"token": self.token})
+
+    def api(self, path, **kw):
+        params = dict(daemonId=self.panel["daemon"], **kw)
+        if self.panel.get("user"):
+            with self.auth_lock:
+                if self.token is None:
+                    self.request("auth/login", {}, dict(username=self.panel["user"], password=self.secret))
+                    token = self.request("auth/token", {})
+                    need(isinstance(token, str) and token, "panel_no_token")
+                    self.token = token
+                    atexit.register(self.logout)
+            params["token"] = self.token
+        else:
+            params["apikey"] = self.secret
+        return self.request(path, params)
+
     def status(self):
-        rows = self.api("service/remote_service_instances", page=1, page_size=100)[
-            "data"
-        ]
-        records = {r["instanceUuid"]: r for r in rows}
+        records = None
+        if not self.panel.get("user"):
+            rows = self.api("service/remote_service_instances", page=1, page_size=100)["data"]
+            records = {r["instanceUuid"]: r for r in rows}
         result = {}
         for n in NODES:
             # Unavailable/moved entries block capture, but cannot block recovery of other nodes.
             try:
-                r = records[self.panel["ids"][n]]
+                uid = self.panel["ids"][n]
+                r = self.api("instance/", uuid=uid) if records is None else records[uid]
+                need(r.get("instanceUuid", uid) == uid, "wrong_instance")
                 match = (
                     Path(r["config"]["cwd"]).resolve()
                     == Path(self.c["nodes"][n]).resolve()
                 )
                 result[n] = r["status"] if match else -1
-            except (KeyError, OSError, TypeError, ValueError):
+            except (KeyError, OSError, TypeError, ValueError, AttributeError):
                 result[n] = -1
         return result
 
