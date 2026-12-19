@@ -3,13 +3,17 @@ export const scopes = {
   release: '发版前备份', fixed: '手动固定'
 }
 export const modes = {
-  player: ['指定玩家', '仅核对选定玩家的物品、余额、邮件和回执，不能覆盖其他玩家。'],
-  world: ['指定世界', '还原选中世界及维度，跨服共享账本保持不变。'],
+  player: ['玩家背包', '仅核对选定玩家的物品、余额、邮件和回执，不能覆盖其他玩家。'],
+  world: ['指定世界', '取回该服地图与维度，跨服库存及进度需另核。Login 优先使用同批独立 SQLite，禁止混用其他时间副本。'],
   database: ['数据库或业务数据', '先在空库导入，核对持有与交付记录，避免重发。'],
   full: ['整服', '涉及四个子服、共享数据库和版本文件，必须先完成隔离启动验证。'],
   release: ['发版前状态', '必须同时核对当时的程序、配置和数据版本。']
 }
 const messages = {
+  maintenance_not_armed:'今日维护预检未通过，跳过停服',maintenance_reserved:'固定维护时段内不接受手动停服',
+  notice_missing:'倒计时不完整，已中止停服',first_notice_missed:'错过 05:00 公告，今日不执行固定维护',
+  gateway_not_acknowledged:'网关未确认，请检查登录和跨服限制',save_unconfirmed:'玩家存档未确认，禁止采集为完整档',
+  source_presence_requires_review:'导出前后业务数据有变化，需重新核验',
   request_expired:'请求过期，请在确认后重新提交',
   players_online:'仍有玩家在线，等待下个空服窗口',live_sessions:'仍有活跃会话，稍后重试',
   connections:'仍有玩家连接',low_space:'磁盘空间不足，请检查备份机',
@@ -41,8 +45,9 @@ export function summary(s, now=Date.now()) {
   if (s.low) issues.push('剩余容量不足')
   if (s.failures>=3) issues.push('已连续失败 '+s.failures+' 次')
   if (s.enabled && age(s.database)>7200000) issues.push('超过两小时无数据库完整记录')
-  if (s.enabled && age(s.full)>36*3600000) issues.push('缺少近期整服副本')
+  if (s.enabled && s.fullEnabled && age(s.full)>36*3600000) issues.push('缺少近期整服副本')
   if (s.missing?.length) issues.push('缺少 '+s.missing.map(k=>({mysql:'游戏库',mariadb:'业务库',sqlite:'Login 数据',players:'玩家文件',resources:'版本资源','linux-files':'业务文件'}[k]||k)).join('、'))
+  if(s.reopen) issues.push('子服尚未就绪，请检查自动恢复')
   return {offline,issues,busy:offline || !!s.pending || !!s.maintenance}
 }
 export async function callDaily(client, action, batch, part) {

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -47,11 +48,13 @@ func activeGate(dir string) string {
 		return ""
 	}
 	left := gate.Until - time.Now().Unix()
-	if left > 0 && left <= 1050 && dailyID.MatchString(gate.ID) {
+	if left > 0 && left <= 1805 && dailyID.MatchString(gate.ID) {
 		return gate.ID
 	}
 	return ""
 }
+
+var dailyInFlight atomic.Int64
 
 func offlineForSave(path, method string) bool {
 	if method == "GET" || method == "HEAD" || method == "OPTIONS" {
@@ -59,6 +62,18 @@ func offlineForSave(path, method string) bool {
 	}
 	if path == "/bridge/v1/admission/check" {
 		return true
+	}
+	if path == "/api/v1/admin/backups/players/restore" {
+		return true
+	}
+	if strings.HasPrefix(path, "/bridge/v1/") {
+		switch path {
+		case "/bridge/v1/supply/deliveries/finish", "/bridge/v1/supply/reveal-complete", "/bridge/v1/shop/monthly/ack":
+			return false
+		case "/bridge/v1/supply/deliveries/claim", "/bridge/v1/supply/deliveries/begin", "/bridge/v1/supply/draw", "/bridge/v1/supply/exchange", "/bridge/v1/supply/order":
+			return true
+		}
+		return strings.HasPrefix(path, "/bridge/v1/shop/quota/") || strings.HasPrefix(path, "/bridge/v1/pass/rewards/") || path == "/bridge/v1/shop/monthly/grant"
 	}
 	if !strings.HasPrefix(path, "/api/v1/") {
 		return false
@@ -110,7 +125,22 @@ func (s *Server) registerDaily(mux *http.ServeMux) {
 			http.NotFound(w, r)
 			return
 		}
-		_, _ = io.WriteString(w, activeGate(dailyDir()))
+		dir := dailyDir()
+		if dir == "" {
+			http.NotFound(w, r)
+			return
+		}
+		id := activeGate(dir)
+		if id == "" {
+			_, _ = io.WriteString(w, "open")
+			return
+		}
+		var active int
+		if dailyInFlight.Load() != 0 || s.Store.DB.QueryRowContext(r.Context(), "SELECT COUNT(*) FROM supply_deliveries WHERE state IN ('PREPARING','ISSUING','MAIL_PENDING')").Scan(&active) != nil || active > 0 {
+			_, _ = io.WriteString(w, "draining")
+			return
+		}
+		_, _ = io.WriteString(w, id)
 	})
 	mux.HandleFunc("GET /api/v1/admin/backups/daily", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := s.backupPermission(w, r, "backup.read"); !ok {
@@ -161,9 +191,16 @@ func (s *Server) registerDaily(mux *http.ServeMux) {
 			failure(w, r, 400, "BAD_ACTION", "不支持此操作")
 			return
 		}
-		var status struct{ Updated time.Time }
+		var status struct {
+			Updated     time.Time
+			FullEnabled bool
+		}
 		if dailyRead(dir, "status", &status) != nil || time.Since(status.Updated) > 15*time.Minute || time.Until(status.Updated) > time.Minute {
 			failure(w, r, 503, "OFFLINE", "备份机未接入或离线，请先检查计划任务")
+			return
+		}
+		if !status.FullEnabled && (req.Action == "world" || req.Action == "full" || req.Action == "fixed" || req.Action == "release") {
+			failure(w, r, 409, "MAINTENANCE_DISABLED", "整服维护未启用")
 			return
 		}
 		var id [16]byte

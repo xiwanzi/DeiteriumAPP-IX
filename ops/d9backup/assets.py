@@ -27,6 +27,18 @@ PACKS = (
 )
 
 
+def is_audit_log(path, label):
+    # Keep plugin JAR/config/language. Exclude active SQLite, sidecars and purge temp copies.
+    if not label.startswith("amiya/") or "coreprotect" not in {
+        s.lower() for s in path.parts
+    }:
+        return False
+    name = path.name.lower()
+    return any(
+        s in name for s in (".db", ".sqlite", ".tmp", ".journal", ".wal", ".shm")
+    ) or name.startswith(("database", "purge", "backup-"))
+
+
 def files(folder, label):
     def check(p):
         require(
@@ -49,6 +61,8 @@ def files(folder, label):
             check(Path(parent) / d)
         for n in sorted(names):
             p = Path(parent) / n
+            if is_audit_log(p, label):
+                continue
             if n.lower() in SKIP or n.endswith((".log", ".log.gz")):
                 continue
             check(p)

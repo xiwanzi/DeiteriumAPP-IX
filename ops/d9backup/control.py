@@ -26,6 +26,12 @@ def read(name):
 
 
 def main(command):
+    if command == "preflight":
+        req = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with req.open("http://127.0.0.1:8080/internal/d9-gate", timeout=4) as res:
+            if res.read(100) != b"open":
+                raise ValueError()
+        return {}
     if command == "request":
         return read("request.json")
     if command == "status":
@@ -48,11 +54,14 @@ def main(command):
                 save("gate.json", {})
             return {}
         if command == "gate":
-            save("gate.json", dict(id=key, until=int(time.time()) + 1020))
+            save("gate.json", dict(id=key, until=int(time.time()) + 1800))
         req = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        with req.open("http://127.0.0.1:8080/internal/d9-gate", timeout=4) as res:
-            if res.read(100).decode() != key:
-                raise ValueError()
+        for i in range(25):
+            with req.open("http://127.0.0.1:8080/internal/d9-gate", timeout=4) as res:
+                if res.read(100).decode() == key:
+                    return {}
+            time.sleep(1)
+        raise ValueError()
     else:
         raise ValueError()
     return {}

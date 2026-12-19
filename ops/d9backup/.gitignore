@@ -8,6 +8,9 @@ game.json
 state.json
 window.json
 watchdog.ok
+announcements.json
+announcements.heartbeat
+restart.lock
 *.sqlite*
 *.sql
 *.gz

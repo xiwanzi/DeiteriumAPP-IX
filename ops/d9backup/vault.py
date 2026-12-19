@@ -348,6 +348,12 @@ class Vault:
                         need(limit > MB, "low_space")
                         info = pull(k, temp / k, limit)
                         validate(temp / k, k)
+                        if k in SQL:
+                            from evidence import extract
+
+                            proof = extract(temp / k / SQL[k], k)
+                            need(proof["presenceChecked"], "missing_source_probe")
+                            info = dict(info or {}, evidence=proof)
                         manifest["sources"][k] = dict(
                             start=start, end=now(), **(info or {})
                         )

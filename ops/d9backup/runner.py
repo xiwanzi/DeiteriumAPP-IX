@@ -100,9 +100,18 @@ class Remote:
             )
         return result.stdout
 
-    def pause(self, batch):
+    def preflight(self, game_check):
         need(self.c.get("allowStop") is True, "stop_disabled")
         need(shutil.disk_usage(self.v.root).free > self.v.reserve, "low_space")
+        self.v.run("repository", "status", timeout=20)
+        self.call("linux", "preflight")
+        self.call("game", game_check)
+
+    def pause(self, batch, daily=False):
+        self.preflight("final-check" if daily else "manual-check")
+        # Keep the collector deadline relative to the same minute as the watchdog.
+        elapsed = time.time() % 60 if daily else 0
+        self.deadline = time.monotonic() + 1080 - elapsed
         try:
             self.call("linux", "gate", batch.encode())
         except Exception:
@@ -110,23 +119,19 @@ class Remote:
                 self.call("linux", "ungate", batch.encode())
             raise
         self.batch = batch
-        self.deadline = time.monotonic() + 800
         try:
-            time.sleep(5)
-            self.call("game", "pause", timeout=140)
+            self.call("game", "pause-daily" if daily else "pause", timeout=300)
         except Exception:
             self.release()
             raise
 
     def release(self):
-        batch = self.batch
-        if not batch:
+        if not self.batch:
             return
+        # Do not open the gateway if even one intended instance is not game-ready.
+        self.call("game", "resume", timeout=215)
+        self.call("linux", "ungate", self.batch.encode())
         self.batch = None
-        try:
-            self.call("game", "resume", timeout=120)
-        finally:
-            self.call("linux", "ungate", batch.encode())
 
     def pull(self, k, dest, limit):
         if k == "resources":
@@ -209,9 +214,14 @@ def due(state, local):
     if not state.get("enabled", True):
         return []
     work = []
-    if state.get("hour") != local.strftime("%Y%m%d%H"):
+    if local.minute >= 15 and state.get("hour") != local.strftime("%Y%m%d%H"):
         work.append("database")
-    if 2 <= local.hour < 5 and state.get("date") != local.strftime("%Y%m%d"):
+    if (
+        state.get("fullEnabled")
+        and local.hour == 6
+        and local.minute == 0
+        and state.get("attemptDay") != local.strftime("%Y%m%d")
+    ):
         work.append("full")
     return work
 
@@ -224,6 +234,7 @@ def status(v, state, local):
         dict(scope=s["scope"], at=s["at"], proof=state["proofs"][s["object"]])
         for s in good.values()
         if s.get("object") in state.get("proofs", {})
+        and state["proofs"][s["object"]].get("stage") == "verified"
     ]
 
     def last(kind):
@@ -238,7 +249,11 @@ def status(v, state, local):
             "lastError",
             "failures",
             "lastAction",
+            "lastExtracted",
+            "lastImported",
             "lastAttempt",
+            "lastSeconds",
+            "reopen",
             "missing",
             "used",
         )
@@ -246,6 +261,7 @@ def status(v, state, local):
     }
     result.update(
         enabled=enabled,
+        fullEnabled=bool(state.get("fullEnabled")),
         updated=now(),
         free=disk.free,
         low=disk.free < v.reserve,
@@ -254,7 +270,8 @@ def status(v, state, local):
         full=last(("full", "release", "fixed")),
         proofs=verified[:20],
         next=(
-            local.replace(minute=0, second=0, microsecond=0) + dt.timedelta(hours=1)
+            local.replace(minute=15, second=0, microsecond=0)
+            + dt.timedelta(hours=int(local.minute >= 15))
         ).isoformat()
         if enabled
         else None,
@@ -265,15 +282,19 @@ def status(v, state, local):
     return result
 
 
-def execute(v, r, scope, batch):
+def execute(v, r, scope, batch, daily=False):
     previous = next((s for s in v.catalog() if s["batch"] == batch), None)
     if previous:
         need(previous["scope"] == scope, "batch_conflict")
         return previous
     if scope != "database":
-        r.pause(batch)
+        r.pause(batch, daily)
+
+    released = False
 
     def release():
+        nonlocal released
+        released = True
         if not r.batch:
             return
         try:
@@ -285,7 +306,7 @@ def execute(v, r, scope, batch):
     try:
         return v.collect(scope, batch, r.pull, release)
     finally:
-        if r.batch:
+        if r.batch and not released:
             r.release()
 
 
@@ -335,10 +356,7 @@ def isolated(v, batch, part=""):
 def accept(v, state, receipt):
     # Explicit operator action on the vault only. The web API cannot create proof.
     report = load(Path(receipt))
-    need(
-        report.get("passed") is True and report["kind"] == "database",
-        "need_import_proof",
-    )
+    need(report.get("kind") == "database", "need_import_proof")
     row = next(
         (s for s in v.catalog() if s["batch"] == report["batch"] and s["complete"]),
         None,
@@ -351,17 +369,76 @@ def accept(v, state, receipt):
     need(
         set(json.loads(manifest)["sources"]) >= set(DB)
         and report["mysql"]["schema"] == 2
+        and report["mysql"]["tables"] > 0
         and report["mariadb"]["tables"] > 0,
         "incomplete_import",
     )
+    if report.get("stage") == "imported" and report.get("passed") is False:
+        # Older archives can document a successful import but never gain a business proof.
+        return
+    need(
+        report.get("passed") is True
+        and report.get("stage") == "verified"
+        and bool(report.get("verified"))
+        and all(
+            report[k].get("evidence", {}).get("presenceChecked")
+            for k in ("mysql", "mariadb")
+        ),
+        "incomplete_import",
+    )
+    from evidence import CRITICAL
+
+    for k, dbs in CRITICAL.items():
+        reference = json.loads(manifest)["sources"][k].get("evidence")
+        need(
+            reference and reference == report[k]["evidence"],
+            "different_business_evidence",
+        )
+        fields = report[k]["evidence"]["fields"]
+        need(
+            set(fields)
+            == {db + "." + name for db, names in dbs.items() for name in names.split()}
+            and all(
+                isinstance(f["count"], int)
+                and f["count"] >= 0
+                and re.fullmatch("[a-f0-9]{64}", f["sha256"])
+                for f in fields.values()
+            ),
+            "missing_checked_tables",
+        )
+    for t, k in (("mmo_item_instances", "items"), ("mmo_weapons", "weapons")):
+        need(
+            report["mysql"]["evidence"]["fields"]["deuterium_pve." + t]["count"]
+            == report["mysql"][k],
+            "receipt_inconsistent",
+        )
     state.setdefault("proofs", {})[row["object"]] = {
-        k: report[k] for k in ("passed", "kind", "verified")
+        k: report[k] for k in ("passed", "kind", "verified", "stage")
     }
 
 
 def tick(v, r, state, save):
     local = dt.datetime.now(UTC8)
     day = local.strftime("%Y%m%d")
+    state["fullEnabled"] = r.c.get("allowStop") is True
+    if not state["fullEnabled"]:
+        for scope in ("full", "release", "fixed", "world"):
+            for key in ("incidents", "retry", "missingByScope"):
+                state.get(key, {}).pop(scope, None)
+        state["missing"] = state.get("missingByScope", {}).get("database", [])
+        remaining = list(state.get("incidents", {}).values())
+        state["failures"] = max([i["count"] for i in remaining] + [0])
+        state["lastError"] = remaining[-1]["reason"] if remaining else ""
+    if state.get("reopen"):
+        r.batch = state["reopen"]
+        try:
+            r.release()
+            state.pop("reopen")
+            save()
+        except Exception:
+            r.batch = None
+            state["lastError"] = "restart_pending"
+
     req = {}
     try:
         req = json.loads(r.call("linux", "request"))
@@ -377,7 +454,44 @@ def tick(v, r, state, save):
             state["ack"] = req["id"]
         else:
             actions.append((req["action"], req["id"]))
+    if not state["fullEnabled"]:
+        for cmd, job in list(actions):
+            if cmd in ("full", "release", "world", "fixed"):
+                actions.remove((cmd, job))
+                state["ack"] = job
+    notice = (local.hour == 4 and local.minute >= 55) or local.hour == 5
+    if (
+        state["fullEnabled"]
+        and notice
+        and state.get("enabled", True)
+        and state.get("cancelled") != day
+    ):
+        try:
+            r.preflight("arm")
+            state["armed"] = day
+        except Exception as exc:
+            state["lastError"] = reason(exc)
+            if state.get("armed") == day:
+                state["cancelled"] = day
+                with contextlib.suppress(Exception):
+                    r.call("game", "cancel")
+    if (
+        notice
+        and state.get("armed") == day
+        and (not state.get("enabled", True) or not state["fullEnabled"])
+    ):
+        with contextlib.suppress(Exception):
+            r.call("game", "cancel")
+        state["cancelled"] = day
     for scope in due(state, local):
+        if scope == "full":
+            state["attemptDay"] = day
+            save()
+            if state.get("armed") == day and state.get("cancelled") != day:
+                actions.insert(0, ("full", None))
+            else:
+                state["lastError"] = "maintenance_not_armed"
+            continue
         if not any(s == scope for s, _ in actions) and time.time() >= state.get(
             "retry", {}
         ).get(scope, 0):
@@ -389,6 +503,7 @@ def tick(v, r, state, save):
         try:
             if scope == "extract":
                 isolated(v, req["batch"], req.get("part", ""))
+                state["lastExtracted"] = now()
             elif scope == "unpin":
                 snap = next(
                     (
@@ -403,7 +518,15 @@ def tick(v, r, state, save):
             else:
                 need(scope in SCOPES, "unknown_scope")
                 batch = job or (local.strftime("%Y%m%d%H%M") + "-" + scope)
-                row = execute(v, r, scope, batch)
+                fixed_time = scope == "full" and job is None
+                if scope in ("world", "release", "fixed", "full") and not fixed_time:
+                    need(
+                        not notice and not (local.hour == 6 and local.minute < 30),
+                        "maintenance_reserved",
+                    )
+                t0 = time.monotonic()
+                row = execute(v, r, scope, batch, daily=fixed_time)
+                state["lastSeconds"] = round(time.monotonic() - t0, 1)
                 state.setdefault("missingByScope", {})[scope] = list(
                     row.get("failed", {})
                 )
@@ -417,9 +540,16 @@ def tick(v, r, state, save):
                     state["hour"] = local.strftime("%Y%m%d%H")
                 if scope in ("full", "release", "fixed"):
                     state["date"] = day
+                    state["hour"] = local.strftime("%Y%m%d%H")
             state.get("incidents", {}).pop(scope, None)
             state.setdefault("retry", {}).pop(scope, None)
         except Exception as e:
+            if getattr(r, "batch", None):
+                state["reopen"] = r.batch
+                r.batch = None
+            if scope == "full" and job is None and not state.get("reopen"):
+                with contextlib.suppress(Exception):
+                    r.call("game", "cancel")
             log = state.setdefault("incidents", {})
             log[scope] = {
                 "reason": reason(e),
@@ -431,7 +561,13 @@ def tick(v, r, state, save):
         if job:
             state["ack"] = job
         failures = list(state.get("incidents", {}).values())
-        state["lastError"] = failures[-1]["reason"] if failures else ""
+        state["lastError"] = (
+            "restart_pending"
+            if state.get("reopen")
+            else failures[-1]["reason"]
+            if failures
+            else ""
+        )
         state["failures"] = max([x["count"] for x in failures] + [0])
         save()
     if actions or "used" not in state:
@@ -474,6 +610,7 @@ def main():
     remote = Remote(cfg, v)
     statefile = v.root / "state.json"
     state = load(statefile, {})
+    state["fullEnabled"] = cfg.get("allowStop") is True
 
     def save():
         atomic(statefile, state)
@@ -503,12 +640,15 @@ def main():
             need(row["complete"], "incomplete_sources")
         elif args.op == "restore":
             print(isolated(v, *args.value.split("/", 1)))
+            state["lastExtracted"] = now()
+            save()
         elif args.op == "status":
             print(json.dumps(status(v, state, dt.datetime.now(UTC8))))
         elif args.op == "tick":
             tick(v, remote, state, save)
         elif args.op == "accept":
             accept(v, state, args.value)
+            state["lastImported"] = now()
             save()
         elif args.op == "verify":
             v.run("snapshot", "verify", "--verify-files-percent=100")

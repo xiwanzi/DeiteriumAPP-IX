@@ -40,9 +40,14 @@ func TestDailyGuardExpires(t *testing.T) {
 			t.Fatal(c)
 		}
 	}
-	for _, path := range []string{"/bridge/v1/admission/check", "/api/v1/store/orders", "/api/v1/supply/draw"} {
+	for _, path := range []string{"/bridge/v1/admission/check", "/api/v1/store/orders", "/api/v1/supply/draw", "/bridge/v1/supply/deliveries/claim", "/bridge/v1/supply/deliveries/begin", "/bridge/v1/shop/quota/spend", "/api/v1/admin/backups/players/restore"} {
 		if !offlineForSave(path, "POST") || offlineForSave(path, "GET") {
 			t.Fatal(path)
+		}
+	}
+	for _, path := range []string{"/bridge/v1/supply/deliveries/finish", "/bridge/v1/supply/reveal-complete", "/bridge/v1/shop/monthly/ack"} {
+		if offlineForSave(path, "POST") {
+			t.Fatal("pending receipts must drain", path)
 		}
 	}
 	if offlineForSave("/api/v1/admin/backups/daily", "POST") {

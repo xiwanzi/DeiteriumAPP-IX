@@ -53,6 +53,9 @@ class Cases(unittest.TestCase):
         self.assertTrue(marker.exists())
         with patch("window.time.time", return_value=time.time() + 920):
             window.resume(p, marker, expired=True)
+        self.assertFalse(any(p.states.values()))
+        with patch("window.time.time", return_value=time.time() + 1201):
+            window.resume(p, marker, expired=True)
         self.assertEqual(p.states, before)
         self.assertFalse(any(n == "mek" for n, _ in p.events))
         self.assertFalse(marker.exists())
@@ -74,8 +77,8 @@ class Cases(unittest.TestCase):
 
     def test_hour_independent_of_empty_window(self):
         now = dt.datetime(2026, 12, 19, 3, 50)
-        self.assertEqual(runner.due({}, now), ["database", "full"])
-        self.assertEqual(runner.due({"hour": "2026121903"}, now), ["full"])
+        self.assertEqual(runner.due({}, now), ["database"])
+        self.assertEqual(runner.due({"hour": "2026121903"}, now), [])
         self.assertEqual(runner.due({"enabled": False}, now), [])
         self.assertEqual(runner.due({}, now.replace(hour=12)), ["database"])
 
@@ -234,6 +237,11 @@ class Cases(unittest.TestCase):
         state = {"proofs": {"stable": {"passed": True, "kind": "database"}}}
         with patch.object(vault.Vault, "catalog", return_value=[snap]):
             v = vault.Vault(self.path, game.HERE / "game.py", "test")
+            # Old import-only proofs must not be upgraded when installing the new reader.
+            self.assertFalse(
+                runner.status(v, state, dt.datetime.now(runner.UTC8))["proofs"]
+            )
+            state["proofs"]["stable"]["stage"] = "verified"
             result = runner.status(v, state, dt.datetime.now(runner.UTC8))
             self.assertEqual(len(result["proofs"]), 1)
             snap["object"] = "different"

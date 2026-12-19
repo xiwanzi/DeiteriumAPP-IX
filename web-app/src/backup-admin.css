@@ -14,3 +14,12 @@
 .d9backup .d9primary{background:#08786e;color:white}.d9backup button:disabled{opacity:.48;cursor:not-allowed}
 .d9backup button:not(:disabled):hover{border-color:#259d91}.d9backup [role=alert]{color:#c65040}
 @media(max-width:700px){.d9backup{padding:6px}.d9backup section{padding:14px}.d9backup dl{grid-template-columns:repeat(2,minmax(0,1fr))}.d9choices{grid-template-columns:1fr}.d9backup dd{font-size:15px}}
+
+.invPanel,.d9inventory{display:grid;gap:14px;min-width:0}
+.invPanel input{background:transparent;color:inherit;padding:10px 12px;border:1px solid #859ca575;border-radius:9px;max-width:100%}
+.d9inventory{padding:16px;background:#859ca510;border-radius:12px}
+.invGrid{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px;margin-top:6px}
+.invGrid span{display:flex;align-items:center;justify-content:center;text-align:center;overflow-wrap:anywhere;border-radius:6px;background:#859ca516;min-height:34px;font-size:12px;opacity:.55}
+.invGrid .filled,.invGrid .external{background:#21968924;opacity:1;font-weight:600;padding:4px}
+.invGrid .external{background:#fba63538}
+@media(max-width:660px){.invGrid{grid-template-columns:repeat(4,minmax(0,1fr))}.d9inventory{padding:9px}.invPanel input{width:100%;box-sizing:border-box}}

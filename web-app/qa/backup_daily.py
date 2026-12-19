@@ -31,7 +31,21 @@ try:
             page.get_by_text('取回副本到隔离目录').click()
             assert page.evaluate('window.sent')==[['/api/v1/admin/backups/daily',{'action':'extract','batch':'other','part':'mek'}]]
             page.get_by_label('恢复范围').select_option('player')
-            assert page.get_by_text('取回副本到隔离目录').is_disabled()
+            assert page.get_by_text('游戏世界',exact=True).is_disabled()
+            assert page.get_by_text('整服未启用',exact=True).is_visible()
+            page.get_by_label('玩家名或 UUID').fill('Mira_Test')
+            page.get_by_text('搜索玩家').click()
+            page.get_by_label('在线管理员角色').fill('QA')
+            page.get_by_text('预览背包').click()
+            assert page.locator('.invGrid span').count()==68
+            assert page.locator('.external').count()==1
+            assert page.evaluate('document.documentElement.scrollWidth')<=width
+            if os.environ.get('D9_PREVIEW'):
+                page.screenshot(path=str(Path(tempfile.gettempdir())/('d9-player-'+str(width)+'.png')),full_page=True)
+            page.get_by_text('确认恢复',exact=True).click()
+            page.get_by_text('选择恢复前快照撤销').click()
+            page.get_by_text('预览背包').click()
+            assert page.get_by_text('确认撤销').is_visible()
             page.get_by_text('开始备份').click()
             assert page.evaluate('window.sent[1][1].action')=='database'
             if os.environ.get('D9_PREVIEW'):

@@ -1,13 +1,17 @@
-"""Short maintenance window owned by the game machine. No force-stop or player kick."""
+"""Local recovery owner. Only an announced, armed daily window may disconnect players."""
 
+import contextlib
 import json
+import os
 import socket
 import subprocess
 import time
 import urllib.parse
 import urllib.request
+import uuid
 from pathlib import Path
 
+import calendar6
 from game import NODES, metadata
 from vault import atomic, need
 
@@ -91,14 +95,30 @@ class Panel:
         records = {r["instanceUuid"]: r for r in rows}
         result = {}
         for n in NODES:
-            r = records[self.panel["ids"][n]]
-            need(
-                Path(r["config"]["cwd"]).resolve()
-                == Path(self.c["nodes"][n]).resolve(),
-                "instance_mismatch",
-            )
-            result[n] = r["status"]
+            # Unavailable/moved entries block capture, but cannot block recovery of other nodes.
+            try:
+                r = records[self.panel["ids"][n]]
+                match = (
+                    Path(r["config"]["cwd"]).resolve()
+                    == Path(self.c["nodes"][n]).resolve()
+                )
+                result[n] = r["status"] if match else -1
+            except (KeyError, OSError, TypeError, ValueError):
+                result[n] = -1
         return result
+
+    def say(self, node, text):
+        self.api(
+            "protected_instance/command",
+            uuid=self.panel["ids"][node],
+            command="say " + text,
+        )
+
+    def ready(self, node):
+        online(PORTS[node])
+        log = Path(self.c["nodes"][node]) / "logs/latest.log"
+        with log.open("rb") as f:
+            return b"Done (" in f.read(12 * 1024 * 1024)
 
     def send(self, node, action):
         params = {"command": "save-all flush"} if action == "command" else {}
@@ -110,50 +130,153 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def resume(panel, state=STATE, expired=False):
-    if not state.exists():
-        return
-    record = json.loads(state.read_text(encoding="utf8"))
-    if expired and record["deadline"] > time.time():
-        return
-    # Write the intent before each stop. Never start an originally stopped node.
-    names = record["stopping"]
-    statuses = panel.status()
-    for name in names:
-        if statuses[name] == 0:
-            panel.send(name, "open")
-    # MCSManager starts asynchronously. Retry only unresolved starts.
-    until = time.monotonic() + 60
-    while names:
-        current = panel.status()
-        names = [n for n in names if current[n] != 3]
-        if time.monotonic() >= until and names:
-            record.update(deadline=0, stopping=names)
-            atomic(state, record)
-            raise RuntimeError("restart_pending")
-        if names:
-            time.sleep(2)
-    state.unlink(missing_ok=True)
+def gateway(c, mode, until):
+    folder = Path(c["nodes"]["velocity"]) / "plugins/deuterium-gateway"
+    token = uuid.uuid4().hex
+    path = folder / "d9-maintenance"
+    tmp = folder / ("msg-" + token)
+    tmp.write_text(f"{mode} {int(until)} {token}", encoding="ascii")
+    os.replace(tmp, path)
+    ack = folder / "d9-accepted"
+    for _ in range(50):
+        if ack.exists() and ack.read_text().strip() == token:
+            return
+        time.sleep(0.1)
+    raise RuntimeError("gateway_not_acknowledged")
 
 
-def pause(panel, c, state=STATE, guard=empty):
-    need(not state.exists(), "busy_window")
-    if state == STATE:
-        stamp = ROOT / "watchdog.ok"
-        need(
-            stamp.is_file() and time.time() - stamp.stat().st_mtime < 150,
-            "watchdog_missing",
-        )
+def preflight(c, panel, manual=False):
+    need(not STATE.exists(), "busy_window")
+    stamp = ROOT / "watchdog.ok"
+    need(
+        stamp.is_file() and 0 <= time.time() - stamp.stat().st_mtime < 150,
+        "watchdog_missing",
+    )
     before = panel.status()
     need(
         set(before) == set(NODES) and all(v in (0, 3) for v in before.values()),
         "node_transition",
     )
     running = [n for n in NODES if before[n] == 3]
-    guard(c, running)
-    record = {"deadline": time.time() + 900, "stopping": []}
+    need(running, "no_servers")
+    online(25564)
+    for n in running:
+        online(PORTS[n])
+    if manual:
+        empty(c, running)
+    gateway(c, "probe", time.time() + 12)
+    return running
+
+
+@contextlib.contextmanager
+def owner(state):
+    if state != STATE:
+        yield
+        return
+    import msvcrt
+
+    with (ROOT / "restart.lock").open("a+b") as fd:
+        fd.seek(0)
+        msvcrt.locking(fd.fileno(), msvcrt.LK_NBLCK, 1)
+        yield
+
+
+def resume(panel, state=STATE, expired=False):
+    with owner(state):
+        if not state.exists():
+            return
+        record = json.loads(state.read_text(encoding="utf8"))
+        if expired and record["deadline"] > time.time():
+            return
+        pending = list(record["stopping"])
+        until = time.monotonic() + (0 if expired else 165)
+        tried = set()
+        while pending:
+            current = panel.status()
+            left = []
+            for n in pending:
+                try:
+                    if current[n] == 3 and (
+                        not hasattr(panel, "ready") or panel.ready(n)
+                    ):
+                        continue
+                    if current[n] == 0 and n not in tried:
+                        tried.add(n)
+                        panel.send(n, "open")
+                except Exception:
+                    pass
+                left.append(n)
+            # Re-read once for panels whose Open action completes synchronously.
+            if left:
+                after = panel.status()
+
+                def up(n):
+                    try:
+                        return after[n] == 3 and (
+                            not hasattr(panel, "ready") or panel.ready(n)
+                        )
+                    except Exception:
+                        return False
+
+                left = [n for n in left if not up(n)]
+            pending = left
+            record.update(stopping=pending, deadline=0)
+            atomic(state, record)
+            if not pending:
+                break
+            if time.monotonic() >= until:
+                raise RuntimeError("restart_pending")
+            time.sleep(2)
+        if state == STATE:
+            gateway(panel.c, "open", time.time() + 10)
+        state.unlink(missing_ok=True)
+
+
+def pause(panel, c, state=STATE, guard=empty, daily=False):
+    need(not state.exists(), "busy_window")
+    if state == STATE:
+        running = preflight(c, panel, not daily)
+    else:
+        running = [n for n, v in panel.status().items() if v == 3]
+    now = time.time()
+    if daily:
+        need(calendar6.confirmed(now), "notice_missing")
+        need(sorted(running) == calendar6.read()["nodes"], "changed_nodes")
+    else:
+        guard(c, running)
+    epoch = calendar6.target(now) if daily else now
+    record = {"deadline": epoch + 1200, "stopping": []}
     atomic(state, record)
     try:
+        # Proxy disconnects only after blocking login and server switches.
+        active = (
+            metadata(
+                c["database"],
+                "SELECT CONCAT(HEX(uuid),':',epoch) FROM minecraft.dc_sync_sessions WHERE phase<>'OFFLINE'",
+            )
+            if state == STATE
+            else ""
+        )
+        if state == STATE:
+            if daily:
+                calendar6.started()
+            gateway(c, "daily" if daily else "hold", epoch + 1800)
+        until = time.monotonic() + (90 if daily else 0)
+        while True:
+            try:
+                guard(c, running)
+                break
+            except Exception:
+                if time.monotonic() >= until:
+                    raise
+                time.sleep(2)
+        if active:
+            # Every previously active session must now be offline with a save receipt for its epoch.
+            saved = metadata(
+                c["database"],
+                "SELECT DISTINCT CONCAT(HEX(s.uuid),':',s.epoch) FROM minecraft.dc_sync_sessions s JOIN minecraft.dc_sync_save_receipts r ON s.uuid=r.uuid AND s.inventory_domain=r.inventory_domain AND s.epoch=r.epoch WHERE s.phase='OFFLINE' AND COALESCE(s.failure_code,'')=''",
+            )
+            need(set(active.split()) <= set(saved.split()), "save_unconfirmed")
         for n in running:
             panel.send(n, "command")
         guard(c, running)
@@ -161,7 +284,7 @@ def pause(panel, c, state=STATE, guard=empty):
             record["stopping"].append(n)
             atomic(state, record)
             panel.send(n, "stop")
-        until = time.monotonic() + 75
+        until = time.monotonic() + 90
         while any(panel.status().values()):
             need(time.monotonic() < until, "stop_timeout")
             time.sleep(2)
@@ -179,11 +302,12 @@ def stopped(panel):
 
 
 if __name__ == "__main__":
-    # Local recovery task, independent of the coordinator and its network link.
     try:
         cfg = json.loads((ROOT / "game.json").read_text(encoding="utf-8-sig"))
+        (ROOT / "watchdog.ok").touch()
         if STATE.exists():
             resume(Panel(cfg), expired=True)
-        (ROOT / "watchdog.ok").touch()
+        elif calendar6.PLAN.exists():
+            calendar6.countdown(Panel(cfg))
     except Exception:
         raise SystemExit(1) from None

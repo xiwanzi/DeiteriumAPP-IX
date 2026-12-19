@@ -153,6 +153,8 @@ def inspect(db):
 
 
 def dump(c, out):
+    from evidence import MARK, presence_sql
+
     discover(c)
     db = c["database"]
     total = inspect(db)
@@ -175,11 +177,19 @@ def dump(c, out):
         "--databases",
         *TABLES,
     ]
+
+    def probe():
+        flags = metadata(db, presence_sql("mysql"))
+        require(re.fullmatch("[01]+", flags), "source_probe")
+        out.write(MARK + flags.encode("ascii") + b"\n")
+
+    probe()
     with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as p:
         try:
             while chunk := p.stdout.read(256 * 1024):
                 out.write(chunk)
             require(p.wait() == 0 and inspect(db) == total, "dump_incomplete")
+            probe()
         finally:
             if p.poll() is None:
                 p.kill()
@@ -219,11 +229,39 @@ def login(c, out):
 def main():
     c = json.loads((HERE / "game.json").read_text(encoding="utf-8-sig"))
     name = os.environ.get("SSH_ORIGINAL_COMMAND", "")
-    if name in ("pause", "resume", "stopped"):
+    if name in (
+        "preflight",
+        "arm",
+        "manual-check",
+        "final-check",
+        "cancel",
+        "pause-daily",
+        "pause",
+        "resume",
+        "stopped",
+    ):
         from window import Panel, pause, resume, stopped
 
         panel = Panel(c)
-        if name == "pause":
+        import time
+
+        import calendar6
+        from window import preflight
+
+        if name == "cancel":
+            calendar6.cancel(panel)
+        elif name in ("preflight", "arm", "manual-check", "final-check"):
+            if name in ("manual-check", "final-check"):
+                discover(c)
+            inspect(c["database"])
+            running = preflight(c, panel, manual=name == "manual-check")
+            if name == "arm":
+                calendar6.arm(running, time.time())
+            if name == "final-check":
+                require(calendar6.confirmed(time.time()), "notice_missing")
+        elif name == "pause-daily":
+            pause(panel, c, daily=True)
+        elif name == "pause":
             pause(panel, c)
         elif name == "resume":
             resume(panel)

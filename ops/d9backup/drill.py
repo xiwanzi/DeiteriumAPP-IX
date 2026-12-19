@@ -54,11 +54,15 @@ def scratch():
 @contextlib.contextmanager
 def mysqllab(d):
     sm = "IXTEST" + uuid.uuid4().hex
+    # MySQL 8.0 still reads the user's login path with --no-defaults.
+    # --no-login-paths is an 8.4 option. Use an absent per-lab login path on both.
+    os.environ["MYSQL_TEST_LOGIN_FILE"] = str(d / (sm + ".absent"))
     data = d / "db"
     data.mkdir()
     opts = [
         str(base / "bin/mysqld.exe"),
         "--no-defaults",
+        "--console",
         "--basedir=" + str(base),
         "--datadir=" + str(data),
         "--tmpdir=" + str(d),
@@ -79,7 +83,6 @@ def mysqllab(d):
     cli = [
         str(base / "bin/mysql.exe"),
         "--no-defaults",
-        "--no-login-paths",
         "--protocol=MEMORY",
         "--shared-memory-base-name=" + sm,
         "--user=root",
@@ -251,7 +254,7 @@ def importsql(cli, file):
     assert ret.returncode == 0
 
 
-def mysql_check(q):
+def mysql_check(q, source=None):
     checks = q("""SELECT COUNT(*) FROM information_schema.tables WHERE table_schema IN
  ('minecraft','deuterium_core_v2_test','deuterium_mail_v2_test','deuterium_pve');
  SELECT version FROM deuterium_pve.mmo_item_schema;
@@ -264,7 +267,32 @@ def mysql_check(q):
  WHERE JSON_UNQUOTE(JSON_EXTRACT(i.document,'$.kind'))='mmo:gun' AND w.weapon_id IS NULL;
  SELECT COUNT(*) FROM minecraft.player_data;""")
     n = list(map(int, checks.split()))
-    need(n[1] == 2 and n[6] == 0 and n[7] > 0, "item_link_or_schema")
+    need(n[1] == 2 and n[6] == 0, "item_link_or_schema")
+    if source is None:
+        need(n[2] > 0 and n[3] > 0 and n[7] > 0, "missing_source_evidence")
+    else:
+        for index, table in (
+            (2, "deuterium_pve.mmo_item_instances"),
+            (3, "deuterium_pve.mmo_weapons"),
+            (7, "minecraft.player_data"),
+        ):
+            need(
+                source["fields"][table]["count"] == n[index], "business_count_mismatch"
+            )
+    repaired = check_player(q) if n[7] else 0
+    return dict(
+        tables=n[0],
+        schema=n[1],
+        items=n[2],
+        weapons=n[3],
+        review=n[4],
+        pending=n[5],
+        players=n[7],
+        repairedRows=repaired,
+    )
+
+
+def check_player(q):
     # Deliberately damage just this temporary instance. Compare all player rows and balances before/after.
     before = q(
         "CHECKSUM TABLE minecraft.player_data,minecraft.backpack_data,minecraft.xconomy,deuterium_pve.mmo_item_instances"
@@ -286,16 +314,7 @@ def mysql_check(q):
         outcome.split() == ["1"] * 4 and before == after and "NULL" not in after,
         "player_restore_failed",
     )
-    return dict(
-        tables=n[0],
-        schema=n[1],
-        items=n[2],
-        weapons=n[3],
-        review=n[4],
-        pending=n[5],
-        players=n[7],
-        repairedRows=1,
-    )
+    return 1
 
 
 def maria_check(q):
@@ -315,6 +334,8 @@ def maria_check(q):
 
 
 def drill(folder):
+    from evidence import check_import
+
     started = time.monotonic()
     m = verify(folder)
     need(
@@ -329,13 +350,30 @@ def drill(folder):
     with scratch() as d:
         with mysqllab(d) as (q, cli):
             importsql(cli, folder / "mysql/game.sql")
-            result["mysql"] = mysql_check(q)
+            expected = check_import(folder / "mysql/game.sql", "mysql", base, cli, d)
+            result["mysql"] = mysql_check(q, expected)
+            result["mysql"]["evidence"] = expected
     with scratch() as d:
         with maria(d) as (q, cli):
             importsql(cli, folder / "mariadb/business.sql")
             result["mariadb"] = maria_check(q)
+            result["mariadb"]["evidence"] = check_import(
+                folder / "mariadb/business.sql", "mariadb", home, cli, d
+            )
+    verified = all(
+        result[k]["evidence"]["presenceChecked"] for k in ("mysql", "mariadb")
+    )
+    for key in ("mysql", "mariadb"):
+        original = m["sources"][key].get("evidence")
+        if original:
+            need(original == result[key]["evidence"], "evidence_mismatch")
+        else:
+            verified = False
     result.update(
-        passed=True, verified=now(), seconds=round(time.monotonic() - started, 2)
+        passed=verified,
+        stage="verified" if verified else "imported",
+        verified=now() if verified else None,
+        seconds=round(time.monotonic() - started, 2),
     )
     return result
 
