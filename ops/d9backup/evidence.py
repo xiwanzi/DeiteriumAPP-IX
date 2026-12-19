@@ -8,7 +8,7 @@ from pathlib import Path
 
 CRITICAL = {
     "mysql": {
-        "minecraft": "player_data backpack_data dc_sync_save_receipts xconomy xconomy_dc_ledger d9_team_inventory_receipts d9_team_warehouses",
+        "minecraft": "player_data backpack_data dc_sync_save_receipts xconomy xconomy_dc_ledger d9_team_inventory_receipts d9_team_warehouses d9_team_state d9_team_payments d9_team_payouts fxeasy_ledger_v3 fxeasy_market_tape_v3 fxeasy_tx_receipts",
         "deuterium_core_v2_test": "dc_items dc_commands dc_players",
         "deuterium_mail_v2_test": "mails attachments mail_deliveries mail_claim_operation_bindings mail_delivery_items",
         "deuterium_pve": "mmo_item_schema mmo_item_instances mmo_weapons mmo_weapon_training mmo_item_holds mmo_item_stock_moves mmo_item_deliveries mmo_item_work mmo_item_jobs mmo_shop_orders pve_progress",

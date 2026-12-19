@@ -48,21 +48,31 @@ public final class DeuteriumGateway {
     private volatile boolean ready;
     private volatile long blockedUntil;
     private String lastMarker="";
-    private boolean closedForBackup(){ return System.currentTimeMillis()/1000 < blockedUntil; }
-    private void maintenance() {
+    boolean closedForBackup(){ return System.currentTimeMillis()/1000 < blockedUntil; }
+    private void maintenance() { readMaintenance(java.time.Instant.now()); }
+
+    void readMaintenance(java.time.Instant instant) {
         var marker=directory.resolve("d9-maintenance");
         try {
             if(!Files.isRegularFile(marker)||Files.size(marker)>128)return;
             String[] p=Files.readString(marker).trim().split(" ");
             if(p.length!=3||p[2].equals(lastMarker)||!p[2].matches("[0-9a-f]{32}"))return;
-            long end=Long.parseLong(p[1]), now=System.currentTimeMillis()/1000;
-            if(end<=now||end>now+1810||!ready)return;
+            long end=Long.parseLong(p[1]), now=instant.getEpochSecond();
+            if(end<=now||end>now+1810)return;
             switch(p[0]){
                 case "probe" -> {if(closedForBackup())return;}
                 case "open" -> blockedUntil=0;
                 case "hold" -> blockedUntil=end;
                 case "daily" -> {
-                    var t=java.time.Instant.now().atOffset(java.time.ZoneOffset.ofHours(8));
+                    var t=instant.atOffset(java.time.ZoneOffset.ofHours(8));
+                    var accepted=directory.resolve("d9-accepted");
+                    // A restart must resume an acknowledged window, even after 06:00.
+                    // Never issue the disconnect twice or accept a new late request.
+                    if(Files.isRegularFile(accepted) && p[2].equals(Files.readString(accepted).trim())){
+                        blockedUntil=end;
+                        lastMarker=p[2];
+                        return;
+                    }
                     if(t.getHour()!=6||t.getMinute()!=0)return;
                     blockedUntil=end;
                     for(Player player:proxy.getAllPlayers())
@@ -93,7 +103,9 @@ public final class DeuteriumGateway {
             config=gson.fromJson(Files.readString(file),GatewayConfig.class);if(config==null)throw new IllegalStateException("empty config");config.validate();
             if(!proxy.getConfiguration().isOnlineMode())throw new IllegalStateException("Gateway requires Velocity online-mode=true");
             if(proxy.getServer(config.defaultServer).isEmpty())throw new IllegalStateException("Default server is not registered");
-            history=new LastServerStore(directory);client=new GatewayClient(config,worker);ready=true;
+            history=new LastServerStore(directory);client=new GatewayClient(config,worker);
+            maintenance();
+            ready=true;
             worker.scheduleWithFixedDelay(this::maintenance,0,250,TimeUnit.MILLISECONDS);
             worker.scheduleWithFixedDelay(this::poll,0,5,TimeUnit.SECONDS);
             worker.scheduleWithFixedDelay(this::flush,200,200,TimeUnit.MILLISECONDS);

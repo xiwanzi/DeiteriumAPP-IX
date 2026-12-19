@@ -23,7 +23,7 @@ ROLES = {
     "mail": "deuterium_mail_v2_test",
 }
 TABLES = {
-    "minecraft": "player_data backpack_data dc_sync_sessions dc_sync_save_receipts xconomy xconomy_dc_ledger d9_team_warehouses d9_team_inventory_receipts",
+    "minecraft": "player_data backpack_data dc_sync_sessions dc_sync_save_receipts xconomy xconomy_dc_ledger d9_team_warehouses d9_team_inventory_receipts d9_team_state d9_team_payments d9_team_payouts fxeasy_ledger_v3 fxeasy_market_tape_v3 fxeasy_tx_receipts",
     "deuterium_core_v2_test": "dc_schema dc_players dc_items dc_commands dc_outbox",
     "deuterium_mail_v2_test": "mails attachments mail_deliveries mail_claim_operation_bindings mail_delivery_operations mail_delivery_items",
     "deuterium_pve": "mmo_item_deliveries mmo_item_holds mmo_item_instances mmo_item_jobs mmo_item_schema mmo_item_stock_moves mmo_item_templates mmo_item_work mmo_player_xp_rewards mmo_quest_content mmo_quest_operations mmo_quest_players mmo_quest_schema mmo_shop_accounts mmo_shop_orders mmo_weapon_rewards mmo_weapon_rules mmo_weapon_schema mmo_weapon_training mmo_weapons pve_authority pve_catalog pve_completions pve_migrations pve_progress pve_schema pve_transfers",

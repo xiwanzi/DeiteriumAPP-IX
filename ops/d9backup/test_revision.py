@@ -126,6 +126,58 @@ class Revision(unittest.TestCase):
         self.assertEqual(r.call.call_count, 1)
         self.assertEqual(r.batch, "test")
 
+    def run_countdown(self, panel, node, start, path, delay=0):
+        clock = [start - 10]
+
+        def say(_, text):
+            if text == cal.message(10):
+                clock[0] += delay
+
+        def wait(seconds):
+            clock[0] += seconds
+
+        panel.say.side_effect = say
+        with patch.object(cal.time, "time", side_effect=lambda: clock[0]), patch.object(
+            cal.time, "sleep", side_effect=wait
+        ):
+            cal.final_seconds(panel, node, start, path)
+        panel.say.side_effect = None
+
+    def test_slow_countdown_never_blocks_maintenance(self):
+        start = cal.target(1797659000)
+        path = self.dir / "schedule.json"
+        nodes = sorted(window.NODES)
+        cal.arm(nodes, start - 3601, path)
+        panel = Mock()
+        cal.announce(panel, start - 3570, path)
+        self.assertEqual(panel.say.call_args.args[1], cal.message(3570))
+        cal.arm(nodes, start - 40, path)
+        for delay, expected in [(0, 10), (2.1, 9), (5, 6), (10, 1), (30, 1)]:
+            panel.reset_mock()
+            self.run_countdown(panel, nodes[0], start, path, delay)
+            self.assertEqual(panel.say.call_count, expected)
+            self.assertTrue(cal.confirmed(start, path))
+
+    def test_missing_early_notice_on_one_node_blocks_until_notified(self):
+        start = cal.target(1797659000)
+        path = self.dir / "notice.json"
+        nodes = sorted(window.NODES)
+        panel = Mock()
+        cal.arm(nodes, start - 75, path)
+        def failed(node, text):
+            if node == nodes[0]:
+                raise TimeoutError()
+        panel.say.side_effect = failed
+        cal.announce(panel, start - 60, path)
+        self.assertFalse(cal.confirmed(start, path))
+        self.assertFalse(cal.read(path).get("cancel"))
+        panel.say.side_effect = None
+        cal.announce(panel, start - 30, path)
+        self.assertTrue(cal.confirmed(start, path))
+        with patch.object(cal.time, "time", return_value=start):
+            cal.cancel(panel, path)
+        self.assertFalse(cal.confirmed(start, path))
+
     def test_schedule_and_cancel(self):
         path = self.dir / "schedule.json"
         base = dt.datetime(2026, 12, 19, 6, tzinfo=cal.ZONE)
@@ -136,6 +188,8 @@ class Revision(unittest.TestCase):
             cal.arm(nodes, t - n - 1, path)
             cal.announce(panel, t - n, path)
             cal.announce(panel, t - n + 0.5, path)
+        for node in nodes:
+            self.run_countdown(panel, node, t, path)
         self.assertEqual(panel.say.call_count, 64)
         self.assertTrue(cal.confirmed(t, path))
         self.assertFalse(cal.confirmed(t + 60, path))
@@ -174,6 +228,20 @@ class Revision(unittest.TestCase):
                 cal.check_missed(panel, at + 62, path)
         self.assertTrue(cal.read(path)["cancel"])
         self.assertEqual(panel.say.call_count, 2)
+
+    def test_quit_uses_committed_session_not_restore_receipt(self):
+        self.assertNotIn("dc_sync_save_receipts", window.SAVED_SQL)
+        self.assertIn("OCTET_LENGTH(p.player_nbt)>0", window.SAVED_SQL)
+        with patch.object(window, "metadata", return_value="a:d:n:1\nb:d:n:2"):
+            sessions = window.active_sessions({})
+            window.verify_sessions({}, sessions)
+        for missing in ["", "a:d:n:1", "a:d:n:1 b:d:other:2", "a:d:n:1 b:d:n:3"]:
+            with patch.object(window, "metadata", return_value=missing):
+                with self.assertRaisesRegex(Exception, "save_unconfirmed"):
+                    window.verify_sessions({}, sessions)
+        with patch.object(window, "metadata", return_value="unsettled"):
+            with self.assertRaisesRegex(Exception, "sync_busy"):
+                window.active_sessions({})
 
     def test_one_node_failure_never_blocks_others(self):
         p = Panel()

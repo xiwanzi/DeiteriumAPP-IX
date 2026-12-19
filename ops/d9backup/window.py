@@ -40,12 +40,40 @@ def online(port):
             return json.loads(f.read(n))["players"]["online"]
 
 
+# Sync commits the payload and the READY -> OFFLINE transition in the same
+# transaction. Only explicit operations (e.g. restores) have a save receipt.
+SESSION_ID = "CONCAT(HEX(s.uuid),':',HEX(s.inventory_domain),':',HEX(s.node_id),':',HEX(s.epoch))"
+ACTIVE_SQL = (
+    "SELECT CASE WHEN s.phase='READY' AND s.operation_id IS NULL "
+    "AND COALESCE(s.failure_code,'')='' AND s.lease_until>UNIX_TIMESTAMP() THEN "
+    + SESSION_ID + " ELSE 'unsettled' END FROM minecraft.dc_sync_sessions s WHERE s.phase<>'OFFLINE'"
+)
+SAVED_SQL = (
+    "SELECT " + SESSION_ID + " FROM minecraft.dc_sync_sessions s "
+    "JOIN minecraft.player_data p ON p.uuid=s.uuid "
+    "WHERE s.phase='OFFLINE' AND s.lease_until=0 AND s.operation_id IS NULL "
+    "AND COALESCE(s.failure_code,'')='' AND OCTET_LENGTH(p.player_nbt)>0"
+)
+
+
+def active_sessions(db):
+    sessions = set(metadata(db, ACTIVE_SQL).split())
+    need("unsettled" not in sessions, "sync_busy")
+    return sessions
+
+
+def verify_sessions(db, sessions):
+    if sessions:
+        saved = set(metadata(db, SAVED_SQL).split())
+        need(sessions <= saved, "save_unconfirmed")
+
+
 def empty(c, running):
     ports = [25564] + [PORTS[n] for n in running]
     need(all(online(port) == 0 for port in ports), "players_online")
     leases = metadata(
         c["database"],
-        "SELECT COUNT(*) FROM minecraft.dc_sync_sessions WHERE phase<>'OFFLINE' AND lease_until>UNIX_TIMESTAMP();"
+        "SELECT COUNT(*) FROM minecraft.dc_sync_sessions WHERE phase<>'OFFLINE';"
         "SELECT COUNT(*) FROM deuterium_pve.mmo_quest_players WHERE lease_until>UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3))*1000",
     )
     need(leases.split() == ["0", "0"], "live_sessions")
@@ -249,14 +277,7 @@ def pause(panel, c, state=STATE, guard=empty, daily=False):
     atomic(state, record)
     try:
         # Proxy disconnects only after blocking login and server switches.
-        active = (
-            metadata(
-                c["database"],
-                "SELECT CONCAT(HEX(uuid),':',epoch) FROM minecraft.dc_sync_sessions WHERE phase<>'OFFLINE'",
-            )
-            if state == STATE
-            else ""
-        )
+        active = active_sessions(c["database"]) if state == STATE else set()
         if state == STATE:
             if daily:
                 calendar6.started()
@@ -271,12 +292,7 @@ def pause(panel, c, state=STATE, guard=empty, daily=False):
                     raise
                 time.sleep(2)
         if active:
-            # Every previously active session must now be offline with a save receipt for its epoch.
-            saved = metadata(
-                c["database"],
-                "SELECT DISTINCT CONCAT(HEX(s.uuid),':',s.epoch) FROM minecraft.dc_sync_sessions s JOIN minecraft.dc_sync_save_receipts r ON s.uuid=r.uuid AND s.inventory_domain=r.inventory_domain AND s.epoch=r.epoch WHERE s.phase='OFFLINE' AND COALESCE(s.failure_code,'')=''",
-            )
-            need(set(active.split()) <= set(saved.split()), "save_unconfirmed")
+            verify_sessions(c["database"], active)
         for n in running:
             panel.send(n, "command")
         guard(c, running)
