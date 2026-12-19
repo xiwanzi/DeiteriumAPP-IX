@@ -297,11 +297,18 @@ public final class PlayerInventoryBackup implements Listener, CommandExecutor, A
             UUID id = UUID.fromString(Json.string(input, "gmPlayerUuid"));
             String epoch = Json.string(input, "sessionEpoch");
             List<PlayerInventoryImage.Slot> contents = load(Json.string(input, "snapshotId"), null);
+            // Only material identifiers leave the game. No raw NBT, player tags or item serials.
+            List<String> slots = contents.stream().map(slot -> {
+                if (slot.external()) return "#external";
+                if (slot.bytes() == null) return "";
+                return cafe.deuterium.core.items.NbtLimits.inspectPlayerSnapshot(
+                        slot.bytes(), PlayerInventoryImage.MAX_BYTES).itemId();
+            }).toList();
             return runtime.game.call(deadline, () -> {
                 Player viewer = runtime.sessions.require(id, epoch);
                 if (!viewer.hasPermission(PERMISSION)) throw new CoreFailure("FORBIDDEN", "该游戏账号无权查看备份。");
                 show(viewer, contents, 0);
-                return Json.tree(Map.of("pushed", true));
+                return Json.tree(Map.of("pushed", true, "slots", slots));
             }).get();
         }
         Json.fields(input, "operationId", "playerUuid", "domain", "sourceSnapshotId", "sessionEpoch");

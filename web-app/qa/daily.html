@@ -1,0 +1,27 @@
+<!doctype html><html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEV 隔离页面演练</title>
+<style>body{font:15px "Microsoft YaHei",sans-serif;background:#f5f8fa;color:#153044}button,select{font:inherit}</style>
+<strong style="display:block;text-align:center;padding:12px">隔离演示 · 虚拟玩家与物品 · 不连接生产服务</strong><div id="root"></div>
+<script type="module">
+import React from 'react'
+import {createRoot} from 'react-dom/client'
+import BackupManagement from '/src/BackupManagement.jsx'
+import '/src/backup-admin.css'
+window.sent=[]
+const now=new Date().toISOString()
+const state={enabled:true,updated:now,configured:true,free:3900000000000,used:164106304,
+  database:now,world:now,full:null,next:new Date(Date.now()+3600000).toISOString(),
+  points:[{batch:'sample',scope:'database',at:now},{batch:'other',scope:'world',at:now}]}
+const client={async request(path,options){
+ if(path.includes('/players/snapshots'))return {data:{canRestore:true,players:[{playerUuid:'11111111-1111-4111-8111-111111111111',playerName:'Mira_Test',online:true,currentServer:'Amiya',snapshots:[
+ {snapshotId:'demo-1',createdAt:now,sourceServer:'amiya',triggerReason:'death'},
+ {snapshotId:'demo-2',createdAt:new Date(Date.now()-3600000).toISOString(),sourceServer:'amiya',triggerReason:'pre_rollback'}]}]}}
+ if(path.includes('/audits'))return {data:{playerAudits:[]}}
+ if(path.includes('inspect-in-game'))return {data:{pushed:true,slots:Array.from({length:68},(_,i)=>({0:'minecraft:diamond_sword',1:'minecraft:bow',3:'minecraft:bread',8:'#external',10:'minecraft:torch',36:'minecraft:iron_boots',37:'minecraft:iron_leggings',38:'minecraft:iron_chestplate',39:'minecraft:iron_helmet',40:'minecraft:shield',46:'minecraft:emerald'}[i]||''))}}
+ if(path.includes('/players/restore'))return {data:{...options.body,operatorName:'QA',stage:'SYNC_COMMITTED',createdAt:now,finishedAt:now,preSnapshotId:'demo-2',skippedBackpackItems:1}}
+ if(options.method==='POST') {window.sent.push([path,options.body]);return {data:{}}}
+ return {data:state}
+}}
+createRoot(document.getElementById('root')).render(React.createElement(BackupManagement,{client,user:{permissions:['platform.admin']}}))
+</script></html>

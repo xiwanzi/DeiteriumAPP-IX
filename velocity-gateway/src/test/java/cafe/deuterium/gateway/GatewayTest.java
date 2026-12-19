@@ -27,6 +27,30 @@ class GatewayTest {
     @TempDir Path directory;
     private static final UUID PLAYER=UUID.fromString("00000000-0000-4000-8000-000000000091");
 
+    @Test void acknowledgedDailyHoldSurvivesRestartWithoutAnotherDisconnect() throws Exception {
+        var start = java.time.LocalDate.now(java.time.ZoneOffset.ofHours(8)).plusDays(1)
+                .atTime(6,0).toInstant(java.time.ZoneOffset.ofHours(8));
+        var proxy = mock(ProxyServer.class);
+        var player = mock(Player.class);
+        when(proxy.getAllPlayers()).thenReturn(java.util.List.of(player));
+        var marker=directory.resolve("d9-maintenance");
+        String id="a".repeat(32);
+        Files.writeString(marker,"daily "+(start.getEpochSecond()+1800)+" "+id);
+        var first = new DeuteriumGateway(proxy, mock(Logger.class), directory);
+        first.readMaintenance(start.plusSeconds(61));
+        assertFalse(first.closedForBackup());
+        first.readMaintenance(start);
+        assertTrue(first.closedForBackup());
+        assertEquals(id, Files.readString(directory.resolve("d9-accepted")));
+        var restarted = new DeuteriumGateway(proxy, mock(Logger.class), directory);
+        restarted.readMaintenance(start.plusSeconds(90));
+        assertTrue(restarted.closedForBackup());
+        verify(player, times(1)).disconnect(any(Component.class));
+        Files.writeString(marker,"open "+(start.getEpochSecond()+110)+" "+"b".repeat(32));
+        restarted.readMaintenance(start.plusSeconds(100));
+        assertFalse(restarted.closedForBackup());
+    }
+
     @Test void persistsAcrossRestartAndRecoversBackup() throws Exception {
         LastServerStore store=new LastServerStore(directory);
         store.put(PLAYER,"amiya");store.flush();
