@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Plus, Upload, ArrowUp, ArrowDown, Trash2, Search, X, RefreshCw } from "lucide-react";
 import CoreAdmin from "./CoreAdmin.jsx";
-import BackupManagement from "./BackupManagement.jsx";
+import BackupManagement, {BackupNotice} from "./BackupManagement.jsx";
 import { Badge, Button, Empty, Field, Modal, PageHead } from "./components.jsx";
 import { ContentBlocks } from "./RemoteCollection.jsx";
 import { id } from "./format.js";
@@ -132,6 +132,7 @@ export default function OfficialAdmin({
             </Button>
           </div>
         )}
+      {tab === "工作台总览" && (all || permissions.includes("backup.read")) && <BackupNotice client={client}/>}
       {tab === "工作台总览" ? (
         <AdminOverview
           user={user}

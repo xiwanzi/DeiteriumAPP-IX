@@ -1,0 +1,21 @@
+<!doctype html><html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEV 隔离页面演练</title>
+<style>body{font:15px "Microsoft YaHei",sans-serif;background:#f5f8fa;color:#153044}button,select{font:inherit}</style>
+<div id="root"></div>
+<script type="module">
+import React from 'react'
+import {createRoot} from 'react-dom/client'
+import BackupManagement from '/src/BackupManagement.jsx'
+import '/src/backup-admin.css'
+window.sent=[]
+const now=new Date().toISOString()
+const state={enabled:true,updated:now,configured:true,free:3900000000000,used:164106304,
+  database:now,world:now,full:null,next:new Date(Date.now()+3600000).toISOString(),
+  points:[{batch:'sample',scope:'database',at:now},{batch:'other',scope:'world',at:now}]}
+const client={async request(path,options){
+ if(options.method==='POST') {window.sent.push([path,options.body]);return {data:{}}}
+ return {data:state}
+}}
+createRoot(document.getElementById('root')).render(React.createElement(BackupManagement,{client,user:{permissions:['platform.admin']}}))
+</script></html>

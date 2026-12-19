@@ -258,7 +258,7 @@ const ADMIN_DOMAINS = [
         to: "/admin?section=backups",
         section: "backups",
         label: "灾备与回档",
-        shortDesc: "监控双机与 S3 备份水位，执行玩家背包、地图与全服回档",
+        shortDesc: "自动备份、立即备份，核对可恢复时间与缺项",
         icon: HardDrive,
         keywords: ["backup", "rollback", "restore", "snapshot", "zb", "bf", "hd", "zaibei", "beifen", "huidang", "灾备", "备份", "回档", "背包", "地图", "快照"],
         allow: (all, p) =>

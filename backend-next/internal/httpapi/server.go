@@ -126,6 +126,7 @@ type requestIDKey struct{}
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.registerBackups(mux)
+	s.registerDaily(mux)
 	s.registerReleasesV2(mux)
 	s.registerAssetsV2(mux)
 	s.registerChatMedia(mux)
@@ -214,6 +215,10 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		if offlineForSave(r.URL.Path,r.Method) && activeGate(dailyDir())!="" {
+			failure(w,r,http.StatusServiceUnavailable,"BACKUP_WINDOW","正在保存游戏数据，请稍后重试。")
+			return
+		}
 		limited.ServeHTTP(w, r)
 	})
 }

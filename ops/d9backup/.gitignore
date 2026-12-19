@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+*.dpapi
+backup.json
+game.json
+*.key
+*.cnf
+state.json
+window.json
+watchdog.ok
+*.sqlite*
+*.sql
+*.gz
+*.log
+*.cache
+*.err
