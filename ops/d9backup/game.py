@@ -152,6 +152,13 @@ def inspect(db):
     return total
 
 
+def check_objects(db):
+    # A SELECT-only account cannot see every trigger or event directly.
+    if db.get("tablesOnly") is True:
+        sql = "SELECT scheduled,routines,triggers_count FROM d9backup_meta.object_counts"
+        require(metadata(db, sql).split() == ["0", "0", "0"], "extra_database_objects")
+
+
 def dump(c, out):
     from evidence import MARK, presence_sql
 
@@ -169,9 +176,8 @@ def dump(c, out):
         "--quick",
         "--skip-lock-tables",
         "--no-tablespaces",
-        "--routines",
-        "--events",
-        "--triggers",
+        *(["--skip-events", "--skip-triggers", "--skip-routines"]
+          if db.get("tablesOnly") is True else ["--routines", "--events", "--triggers"]),
         "--hex-blob",
         "--set-gtid-purged=OFF",
         "--databases",
@@ -179,6 +185,7 @@ def dump(c, out):
     ]
 
     def probe():
+        check_objects(db)
         flags = metadata(db, presence_sql("mysql"))
         require(re.fullmatch("[01]+", flags), "source_probe")
         out.write(MARK + flags.encode("ascii") + b"\n")

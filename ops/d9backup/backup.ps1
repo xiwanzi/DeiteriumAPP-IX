@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param([Parameter(Mandatory=$true)][ValidateSet('init','connect','policy','status','tick','run','restore','verify','maintenance','accept','save-password')][string]$Action,
-      [string]$Value, [string]$Config="$PSScriptRoot\backup.json")
+      [string]$Value, [string]$Config)
+if (-not $Config) { $Config = Join-Path $PSScriptRoot 'backup.json' }
 $ErrorActionPreference='Stop'
 $OutputEncoding=[Text.UTF8Encoding]::new($false)
 $cfg=Get-Content -LiteralPath $Config -Encoding UTF8 -Raw | ConvertFrom-Json

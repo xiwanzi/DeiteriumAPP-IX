@@ -5,7 +5,7 @@ $taskName="D9Backup-$Role"
 if(Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue){throw 'Task already exists'}
 if(-not $PSCmdlet.ShouldProcess($taskName,'Register scheduled task')){return}
 if($Role -eq 'storage'){
-    $action=New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -NonInteractive -File `"$PSScriptRoot\backup.ps1`" tick"
+    $action=New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File `"$PSScriptRoot\backup.ps1`" tick -Config `"$PSScriptRoot\backup.json`""
     $interval=1
     $limit=55
 } else {

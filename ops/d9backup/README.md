@@ -45,3 +45,26 @@ python -B .\drill.py D:\Isolated\batch --mysql-home D:\Tools\mysql --maria-home 
 当前 Sync 的普通退出在同一事务保存玩家数据并把会话改为 OFFLINE。备份前按 UUID、背包域、节点和会话版本核对，要求租约已释放、没有未完操作或错误、玩家数据存在。恢复、撤销等显式操作仍须各自的保存回执。MEK 若未加载 Sync，则以世界和本地玩家数据的离线采集为准，不能据此声称可跨服恢复。网关重启会继续执行已确认且没有过期的维护窗口。
 
 新导出还核对公会状态、付款、发款以及 FXEasy 账本、行情和交易回执。通过实际导入与重新导出比较内容，不能使用旧收据把新表标记成验证通过。数据库和防熊的配置见 [维护操作](../stage3/README.md)。
+
+
+## 四库仅含表和视图时的最小权限
+
+MySQL 8.0.45 的 SHOW EVENTS 需要 EVENT 权限，普通只读账号无法可靠判断是否存在事件。由具备完整元数据可见性的 DBA 在新建的独立运维库中提供只返回三个计数的视图。先核对不存在同名库和视图，不要覆盖现有对象。对下列四个库授予专用导出账号 SELECT 和 SHOW VIEW，不需要授予业务写入、EVENT 或 TRIGGER。此处示例假设当前账号为 d9export@localhost。
+
+```sql
+CREATE DATABASE d9backup_meta;
+CREATE SQL SECURITY DEFINER VIEW d9backup_meta.object_counts AS
+SELECT
+ (SELECT COUNT(*) FROM information_schema.events WHERE event_schema IN ('minecraft','deuterium_core_v2_test','deuterium_mail_v2_test','deuterium_pve')) AS scheduled,
+ (SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema IN ('minecraft','deuterium_core_v2_test','deuterium_mail_v2_test','deuterium_pve')) AS routines,
+ (SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema IN ('minecraft','deuterium_core_v2_test','deuterium_mail_v2_test','deuterium_pve')) AS triggers_count;
+GRANT SELECT ON d9backup_meta.object_counts TO 'd9export'@'localhost';
+```
+
+随后在 game.json 的 database 设置 tablesOnly 为 true。导出前后都要求三个计数明确为零，任意对象出现、计数缺失、查询失败均拒绝该次采集。保留原有全对象模式作为默认值。引入新对象前先切回全对象导出，核准相应权限并演练复导。每次变更数据库对象时避免与采集并发。
+
+## 仅绑定四个实例的面板账号
+
+当面板关闭 API 密钥时，使用专用普通账号，只绑定配置中的四台实例。设置 panel.user，panel.keyFile 指向受限目录里的独立凭据文件。程序按需登录、获取会话令牌、逐实例核对目录和状态，退出时注销。禁止把管理员密码或浏览器 Cookie 写入配置。未设置 user 时保留已有 API 密钥模式。检查页面权限和实例状态后再启用调度。
+
+Windows 计划任务显式传入 backup.json 绝对路径，避免 Windows PowerShell 5.1 在脚本参数默认值中无法定位脚本根目录。采集端不用复制 Java 日志锁或 Velocity 临时维护标记，恢复后由当次维护流程重新生成。
