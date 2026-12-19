@@ -9,7 +9,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import uuid
@@ -134,46 +133,12 @@ class Remote:
         self.batch = None
 
     def pull(self, k, dest, limit):
-        if k == "resources":
-            with tempfile.TemporaryDirectory(
-                dir=self.v.root / "work", prefix="reuse-"
-            ) as temp:
-                return self._transfer(k, dest, limit, Path(temp) / "prior")
-        return self._transfer(k, dest, limit, None)
-
-    def _transfer(self, k, dest, limit, cache):
         side = "linux" if k in ("mariadb", "linux-files") else "game"
         timeout = min(1200, self.deadline - time.monotonic()) if self.batch else 600
         need(timeout > 5, "window_closed")
-        old = {}
-        if k == "resources":
-            # Read reusable artifacts only from the last complete, still-existing snapshot.
-            prior = next(
-                (
-                    x
-                    for x in self.v.catalog()
-                    if x["complete"]
-                    and x["scope"] in ("world", "full", "fixed", "release")
-                ),
-                None,
-            )
-            if prior:
-                need(limit > prior["size"], "low_space")
-                try:
-                    self.v.run(
-                        "snapshot",
-                        "restore",
-                        prior["id"] + "/resources",
-                        cache,
-                        timeout=120,
-                    )
-                    old = load(cache / "release-index.json", {})
-                except RuntimeError:
-                    shutil.rmtree(cache, ignore_errors=True)
-                limit = min(limit, shutil.disk_usage(self.v.root).free - self.v.reserve)
-                need(limit > 0, "low_space")
-        payload = json.dumps(old).encode() if k == "resources" else b""
-        need(len(payload) <= 8 * 1024**2, "inventory_limit")
+        # The existing exporter interprets an empty index as a complete resource stream.
+        # Deduplicate on Kopia ingestion, outside the stopped-server window.
+        payload = b"{}" if k == "resources" else b""
         with subprocess.Popen(
             self.ssh(side, k),
             stdin=subprocess.PIPE,
@@ -202,11 +167,7 @@ class Remote:
                     else dest.resolve() in target.resolve().parents,
                     "unsafe_member",
                 )
-                if not target.exists():
-                    need(old.get(name) == digest, "cache_miss")
-                    target.parent.mkdir(exist_ok=True, parents=True)
-                    (cache / name).rename(target)
-                need(sha(target) == digest, "artifact_hash")
+                need(target.is_file() and sha(target) == digest, "artifact_hash")
         return {}
 
 
