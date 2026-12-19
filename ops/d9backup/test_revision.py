@@ -1,4 +1,6 @@
 import datetime as dt
+import gzip
+import io
 import json
 import tempfile
 import unittest
@@ -163,6 +165,53 @@ class Revision(unittest.TestCase):
             r.release()
         self.assertEqual(r.call.call_count, 1)
         self.assertEqual(r.batch, "test")
+
+    def test_resources_stream_without_restoring_previous_snapshot(self):
+        # An older snapshot exists on a slow disk. It must not be read during downtime.
+        (self.dir / "work").mkdir()
+        v = Mock(root=self.dir)
+        v.catalog.return_value = [dict(scope="full", complete=True, id="old", size=1)]
+        v.run.side_effect = TimeoutError
+        r = runner.Remote({}, v)
+        r.ssh = Mock(return_value=["ssh"])
+        jar = self.dir / "test.jar"
+        jar.write_bytes(b"fixture")
+        dest = self.dir / "fresh"
+        stream = io.BytesIO()
+        with (
+            patch("assets.selection", return_value=[(jar, "mods/test.jar")]),
+            patch("sys.stdin", Mock(buffer=io.BytesIO(b"{}"))),
+            gzip.GzipFile(fileobj=stream, mode="wb") as gz,
+        ):
+            assets.emit({}, "resources", gz)
+        stream.seek(0)
+        with patch("runner.subprocess.Popen") as popen:
+            proc = popen.return_value.__enter__.return_value
+            proc.stdout = stream
+            proc.wait.return_value = 0
+            r.pull("resources", dest, 2**20)
+            proc.stdin.write.assert_called_once_with(b"{}")
+        v.catalog.assert_not_called()
+        v.run.assert_not_called()
+        self.assertEqual((dest / "mods/test.jar").read_bytes(), jar.read_bytes())
+
+    def test_resources_require_matching_artifacts(self):
+        r = runner.Remote({}, Mock())
+        r.ssh = Mock(return_value=["ssh"])
+        for missing in (True, False):
+            dest = self.dir / str(missing)
+            dest.mkdir()
+            (dest / "release-index.json").write_text(json.dumps({"test.jar": "0" * 64}))
+            if not missing:
+                (dest / "test.jar").write_bytes(b"invalid")
+            with (
+                self.subTest(missing=missing),
+                patch("runner.receive"),
+                patch("runner.subprocess.Popen") as popen,
+            ):
+                popen.return_value.__enter__.return_value.wait.return_value = 0
+                with self.assertRaisesRegex(ValueError, "artifact_hash"):
+                    r.pull("resources", dest, 2**20)
 
     def run_countdown(self, panel, node, start, path, delay=0):
         clock = [start - 10]
