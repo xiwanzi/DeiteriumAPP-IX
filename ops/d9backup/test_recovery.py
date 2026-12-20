@@ -136,6 +136,30 @@ class Recovery(unittest.TestCase):
         for name in vault.SQLITE:
             self.assertEqual(vault.sha(target / name), vault.sha(sql / name))
 
+    def test_only_cmi_database_rotation_ignored_by_version_guard(self):
+        mod = self.root / "test.jar"
+        mod.write_bytes(b"stable")
+        copy = self.root / "db.zip"
+        copy.write_bytes(b"new")
+        base = "login/plugins/CMI/DatabaseBackups/"
+        prior = {
+            "login/mods/test.jar": vault.sha(mod),
+            base + "2026-12-10_03-41-36_cmi.sqlite.db.zip": "old",
+        }
+        live = [
+            (mod, "login/mods/test.jar"),
+            (copy, base + "2026-12-20_07-14-08_cmi.sqlite.db.zip"),
+        ]
+        with patch("assets.selection", return_value=live):
+            recovery_files.check_version({}, prior)
+            live.append((copy, "login/tacz/weapons.zip"))
+            with self.assertRaisesRegex(ValueError, "version_mismatch"):
+                recovery_files.check_version({}, prior)
+            live.pop()
+            mod.write_bytes(b"other")
+            with self.assertRaisesRegex(ValueError, "version_mismatch"):
+                recovery_files.check_version({}, prior)
+
     def test_wrong_world_and_stale_revision(self):
         new = self.root / "input" / "mek" / "wrong"
         new.mkdir(parents=True)

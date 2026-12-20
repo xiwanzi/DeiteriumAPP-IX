@@ -1,6 +1,7 @@
 """Same-volume moves. Never delete a live directory, even during compensation."""
 
 import json
+import re
 import os
 import shutil
 from pathlib import Path, PurePosixPath
@@ -45,12 +46,20 @@ def check_version(c, index):
     # from uploaded files. Whole-cluster data restores require matching binaries.
     from assets import selection
 
+    # CMI rotates database copies independently of game releases. Keep verifying
+    # their archive bytes during extraction, but exclude them from version identity.
+    archive = re.compile(
+        r"(?:login|amiya|odyssey|mek)/plugins/CMI/DatabaseBackups/"
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}_cmi[.]sqlite[.]db[.]zip",
+        re.IGNORECASE,
+    )
+    expected = {k: v for k, v in (index or {}).items() if not archive.fullmatch(k)}
     current = {
         name: sha(path)
         for path, name in selection(c, "resources")
-        if path.suffix.lower() in (".jar", ".zip", ".pak")
+        if path.suffix.lower() in (".jar", ".zip", ".pak") and not archive.fullmatch(name)
     }
-    need(index and current == index, "version_mismatch")
+    need(expected and current == expected, "version_mismatch")
 
 
 def validate_tree(p):
