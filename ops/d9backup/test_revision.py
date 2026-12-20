@@ -389,7 +389,7 @@ class Revision(unittest.TestCase):
     def test_runtime_files_are_not_restored(self):
         root = self.dir / "deuterium-gateway"
         root.mkdir()
-        for name in ("d9-accepted", "d9-maintenance", "config.json", "latest.log.0.lck"):
+        for name in ("d9-accepted", "d9-maintenance", "d9-recovery", "d9-recovery-accepted", "config.json", "latest.log.0.lck"):
             (root / name).touch()
         self.assertEqual([p.name for p, _ in assets.files(self.dir, "velocity/plugins")], ["config.json"])
 

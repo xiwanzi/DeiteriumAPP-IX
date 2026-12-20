@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"strings"
 	"time"
 )
 
@@ -230,7 +229,7 @@ var ErrBackupGate = errors.New("backup rollback gate is locked")
 func (s *Store) BackupGate(ctx context.Context, key string) error {
 	var enabled bool
 	err := s.DB.QueryRowContext(ctx, "SELECT online_rollback_enabled FROM backup_asset_states WHERE asset_key=?", key).Scan(&enabled)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && (!enabled || strings.HasSuffix(key, ":mek"))) {
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && (!enabled || key == "domain:mek")) {
 		return ErrBackupGate
 	}
 	return err

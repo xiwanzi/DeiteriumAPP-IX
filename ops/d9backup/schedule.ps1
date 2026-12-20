@@ -7,7 +7,7 @@ if(-not $PSCmdlet.ShouldProcess($taskName,'Register scheduled task')){return}
 if($Role -eq 'storage'){
     $action=New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File `"$PSScriptRoot\backup.ps1`" tick -Config `"$PSScriptRoot\backup.json`""
     $interval=1
-    $limit=55
+    $limit=120
 } else {
     $cfg=Get-Content -LiteralPath "$PSScriptRoot\game.json" -Raw -Encoding UTF8 | ConvertFrom-Json
     $action=New-ScheduledTaskAction -Execute $cfg.python -Argument "-B `"$PSScriptRoot\window.py`""

@@ -40,6 +40,9 @@ func dailyRead(dir, name string, dst any) error {
 var dailyID = regexp.MustCompile("^[a-zA-Z0-9_-]{1,80}$")
 
 func activeGate(dir string) string {
+	if ticket := recoveryGate(dir); ticket != "" {
+		return ticket
+	}
 	var gate struct {
 		ID    string
 		Until int64
@@ -87,11 +90,16 @@ func offlineForSave(path, method string) bool {
 }
 
 type dailyRequest struct {
-	ID      string `json:"id"`
-	Action  string `json:"action"`
-	Batch   string `json:"batch,omitempty"`
-	Part    string `json:"part,omitempty"`
-	Expires int64  `json:"expires"`
+	ID          string `json:"id"`
+	Action      string `json:"action"`
+	Batch       string `json:"batch,omitempty"`
+	Part        string `json:"part,omitempty"`
+	Revision    string `json:"revision,omitempty"`
+	Operator    string `json:"operator,omitempty"`
+	ActorID     string `json:"actorId,omitempty"`
+	RequestedAt string `json:"requestedAt,omitempty"`
+	Reason      string `json:"reason,omitempty"`
+	Expires     int64  `json:"expires"`
 }
 
 func writeDailyRequest(dir string, req dailyRequest) error {
@@ -119,6 +127,8 @@ func writeDailyRequest(dir string, req dailyRequest) error {
 }
 
 func (s *Server) registerDaily(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/v1/admin/backups/daily/restore", s.requestRecovery)
+	mux.HandleFunc("GET /internal/d9-confirm-restore", s.confirmRecovery)
 	mux.HandleFunc("GET /internal/d9-gate", func(w http.ResponseWriter, r *http.Request) {
 		host, _, _ := net.SplitHostPort(r.RemoteAddr)
 		if !net.ParseIP(host).IsLoopback() {
@@ -129,6 +139,17 @@ func (s *Server) registerDaily(mux *http.ServeMux) {
 		if dir == "" {
 			http.NotFound(w, r)
 			return
+		}
+		if r.URL.Query().Get("probe") == "inventory" {
+			for _, node := range []string{"amiya", "odyssey"} {
+				value := "unavailable"
+				if s.backupCoreReady(node, true) {
+					value = "online-and-queued"
+				} else if s.backupCoreReady(node, false) {
+					value = "online"
+				}
+				w.Header().Set("X-D9-"+node, value)
+			}
 		}
 		id := activeGate(dir)
 		if id == "" {
@@ -154,6 +175,8 @@ func (s *Server) registerDaily(mux *http.ServeMux) {
 		}
 		var req dailyRequest
 		state["pending"] = dailyRead(dir, "request", &req) == nil
+		state["restoreTargets"] = s.visibleRecoveryTargets(r, dir)
+		state["recoveryLocked"] = recoveryGate(dir) != ""
 		state["configured"] = dir != ""
 		state["maintenance"] = activeGate(dir) != ""
 		v2Success(w, r, state)
@@ -192,11 +215,17 @@ func (s *Server) registerDaily(mux *http.ServeMux) {
 			return
 		}
 		var status struct {
-			Updated     time.Time
-			FullEnabled bool
+			Updated       time.Time
+			FullEnabled   bool
+			RunningAction string
+			Recovery      struct{ State string }
 		}
 		if dailyRead(dir, "status", &status) != nil || time.Since(status.Updated) > 15*time.Minute || time.Until(status.Updated) > time.Minute {
 			failure(w, r, 503, "OFFLINE", "备份机未接入或离线，请先检查计划任务")
+			return
+		}
+		if recoveryGate(dir) != "" || status.RunningAction != "" || status.Recovery.State == "review" || status.Recovery.State == "running" {
+			failure(w, r, 409, "RECOVERY_LOCKED", "恢复待核对，普通任务暂时锁定。")
 			return
 		}
 		if !status.FullEnabled && (req.Action == "world" || req.Action == "full" || req.Action == "fixed" || req.Action == "release") {
