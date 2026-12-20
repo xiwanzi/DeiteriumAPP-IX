@@ -3,10 +3,27 @@ import unittest
 from pathlib import Path
 
 import drill
-from recovery_sql import Data, SCHEMAS, tuples, scan
+from recovery_sql import ddl_line, Data, SCHEMAS, tuples, scan
 
 
 class RestoreSQL(unittest.TestCase):
+    def test_mysql_reexport_only_ignores_proven_redundant_charset(self):
+        for kind in (b"varchar(48)", b"char(36)", b"mediumtext", b"text"):
+            column = b"  " + bytes([96]) + b"payload" + bytes([96]) + b" " + kind
+            suffix = b" COLLATE utf8mb4_bin NOT NULL,"
+            plain = column + suffix
+            expanded = column + b" CHARACTER SET utf8mb4" + suffix
+            self.assertEqual(ddl_line(expanded), plain)
+            for edit in (
+                expanded.replace(b"_bin", b"_general_ci"),
+                expanded.replace(b"NOT NULL", b"NULL"),
+                expanded.replace(b"SET utf8mb4", b"SET latin1"),
+                expanded.replace(kind, b"binary(16)"),
+            ):
+                self.assertNotEqual(ddl_line(edit), plain)
+        comment = b"  note varchar(100) DEFAULT ' CHARACTER SET utf8mb4 COLLATE utf8mb4_bin AUTO_INCREMENT=1 '"
+        self.assertEqual(ddl_line(comment), comment)
+
     def test_literal_tuples(self):
         self.assertEqual(
             len(list(tuples(rb"(12,'x,y () \'q\'',0x0002,NULL),(0,1.0e-6,-1,'text');"))), 2
