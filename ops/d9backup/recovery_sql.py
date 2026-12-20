@@ -42,6 +42,21 @@ def tuples(data):
     raise ValueError("unsupported_insert")
 
 
+def ddl_line(line):
+    # MySQL 8.0 can make the implicit character set explicit on re-export.
+    # Only the redundant charset immediately before its own collation is cosmetic.
+    # Retain the complete COLLATE name, type, nullability, default and constraints.
+    if line.startswith(b") ENGINE="):
+        return re.sub(rb"^([)] ENGINE=InnoDB) AUTO_INCREMENT=[0-9]+(?= )", rb"\1", line)
+    return re.sub(
+        rb"^( +\x60[A-Za-z0-9_]+\x60 (?:var)?char\([0-9]+\)|"
+        rb" +\x60[A-Za-z0-9_]+\x60 (?:tiny|medium|long)?text)"
+        rb" CHARACTER SET ([a-zA-Z0-9]+)(?= COLLATE \2_[a-zA-Z0-9_]+(?: |,|$))",
+        rb"\1",
+        line,
+    )
+
+
 def scan(path, kind, emit=None):
     allowed = set(SCHEMAS if kind == "mysql" else ["deuterium_backend"])
     schema, rows = {}, {}
@@ -53,7 +68,7 @@ def scan(path, kind, emit=None):
             need(raw.endswith(b"\n"), "sql_size")
             line = raw.rstrip(b"\r\n")
             if creating:
-                definition.update(re.sub(rb" AUTO_INCREMENT=[0-9]+", b"", line) + b"\n")
+                definition.update(ddl_line(line) + b"\n")
                 if line.startswith(b") ENGINE="):
                     need(b"ENGINE=InnoDB" in line, "wrong_engine")
                     schema[creating] = definition.hexdigest()
