@@ -2,13 +2,6 @@ export const scopes = {
   database: '数据库', world: '游戏世界', full: '完整备份',
   release: '发版前备份', fixed: '手动固定'
 }
-export const modes = {
-  player: ['玩家背包', '仅核对选定玩家的物品、余额、邮件和回执，不能覆盖其他玩家。'],
-  world: ['指定世界', '取回该服地图与维度，跨服库存及进度需另核。Login 优先使用同批独立 SQLite，禁止混用其他时间副本。'],
-  database: ['数据库或业务数据', '先在空库导入，核对持有与交付记录，避免重发。'],
-  full: ['整服', '涉及四个子服、共享数据库和版本文件，必须先完成隔离启动验证。'],
-  release: ['发版前状态', '必须同时核对当时的程序、配置和数据版本。']
-}
 const messages = {
   maintenance_not_armed:'今日维护预检未通过，跳过停服',maintenance_reserved:'固定维护时段内不接受手动停服',
   notice_missing:'倒计时不完整，已中止停服',first_notice_missed:'错过 05:00 公告，今日不执行固定维护',
@@ -30,6 +23,7 @@ export function explain(code) {
 }
 export function bytes(n) {
   if (!Number.isFinite(n)) return '—'
+  if (n < 2**30) return (n/2**20).toFixed(1)+' MiB'
   return n >= 2**40 ? (n/2**40).toFixed(2)+' TiB' : (n/2**30).toFixed(2)+' GiB'
 }
 export function date(v) {
@@ -41,16 +35,66 @@ export function summary(s, now=Date.now()) {
   const age=v=>v && Number.isFinite(Date.parse(v)) ? now-Date.parse(v) : Infinity
   const offline=!s.configured || age(s.updated)>900000 || age(s.updated)<-60000
   const issues=[]
-  if (offline) issues.push('请检查备份机连接和计划任务')
+  if (offline) issues.push(!s.configured ? '备份服务尚未接入' : '状态已过期，请核实备份机是否仍在运行。长任务结束前可能暂时没有新状态。')
   if (s.low) issues.push('剩余容量不足')
   if (s.failures>=3) issues.push('已连续失败 '+s.failures+' 次')
   if (s.enabled && age(s.database)>7200000) issues.push('超过两小时无数据库完整记录')
   if (s.enabled && s.fullEnabled && age(s.full)>36*3600000) issues.push('缺少近期整服副本')
   if (s.missing?.length) issues.push('缺少 '+s.missing.map(k=>({mysql:'游戏库',mariadb:'业务库',sqlite:'Login 数据',players:'玩家文件',resources:'版本资源','linux-files':'业务文件'}[k]||k)).join('、'))
   if(s.reopen) issues.push('子服尚未就绪，请检查自动恢复')
-  return {offline,issues,busy:offline || !!s.pending || !!s.maintenance}
+  return {offline,issues,busy:offline || !!s.pending || !!s.maintenance || !!s.reopen}
 }
 export async function callDaily(client, action, batch, part) {
   const response=await client.request('/api/v1/admin/backups/daily',action ? {method:'POST',body:{action,batch,part}} : {})
   return response?.data ?? response
+}
+
+const databases = [
+  ['mysql', '游戏四库'], ['mariadb', '业务数据库'], ['sqlite', 'Login 两库']
+]
+const maps = [
+  ['amiya', 'Amiya 主世界'], ['mek', 'MEK 工业世界'],
+  ['odyssey', 'Odyssey 副本'], ['login', 'Login 大厅与地图']
+]
+const players = ['players', '玩家快照与待办文件']
+const fullScopes = ['full','fixed','release']
+
+// The daily endpoint accepts one source per extraction, or the entire batch.
+export function partsFor(scope) {
+  const all = ['', '整份副本']
+  if (scope === 'database') return [all, ...databases]
+  if (scope === 'world') return [all, ...maps, players]
+  return fullScopes.includes(scope) ? [all, ...maps, ...databases, players] : []
+}
+
+export function confirmedDatabase(proof) {
+  return proof?.stage === 'verified' && proof.kind === 'database' && proof.passed === true
+}
+
+export function backupRecords(state) {
+  const points = (state.points ?? []).filter(p=>p?.batch && Number.isFinite(Date.parse(p.at)) && partsFor(p.scope).length)
+  // Older status payloads have no snapshot ID on proofs. Never guess across ambiguous times.
+  return points.map(p=>{
+    const same = x=>x.scope === p.scope && Date.parse(x.at) === Date.parse(p.at)
+    const verified = points.filter(same).length === 1 &&
+      state.proofs?.some(x=>same(x) && confirmedDatabase(x.proof)) === true
+    return {...p, verified}
+  }).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))
+}
+
+export function canSubmit(state, permissions, job) {
+  if (!job || summary(state).busy) return false
+  const admin = permissions.includes('platform.admin')
+  if (!admin && !permissions.includes('backup.manage')) return false
+  const {action, batch, part} = job
+  if (action === 'extract' || action === 'unpin') {
+    const source = state.points?.find(p=>p.batch === batch)
+    if (!source || source.at !== job.at || source.scope !== job.scope) return false
+    if (action === 'unpin') return source.scope === 'fixed' && !!source.pinned
+    return (admin || permissions.includes('backup.rollback')) &&
+      partsFor(source.scope).some(([code])=>code === part)
+  }
+  if (action === 'disable') return state.enabled === true
+  if (action === 'enable') return state.enabled === false
+  return action === 'database' || (state.fullEnabled === true && ['world',...fullScopes].includes(action))
 }
