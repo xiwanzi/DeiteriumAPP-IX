@@ -43,6 +43,14 @@ class LocalGame:
         self.target = target
         self.active = work.parent / "restore-active.json"
 
+    @property
+    def panel(self):
+        return Mock(status=lambda: {self.target: 3}, ready=lambda n: True)
+
+    @property
+    def nodes(self):
+        return [self.target]
+
     def plan(self, index):
         recovery_files.prepare(self.c, self.target, self.work, index)
 

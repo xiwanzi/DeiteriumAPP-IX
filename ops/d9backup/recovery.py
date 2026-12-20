@@ -243,6 +243,9 @@ def restore(v, r, req, report, host=Host):
     report("read")
     game = host(r, "game", req)
     linux = host(r, "linux", req) if req["part"] == "cluster" else None
+    for source in (game, linux):
+        if source:
+            source.call("check", "checked")
     with tempfile.TemporaryDirectory(dir=v.root / "work", prefix="recovery-") as tmp:
         path = Path(tmp) / "batch"
         m = materialize(v, row, req["part"], path)

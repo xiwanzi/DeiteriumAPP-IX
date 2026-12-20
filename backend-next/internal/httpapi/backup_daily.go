@@ -140,6 +140,17 @@ func (s *Server) registerDaily(mux *http.ServeMux) {
 			http.NotFound(w, r)
 			return
 		}
+		if r.URL.Query().Get("probe") == "inventory" {
+			for _, node := range []string{"amiya", "odyssey"} {
+				value := "unavailable"
+				if s.backupCoreReady(node, true) {
+					value = "online-and-queued"
+				} else if s.backupCoreReady(node, false) {
+					value = "online"
+				}
+				w.Header().Set("X-D9-"+node, value)
+			}
+		}
 		id := activeGate(dir)
 		if id == "" {
 			_, _ = io.WriteString(w, "open")

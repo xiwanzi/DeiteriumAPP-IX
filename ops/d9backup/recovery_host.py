@@ -240,6 +240,23 @@ def execute(c, header, stream, factory=None):
         db = Data(kind, c["database"]) if target == "cluster" else None
         source = work / "input" / kind / SQL[kind]
         before = work / "original.sql.gz"
+        if action == "check":
+            # This command never enters maintenance, sends console commands, or changes the game.
+            need(not engine.active.exists(), "busy_window")
+            if db:
+                db.check()
+            if role == "game":
+                from recovery_files import maps
+
+                states = engine.panel.status()
+                for n in engine.nodes:
+                    need(states[n] == 3 and engine.panel.ready(n), "node_not_ready")
+                    for live in maps(engine.c, n):
+                        need(os.stat(live).st_dev == os.stat(root).st_dev, "different_volume")
+            else:
+                need(engine.system("is-active"), "backend_offline")
+                need(db.targets, "no_business_tables")
+            return dict(job=job, role=role, target=target, stage="checked")
         if action == "stage":
             work.mkdir()
             state = dict(job=job, target=target, role=role)
