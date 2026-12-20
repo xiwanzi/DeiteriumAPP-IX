@@ -2,13 +2,14 @@ import React, {useCallback, useEffect, useRef, useState} from 'react'
 import {
   AlertTriangle, Archive, ArchiveRestore, Backpack, CalendarClock, Check, ChevronDown,
   ChevronLeft, ChevronRight, CircleCheck, Clock3, Database, FolderOpen, Globe2,
-  HardDrive, History, Info, Layers3, LockKeyhole, Pin, Plus, RefreshCw, ShieldCheck
+  HardDrive, History, Info, Layers3, Pin, Plus, RefreshCw, ShieldCheck
 } from 'lucide-react'
 import PlayerSnapshots from './PlayerSnapshots.jsx'
 import BackupDialog from './BackupDialog.jsx'
+import RecoveryPanel, {RecoveryResult} from './RecoveryPanel.jsx'
 import {
   scopes, explain, date, bytes, summary, callDaily,
-  partsFor, backupRecords, canSubmit, confirmedDatabase
+  partsFor, backupRecords, canSubmit, confirmedDatabase, recoveryBlock, submitRecovery
 } from './backup-api.js'
 
 const kinds = {
@@ -52,16 +53,6 @@ function Metrics({state:s}) {
   </div>
 }
 
-function recoveryHint(scope,part) {
-  if (part === 'players') return '单人背包请前往「玩家背包」核对历史快照。'
-  if (part === 'login') return '恢复 Login 还需核对同一批次的两份本地数据库。'
-  if (scope==='world' || ['amiya','odyssey','mek'].includes(part)) {
-    return '管理员需先保护当前地图，停下目标服后替换地图和维度，再检查开服结果。'
-  }
-  if (scope==='database' || part) return '请先导入隔离库核对数据，再由管理员安排维护并还原。'
-  return '整服回档需先核对同批世界、数据库和程序版本，再由管理员安排维护。'
-}
-
 function Detail({point, manage, readBack, blocked, onAsk, lock}) {
   const [part, setPart] = useState('')
   const options = partsFor(point.scope)
@@ -85,8 +76,8 @@ function Detail({point, manage, readBack, blocked, onAsk, lock}) {
       onClick={()=>onAsk({...target, action:'extract', part, label})}>取回到隔离目录</button>
     {point.pinned && point.scope==='fixed' && <button disabled={!manage || blocked}
       onClick={()=>onAsk({...target, action:'unpin'})}>解除固定保留</button>}
-    <details><summary><LockKeyhole size={14}/> 怎样恢复到正式服？<ChevronDown size={14}/></summary>
-      <p>此处只能取回文件。{recoveryHint(point.scope,part)}</p>
+    <details><summary><Info size={14}/> 取回与回档的区别<ChevronDown size={14}/></summary>
+      <p>取回只复制文件。要替换正式数据，请从上方选择玩家背包、地图回档或整服回档。数据库单独取回后需要人工核对。</p>
       <p>批次 <code>{point.batch}</code></p>
     </details>
   </div>
@@ -207,6 +198,7 @@ export default function BackupManagement({client,user}) {
   const [loading,setLoading] = useState(false)
   const [request,ask] = useState(null)
   const [tab,change] = useState('history')
+  const [tracking,track] = useState('')
   const read = useRef(0)
   const posting = useRef(false)
   const permissions = user?.permissions || []
@@ -215,7 +207,9 @@ export default function BackupManagement({client,user}) {
   const readBack = manage && (admin || permissions.includes('backup.rollback'))
   const s = state || {}
   const {offline,issues,busy} = summary(s)
-  const blocked = busy || working || !!error
+  const waiting=!!tracking && s.recovery?.id!==tracking
+  const fast=waiting || s.pending || s.recovery?.state==='running' || !!s.runningAction
+  const blocked = busy || working || !!error || waiting
   const records = backupRecords(s)
   const refresh = useCallback(async()=>{
     const id = ++read.current
@@ -225,6 +219,9 @@ export default function BackupManagement({client,user}) {
       if (id===read.current) {
         setState(latest)
         setError('')
+        if (latest.recovery?.id) {
+          track(id=>id===latest.recovery.id?'':id)
+        }
         if (lastSent.current && latest.ack === lastSent.current) {
           notify(latest.lastError ? '备份机已处理请求，请核对异常信息。' : '备份机已处理请求，状态已刷新。')
           lastSent.current = null
@@ -240,9 +237,31 @@ export default function BackupManagement({client,user}) {
     refresh()
     const timer = setInterval(()=>{
       if (!document.hidden && !posting.current) refresh()
-    },30000)
+    },fast?5000:30000)
     return ()=>{clearInterval(timer);read.current++}
-  },[refresh])
+  },[refresh,!!fast])
+  async function recover(job) {
+    if (posting.current || blocked || recoveryBlock(s,readBack,job.part,job.point)) return
+    posting.current = true
+    setWorking(true)
+    lastSent.current=null
+    notify('')
+    track(job.operationId)
+    try {
+      await submitRecovery(client,job)
+    } catch(e) {
+      if (e?.status>=400 && e.status<500) {
+        track('')
+        notify(e.message || '后台拒绝了此次回档。')
+      } else {
+        notify('暂未收到回执，请先核对原任务。不会自动重新提交。')
+      }
+    } finally {
+      await refresh()
+      posting.current=false
+      setWorking(false)
+    }
+  }
   async function run(job) {
     if (posting.current || error || !canSubmit(s,permissions,job)) return
     posting.current = true
@@ -261,9 +280,9 @@ export default function BackupManagement({client,user}) {
       setWorking(false)
     }
   }
-  const attention = !!error || issues.length>0 || !!s.lastError
+  const attention = !!error || issues.length>0 || !!s.lastError || s.recovery?.state==='review'
   const label = error?'读取失败':!state?'读取中':offline?'状态待确认':s.reopen?'开服待确认':
-    s.maintenance?'正在维护':s.pending?'等待处理':attention?'需要检查':s.enabled?'自动备份已启用':'自动备份已暂停'
+    s.recovery?.state==='running'?'回档处理中':s.maintenance?'正在维护':s.runningAction?'备份任务执行中':s.pending?'等待处理':attention?'需要检查':s.enabled?'自动备份已启用':'自动备份已暂停'
   return <div className="d9backup">
     <div className="bk-row bk-heading">
       <div><div className="bk-title"><h2>备份与恢复</h2>
@@ -277,11 +296,13 @@ export default function BackupManagement({client,user}) {
       </div>
     </div>
     {error && <div className="bk-banner" role="alert"><AlertTriangle size={17}/>{error}</div>}
-    {state && !error && attention && <div className="bk-banner" role="alert">
+    {state && !error && (!!issues.length||!!s.lastError) && <div className="bk-banner" role="alert">
       <AlertTriangle size={17}/>{[...issues,s.lastError && explain(s.lastError)].filter(Boolean).join('　')}
     </div>}
     {notice && <div className="bk-banner info" role="status"><Info size={16}/>{notice}
       <button onClick={()=>{lastSent.current=null;notify('')}}>知道了</button></div>}
+    {waiting && <div className="bk-banner info" role="status">等待回档回执，请勿重复提交。<code>{tracking}</code></div>}
+    {!waiting && <RecoveryResult record={s.recovery}/>}
     {!state && !error && <p role="status">正在读取备份记录…</p>}
     {state && <>
       {tab==='history' && <Metrics state={s}/>}
@@ -289,12 +310,16 @@ export default function BackupManagement({client,user}) {
         <div className="bk-tabs">
           <button aria-pressed={tab==='history'} onClick={()=>change('history')}><History size={17}/>备份记录</button>
           <button aria-pressed={tab==='player'} onClick={()=>change('player')}><Backpack size={17}/>玩家背包</button>
+          <button aria-pressed={tab==='world'} onClick={()=>change('world')}><Globe2 size={17}/>地图回档</button>
+          <button aria-pressed={tab==='cluster'} onClick={()=>change('cluster')}><Layers3 size={17}/>整服回档</button>
         </div>
-        <small><Clock3 size={13}/> 每 30 秒刷新状态</small>
+        <small><Clock3 size={13}/> 每 {fast?5:30} 秒刷新状态</small>
       </div>
       <div hidden={tab!=='history'}>
         <HistoryPanel records={records} manage={manage} readBack={readBack} blocked={blocked} onAsk={ask}/>
       </div>
+      {(tab==='world'||tab==='cluster') && <RecoveryPanel key={tab} cluster={tab==='cluster'}
+        records={records} state={s} allowed={readBack} busy={working||!!error||waiting} onSubmit={recover}/>}
       <div hidden={tab!=='player'}>
         <PlayerSnapshots client={client} user={user} manage={manage} canReadBack={readBack && !blocked}/>
       </div>

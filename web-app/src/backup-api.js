@@ -3,6 +3,14 @@ export const scopes = {
   release: '发版前备份', fixed: '手动固定'
 }
 const messages = {
+  version_mismatch:'运行中的程序与快照版本不一致，请先核对版本。',
+  schema_changed:'数据库结构已变化，请先核对版本。',
+  wrong_instance:'数据库实例身份不符。', recovery_interrupted:'执行期间中断，请核对现场状态。',
+  wrong_scope:'此副本不包含所需内容。', stale_receipt:'未取得有效回执。',
+  request_changed:'请求已变化，请重新核实。', restore_disabled:'回档尚未开放或当前处于维护保留时段。',
+  snapshot_changed:'所选副本已过期或发生变化。', world_set_changed:'地图名称或维度与当前服不匹配。',
+  data_mismatch:'恢复后的数据核对失败。', transaction_failed:'数据库事务失败。', node_not_ready:'目标服尚未就绪。',
+  wrong_host:'恢复主机不匹配。', backend_offline:'业务服务尚未就绪。', staging_failed:'副本传输失败。',
   maintenance_not_armed:'今日维护预检未通过，跳过停服',maintenance_reserved:'固定维护时段内不接受手动停服',
   notice_missing:'倒计时不完整，已中止停服',first_notice_missed:'错过 05:00 公告，今日不执行固定维护',
   gateway_not_acknowledged:'网关未确认，请检查登录和跨服限制',save_unconfirmed:'玩家存档未确认，禁止采集为完整档',
@@ -42,7 +50,8 @@ export function summary(s, now=Date.now()) {
   if (s.enabled && s.fullEnabled && age(s.full)>36*3600000) issues.push('缺少近期整服副本')
   if (s.missing?.length) issues.push('缺少 '+s.missing.map(k=>({mysql:'游戏库',mariadb:'业务库',sqlite:'Login 数据',players:'玩家文件',resources:'版本资源','linux-files':'业务文件'}[k]||k)).join('、'))
   if(s.reopen) issues.push('子服尚未就绪，请检查自动恢复')
-  return {offline,issues,busy:offline || !!s.pending || !!s.maintenance || !!s.reopen}
+  const locked = s.recoveryLocked || ['running','review'].includes(s.recovery?.state)
+  return {offline,issues,busy:offline || !!s.pending || !!s.maintenance || !!s.reopen || !!s.runningAction || !!locked}
 }
 export async function callDaily(client, action, batch, part) {
   const response=await client.request('/api/v1/admin/backups/daily',action ? {method:'POST',body:{action,batch,part}} : {})
@@ -97,4 +106,37 @@ export function canSubmit(state, permissions, job) {
   if (action === 'disable') return state.enabled === true
   if (action === 'enable') return state.enabled === false
   return action === 'database' || (state.fullEnabled === true && ['world',...fullScopes].includes(action))
+}
+
+export const destinations = {
+  amiya:'Amiya 主世界', mek:'MEK 工业世界', odyssey:'Odyssey 副本',
+  login:'Login 大厅', cluster:'整服'
+}
+export function recoverySource(point,target) {
+  if (!point?.batch || !Object.hasOwn(destinations,target) || !/^[a-f0-9]{64}$/.test(point.revision||'')) return false
+  return fullScopes.includes(point.scope) ||
+    (point.scope==='world' && target!=='cluster' && target!=='login')
+}
+
+export function recoveryBlock(s,allowed,target,point,now=Date.now()) {
+  if (!allowed) return '需要备份管理和回档权限。'
+  if (!target) return '请先选择要恢复的服。'
+  if (!s.restoreTargets?.includes(target)) return '此目标尚未开放正式回档。'
+  if (summary(s,now).busy || !s.fullEnabled) return '有任务进行中，或维护功能不可用。'
+  if (!s.updated || now-Date.parse(s.updated)>180000) return '等待备份机上报最新状态。'
+  if (!recoverySource(point,target) || !s.points?.some(p=>p.batch===point.batch &&
+    p.revision===point.revision && p.at===point.at && p.scope===point.scope)) return '请选择一份仍然可用的备份。'
+  return ''
+}
+
+export async function submitRecovery(client,job) {
+  const {operationId,batch,revision,part,confirm,reason}=job
+  if(!/^job_[a-f0-9]{32}$/.test(operationId) || !Object.hasOwn(destinations,part) ||
+    confirm!==part.toUpperCase() || !reason?.trim() || !/^[a-f0-9]{64}$/.test(revision)) throw Error('请重新确认回档内容。')
+  const result=await client.request('/api/v1/admin/backups/daily/restore',{
+    method:'POST', idempotencyKey:operationId, body:{operationId,batch,revision,part,confirm,reason:reason.trim()}
+  })
+  const receipt=result?.data??result
+  if(receipt?.id!==operationId) throw Error('未确认回档编号，请刷新核对。')
+  return receipt
 }

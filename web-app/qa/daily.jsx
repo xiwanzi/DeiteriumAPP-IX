@@ -31,7 +31,9 @@ points.push({batch:'worlds',scope:'world',at:iso(latest-5100000)},
   {batch:'daily',scope:'full',at:iso(fullTime)},
   {batch:'version',scope:'release',at:iso(latest-9600000)},
   {batch:'manual',scope:'fixed',at:iso(latest-13400000),pinned:true})
+points.forEach((p,i)=>p.revision=(i+1).toString(16).padStart(64,'0'))
 const state = window.demoState = {
+  restoreTargets:params.has('locked')?[]:['amiya','mek','odyssey','login','cluster'],
   enabled:true, configured:true, fullEnabled:true, updated:iso(now),
   free:3703*2**30,used:18.65*2**30,database:iso(Math.max(Date.parse(points[0].at),fullTime)),full:iso(fullTime),
   next:iso(latest+3600000),points,lastImported:iso(now-1200000),
@@ -61,12 +63,25 @@ const client = {async request(path, options={}){
     audits.unshift(result)
     return {data:result}
   }
+  if(path.endsWith('/daily/restore')) {
+    const {operationId:id,part,batch,reason}=options.body
+    if(options.idempotencyKey!==id) throw Error('Missing job ID')
+    state.pending=true
+    state.recovery={id,part,batch,reason,operator:'QA',updated:iso(Date.now()),state:'running',step:'read'}
+    const tick=(step,ms)=>setTimeout(()=>{
+      state.recovery.step=step
+      state.updated=state.recovery.updated=iso(Date.now())
+      if(step==='done'){state.pending=false;state.ack=id;state.recovery.state='done'}
+    },ms)
+    tick('transfer',2000);tick('apply',4000);tick('start',7000);tick('done',9000)
+    return {data:{id}}
+  }
   if(options.method==='POST'){
     const {action,batch} = options.body
     if (action==='disable'||action==='enable') state.enabled=action==='enable'
     else if (action==='extract') state.lastExtracted=iso(Date.now())
     else if (action==='unpin') state.points.find(p=>p.batch===batch).pinned=false
-    else state.points.unshift({batch:'example-'+Date.now(),at:iso(Date.now()),scope:action,pinned:action==='fixed'})
+    else state.points.unshift({batch:'example-'+Date.now(),at:iso(Date.now()),scope:action,pinned:action==='fixed',revision:'f'.repeat(64)})
     state.ack='demo-'+window.sent.length
     state.updated=iso(Date.now())
     return {data:{id:state.ack}}

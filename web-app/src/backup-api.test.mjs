@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {summary,callDaily,explain,bytes,backupRecords,canSubmit,partsFor} from './backup-api.js'
+import {summary,callDaily,explain,bytes,backupRecords,canSubmit,partsFor,recoveryBlock,recoverySource,submitRecovery} from './backup-api.js'
 const now=Date.parse('2026-12-19T05:00:00Z')
 const current=new Date(now).toISOString()
 test('missing timestamps and stale heartbeat cannot appear healthy',()=>{
@@ -69,4 +69,35 @@ test('auto setting changes are guarded and disabled maintenance keeps database b
   for (const action of ['full','world','release','fixed']) assert.ok(!canSubmit(s,admin,{action}))
   assert.ok(canSubmit(s,['backup.manage'],{action:'database'}))
   assert.ok(!canSubmit(s,['backup.read'],{action:'database'}))
+})
+
+test('map and cluster cannot share an incomplete or changed source',()=>{
+  const p={batch:'world',scope:'world',at:current,revision:'a'.repeat(64)}
+  const s={...replica,points:[p],restoreTargets:['mek','cluster']}
+  assert.equal(recoveryBlock(s,true,'mek',p,now),'')
+  assert.ok(recoveryBlock(s,true,'cluster',p,now))
+  assert.ok(!recoverySource(p,'login'))
+  assert.ok(!recoverySource(p,'constructor'))
+  assert.ok(!recoverySource({...p,revision:''},'mek'))
+  assert.ok(recoverySource({...p,scope:'release'},'cluster'))
+  assert.ok(recoveryBlock(s,false,'mek',p,now))
+  assert.ok(recoveryBlock(s,true,'mek',{...p,revision:'b'.repeat(64)},now))
+  for(const state of [{recoveryLocked:true},{runningAction:'full'},{recovery:{state:'review'}},{pending:true}]){
+    assert.ok(recoveryBlock({...s,...state},true,'mek',p,now))
+  }
+})
+test('submit only the exact confirmed job and reject an ambiguous receipt',async()=>{
+  let calls=0
+  const job={part:'mek',batch:'q',confirm:'MEK',revision:'d'.repeat(64),operationId:'job_'+'d'.repeat(32),reason:'map test'}
+  const c={request:async(path,o)=>{
+    calls++
+    assert.equal(path,'/api/v1/admin/backups/daily/restore')
+    assert.deepEqual(o.body,job)
+    assert.equal(o.idempotencyKey,job.operationId)
+    return {data:{id:'wrong'}}
+  }}
+  await assert.rejects(submitRecovery(c,{...job,confirm:'AMIYA'}))
+  assert.equal(calls,0)
+  await assert.rejects(submitRecovery(c,job))
+  assert.equal(calls,1)
 })
