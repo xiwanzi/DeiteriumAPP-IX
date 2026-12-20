@@ -14,6 +14,8 @@ import time
 import uuid
 from pathlib import Path
 
+import recovery
+
 from vault import (
     DB,
     GAME,
@@ -82,7 +84,7 @@ class Remote:
             "-o",
             "UserKnownHostsFile=" + self.c["knownHosts"],
             "-i",
-            self.c["identity"],
+            self.c.get("recoveryIdentity",self.c["identity"]) if side.endswith("Recovery") else self.c["identity"],
             user,
             command,
         ]
@@ -207,6 +209,8 @@ def status(v, state, local):
         k: state[k]
         for k in (
             "ack",
+            "recovery",
+            "restoreTargets",
             "lastError",
             "failures",
             "lastAction",
@@ -237,7 +241,8 @@ def status(v, state, local):
         if enabled
         else None,
         points=[
-            {k: s[k] for k in ("batch", "at", "scope", "pinned")} for s in good.values()
+            dict({k: s[k] for k in ("batch", "at", "scope", "pinned")}, revision=recovery.revision(s))
+            for s in good.values()
         ],
     )
     return result
@@ -379,6 +384,34 @@ def accept(v, state, receipt):
 
 
 def tick(v, r, state, save):
+    state["restoreTargets"]=recovery.targets(r.c)
+    # A previous process may have died between a write and its receipt.
+    # Never replay a restore or allow the 06:00 watchdog to take over.
+    previous=state.get("recovery",{})
+    if previous.get("state") in ("running","review"):
+        if previous["state"]=="running":
+            previous.update(state="review",step="review",error="recovery_interrupted",updated=now())
+            state["ack"]=previous["id"]
+            save()
+        r.call("linux","status",json.dumps(status(v,state,dt.datetime.now(UTC8))).encode())
+        return
+    done=threading.Event()
+    def heartbeat():
+        while not done.wait(45):
+            with contextlib.suppress(Exception):
+                r.call("linux","progress",json.dumps({"action":state.get("lastAction",""),
+                    "recovery":state.get("recovery")}).encode(),timeout=12)
+    thread=threading.Thread(target=heartbeat,daemon=True)
+    thread.start()
+    try:
+        tick_locked(v,r,state,save)
+    finally:
+        done.set()
+        thread.join()
+    r.call("linux","status",json.dumps(status(v,state,dt.datetime.now(UTC8))).encode())
+
+
+def tick_locked(v, r, state, save):
     local = dt.datetime.now(UTC8)
     day = local.strftime("%Y%m%d")
     state["fullEnabled"] = r.c.get("allowStop") is True
@@ -408,6 +441,13 @@ def tick(v, r, state, save):
     actions = []
     if req and req.get("id") != state.get("ack"):
         need(re.fullmatch(r"job_[0-9a-f]{32}", req["id"]), "request_id")
+        if req.get("action")=="restore":
+            if state.get("reopen"):
+                state.update(ack=req["id"],lastError="restart_pending")
+                save()
+            else:
+                recovery.handle(v,r,req,state,save)
+            return
         if req.get("expires", 0) < time.time():
             state.update(ack=req["id"], lastError="request_expired")
         elif req["action"] in ("enable", "disable"):
@@ -536,9 +576,6 @@ def tick(v, r, state, save):
             f.stat().st_size for f in (v.root / "repo").rglob("*") if f.is_file()
         )
     save()
-    r.call(
-        "linux", "status", json.dumps(status(v, state, dt.datetime.now(UTC8))).encode()
-    )
 
 
 def main():
@@ -577,6 +614,8 @@ def main():
         atomic(statefile, state)
 
     with lock(v.root / "job.lock"):
+        if args.op=="run":
+            need(state.get("recovery",{}).get("state") not in ("review","running"),"recovery_locked")
         if args.op == "init":
             v.init()
         elif args.op == "connect":

@@ -204,7 +204,7 @@ def gateway(c, mode, until):
 
 
 def preflight(c, panel, manual=False):
-    need(not STATE.exists(), "busy_window")
+    need(not STATE.exists() and not (ROOT/"restore-active.json").exists(), "busy_window")
     stamp = ROOT / "watchdog.ok"
     need(
         stamp.is_file() and 0 <= time.time() - stamp.stat().st_mtime < 150,
@@ -351,6 +351,8 @@ if __name__ == "__main__":
     try:
         cfg = json.loads((ROOT / "game.json").read_text(encoding="utf-8-sig"))
         (ROOT / "watchdog.ok").touch()
+        if (ROOT/"restore-active.json").exists():
+            raise SystemExit(0)
         if STATE.exists():
             resume(Panel(cfg), expired=True)
         elif calendar6.PLAN.exists():

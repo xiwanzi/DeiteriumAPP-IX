@@ -27,6 +27,28 @@ class GatewayTest {
     @TempDir Path directory;
     private static final UUID PLAYER=UUID.fromString("00000000-0000-4000-8000-000000000091");
 
+    @Test void singleRecoveryDoesNotInterruptOtherWorlds() throws Exception {
+        var proxy=mock(ProxyServer.class);
+        var a=mock(RegisteredServer.class);
+        var m=mock(RegisteredServer.class);
+        when(a.getServerInfo()).thenReturn(new ServerInfo("Amiya",new InetSocketAddress(25566)));
+        when(m.getServerInfo()).thenReturn(new ServerInfo("MEK",new InetSocketAddress(25572)));
+        when(proxy.getAllServers()).thenReturn(java.util.List.of(a,m));
+        var marker=directory.resolve("d9-recovery");
+        Files.writeString(marker,"mek "+"a".repeat(32));
+        var gateway=new DeuteriumGateway(proxy,mock(Logger.class),directory);
+        gateway.readRecovery();
+        assertTrue(gateway.blocked(m));assertFalse(gateway.blocked(a));
+        assertEquals("a".repeat(32),Files.readString(directory.resolve("d9-recovery-accepted")));
+        Files.writeString(marker,"cluster "+"b".repeat(32));
+        var restarted=new DeuteriumGateway(proxy,mock(Logger.class),directory);
+        restarted.readRecovery();
+        assertTrue(restarted.blocked(a));assertTrue(restarted.closedForBackup());
+        Files.writeString(marker,"open "+"c".repeat(32));
+        restarted.readRecovery();
+        assertFalse(restarted.blocked(a));assertFalse(restarted.blocked(m));
+    }
+
     @Test void acknowledgedDailyHoldSurvivesRestartWithoutAnotherDisconnect() throws Exception {
         var start = java.time.LocalDate.now(java.time.ZoneOffset.ofHours(8)).plusDays(1)
                 .atTime(6,0).toInstant(java.time.ZoneOffset.ofHours(8));

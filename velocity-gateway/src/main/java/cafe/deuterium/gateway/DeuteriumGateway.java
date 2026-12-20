@@ -48,8 +48,45 @@ public final class DeuteriumGateway {
     private volatile boolean ready;
     private volatile long blockedUntil;
     private String lastMarker="";
-    boolean closedForBackup(){ return System.currentTimeMillis()/1000 < blockedUntil; }
-    private void maintenance() { readMaintenance(java.time.Instant.now()); }
+    // Restores, unlike timed backups, stay closed across a restart until explicit release.
+    private volatile int restoringPort=-1;
+    private String recoveryToken="";
+    boolean closedForBackup(){ return restoringPort==0 || System.currentTimeMillis()/1000 < blockedUntil; }
+    boolean blocked(RegisteredServer server) {
+        return closedForBackup() || (restoringPort>0 && server.getServerInfo().getAddress().getPort()==restoringPort);
+    }
+    void readRecovery(){
+        Path file=directory.resolve("d9-recovery");
+        try {
+            if(Files.notExists(file))return;
+            if(!Files.isRegularFile(file)||Files.size(file)>100)throw new IllegalStateException();
+            String[] parts=Files.readString(file).trim().split(" ");
+            if(parts.length!=2||!parts[1].matches("[0-9a-f]{32}"))throw new IllegalArgumentException();
+            if(parts[1].equals(recoveryToken))return;
+            int port=switch(parts[0]){
+                case "cluster" -> 0;
+                case "open" -> -1;
+                case "amiya" -> 25566;
+                case "odyssey" -> 25567;
+                case "login" -> 25565;
+                case "mek" -> 25572;
+                default -> throw new IllegalArgumentException();
+            };
+            if(port>0 && proxy.getAllServers().stream().noneMatch(server -> server.getServerInfo().getAddress().getPort()==port)){
+                restoringPort=0;
+                recoveryToken="";
+                return;
+            }
+            restoringPort=port;
+            Files.writeString(directory.resolve("d9-recovery-accepted"),parts[1]);
+            recoveryToken=parts[1];
+        } catch(Exception error) {
+            restoringPort=0;
+            recoveryToken="";
+            warn("Invalid recovery marker, waiting for operator");
+        }
+    }
+    private void maintenance() { readRecovery(); readMaintenance(java.time.Instant.now()); }
 
     void readMaintenance(java.time.Instant instant) {
         var marker=directory.resolve("d9-maintenance");
@@ -86,7 +123,9 @@ public final class DeuteriumGateway {
     }
 
     @Subscribe(priority=-110) public void preventTransfer(com.velocitypowered.api.event.player.ServerPreConnectEvent e){
-        if(closedForBackup())e.setResult(com.velocitypowered.api.event.player.ServerPreConnectEvent.ServerResult.denied());
+        var destination=e.getResult().getServer();
+        if(closedForBackup() || destination.filter(this::blocked).isPresent())
+            e.setResult(com.velocitypowered.api.event.player.ServerPreConnectEvent.ServerResult.denied());
     }
     private volatile long backendSeen;
     private volatile long lastWarning;
@@ -139,6 +178,13 @@ public final class DeuteriumGateway {
         String remembered=history.get(event.getPlayer().getUniqueId());
         RegisteredServer target=remembered==null?null:proxy.getServer(remembered).orElse(null);
         if(target==null){target=proxy.getServer(config.defaultServer).orElse(null);if(target!=null&&remembered!=null)session.fallback(target.getServerInfo().getName());}
+        if(target!=null && blocked(target)) {
+            target=null;
+            for (String candidate:config.fallbackServers) {
+                var other=proxy.getServer(candidate).orElse(null);
+                if(other!=null && !blocked(other)){target=other;break;}
+            }
+        }
         if(target!=null)session.attempting(target.getServerInfo().getName());event.setInitialServer(target);
     }
 
@@ -160,7 +206,7 @@ public final class DeuteriumGateway {
         String failed=event.getServer().getServerInfo().getName();session.attempting(failed);
         for(String name:config.fallbackServers){
             if(session.attempted(name))continue;
-            RegisteredServer target=proxy.getServer(name).orElse(null);if(target==null)continue;
+            RegisteredServer target=proxy.getServer(name).orElse(null);if(target==null||blocked(target))continue;
             session.fallback(name);
             event.setResult(KickedFromServerEvent.RedirectPlayer.create(target,Component.text("上次游玩的服务器暂时不可用，已为你连接备用服务器。")));
             return;

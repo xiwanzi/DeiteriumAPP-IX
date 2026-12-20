@@ -227,7 +227,7 @@ func (s *Server) backupPlayerSnapshots(w http.ResponseWriter, r *http.Request) {
 	if domain == "mek" {
 		notice = "MEK 玩家背包仅随文件备份保护，在线恢复关闭。"
 	}
-	gate := domain == "survival" && s.Store.BackupGate(r.Context(), "domain:survival") == nil && activeGate(dailyDir()) == ""
+	gate := domain == "survival" && s.Store.BackupGate(r.Context(), "domain:survival") == nil && !playerRecoveryBusy()
 	v2Success(w, r, map[string]any{"players": players, "domainNotice": notice, "canRestore": gate})
 }
 
@@ -323,6 +323,10 @@ func (s *Server) backupRestorePlayer(w http.ResponseWriter, r *http.Request) {
 	}
 	if operator.Online && !survivalBackupNode(operator.ServerID) {
 		failure(w, r, 409, "PLAYER_NOT_IN_SURVIVAL", "玩家当前所在节点不属于生存域。")
+		return
+	}
+	if playerRecoveryBusy() {
+		failure(w, r, 409, "RECOVERY_BUSY", "正在维护或恢复世界，请稍后核对。")
 		return
 	}
 	if err = s.Store.BackupGate(r.Context(), "domain:survival"); err != nil {

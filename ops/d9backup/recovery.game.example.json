@@ -1,0 +1,14 @@
+{
+  "role": "game",
+  "root": "E:\\D9Recovery",
+  "reserveGiB": 32,
+  "targets": [],
+  "configs": [],
+  "database": {
+    "defaultsFile": "C:\\D9Private\\restore.cnf",
+    "client": "C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysql.exe",
+    "dump": "C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysqldump.exe",
+    "port": 3306,
+    "identity": "REPLACE_WITH_SERVER_UUID/3306/8.0.45"
+  }
+}

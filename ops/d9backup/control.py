@@ -1,5 +1,6 @@
 """SSH-only mailbox shared with the existing Go backend. Python 3.6+."""
 
+import datetime
 import json
 import os
 import re
@@ -32,8 +33,27 @@ def main(command):
             if res.read(100) != b"open":
                 raise ValueError()
         return {}
+    if command == "confirm-restore":
+        current=read("request.json")
+        http=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with http.open("http://127.0.0.1:8080/internal/d9-confirm-restore",timeout=10) as res:
+            if current.get("action")!="restore" or res.read(100).decode()!=current.get("id"):
+                raise ValueError()
+        return current
     if command == "request":
         return read("request.json")
+    if command == "progress":
+        progress=json.loads(sys.stdin.buffer.read(8192))
+        data=read("status.json")
+        if not data:
+            return {}
+        data["updated"]=datetime.datetime.now(datetime.timezone.utc).isoformat()
+        data["runningAction"]=progress.get("action","restore")
+        record=progress.get("recovery")
+        if record and record.get("id")==read("request.json").get("id"):
+            data["recovery"]=record
+        save("status.json",data)
+        return {}
     if command == "status":
         data = json.loads(sys.stdin.buffer.read(524289))
         if not isinstance(data, dict) or len(json.dumps(data)) > 524288:
@@ -42,10 +62,22 @@ def main(command):
         request = read("request.json")
         if request.get("id") and data.get("ack") == request["id"]:
             (root / "request.json").unlink()
-    elif command in ("gate", "ungate", "gate-check"):
+    elif command in ("gate", "ungate", "gate-check","recovery-gate","recovery-open"):
         key = sys.stdin.buffer.read(100).decode()
         if not re.fullmatch("[a-zA-Z0-9_-]{1,80}", key):
             raise ValueError()
+        recovery=read("recovering.json")
+        if recovery and (recovery.get("id")!=key or command in ("gate","ungate")):
+            raise ValueError()
+        if command in ("recovery-gate","recovery-open"):
+            request=read("request.json")
+            if request.get("id")!=key or request.get("action")!="restore" or request.get("part")!="cluster":
+                raise ValueError()
+            if command=="recovery-open":
+                if recovery:
+                    (root/"recovering.json").unlink()
+                return {}
+            save("recovering.json",dict(id=key))
         old = read("gate.json")
         if old.get("until", 0) > time.time() and old.get("id") != key:
             raise ValueError()

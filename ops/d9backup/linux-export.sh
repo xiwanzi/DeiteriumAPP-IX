@@ -10,7 +10,7 @@ case "${SSH_ORIGINAL_COMMAND:-}" in
       -e "SELECT 1 FROM identities LIMIT 1; SELECT 1 FROM supply_orders LIMIT 1; SELECT 1 FROM supply_deliveries LIMIT 1; SELECT 1 FROM core_mail_receipts LIMIT 1; SELECT 1 FROM commerce_resources_v2 LIMIT 1; SELECT 1 FROM player_inventory_snapshots LIMIT 1" >/dev/null
     exec python3 -IB /opt/d9backup/control.py
     ;;
-  request|status|gate|ungate|gate-check)
+  request|confirm-restore|status|progress|gate|ungate|gate-check|recovery-gate|recovery-open)
     exec python3 -IB /opt/d9backup/control.py
     ;;
   mariadb)
