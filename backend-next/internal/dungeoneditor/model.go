@@ -19,6 +19,10 @@ var (
 	ErrUnavailable = errors.New("PVE 权威节点不可用")
 	templateID     = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$")
 	providerID     = regexp.MustCompile("^[A-Za-z0-9_.:-]{1,64}$")
+	combatPartID   = regexp.MustCompile("^[a-z][a-z0-9_]{0,47}$")
+	validDamageTypes = map[string]bool{
+		"BALLISTIC": true, "EXPLOSIVE": true, "LASER": true, "STREAM": true, "MELEE": true, "DOT": true,
+	}
 )
 
 type Summary struct {
@@ -175,11 +179,19 @@ func trimNote(note string) string {
 }
 
 func matchesDefinition(draft Draft, object map[string]any) bool {
-	if draft.Mode != "STAGE_ROUTES" && draft.Mode != "ENDLESS" {
+	if object["provider"] != nil && object["provider"] != draft.Provider {
 		return false
 	}
-	return (object["orchestrationMode"] == nil || object["orchestrationMode"] == draft.Mode) &&
-		(object["provider"] == nil || object["provider"] == draft.Provider)
+	switch draft.Mode {
+	case "STAGE_ROUTES":
+		return (object["orchestrationMode"] == nil || object["orchestrationMode"] == draft.Mode) && object["openZone"] == nil
+	case "OPEN_ZONE":
+		_, zone := object["openZone"].(map[string]any)
+		policy, _ := object["runPolicy"].(map[string]any)
+		return zone && object["orchestrationMode"] == draft.Mode && intField(policy, "maxPlayers") == 1
+	default:
+		return false
+	}
 }
 
 func localIssues(mode string, object map[string]any) []Issue {
@@ -204,7 +216,125 @@ func localIssues(mode string, object map[string]any) []Issue {
 	if strings.TrimSpace(spawn) == "" || point["type"] != "POINT" || point["unplaced"] == true {
 		issues = append(issues, Issue{"ERROR", "START_POINT_INVALID", "Tasks/$start/spawnPointRef", "进入副本节点必须绑定已放置的定位点"})
 	}
+	if mode == "OPEN_ZONE" {
+		issues = append(issues, validateOpenZone(object)...)
+	}
+	issues = append(issues, validateD9Fields(object)...)
 	return issues
+}
+
+func validateD9Fields(object map[string]any) []Issue {
+	var issues []Issue
+	if pres, ok := object["presentation"].(map[string]any); ok {
+		if rawAP, exists := pres["recommendedArmorPenetration"]; exists && rawAP != nil {
+			ap, ok := jsonFloat(rawAP)
+			if !ok || ap < 0 || ap > 10 || ap != float64(int(ap)) {
+				issues = append(issues, Issue{"ERROR", "RECOMMENDED_AP_INVALID", "presentation.recommendedArmorPenetration", "推荐穿甲等级必须是 0 到 10 的整数"})
+			}
+		}
+		if rawTypes, exists := pres["recommendedDamageTypes"]; exists && rawTypes != nil {
+			list, ok := rawTypes.([]any)
+			if !ok {
+				issues = append(issues, Issue{"ERROR", "RECOMMENDED_DAMAGE_TYPE_INVALID", "presentation.recommendedDamageTypes", "推荐伤害类型必须是数组"})
+			} else {
+				for idx, item := range list {
+					s, ok := item.(string)
+					if !ok || !validDamageTypes[strings.ToUpper(strings.TrimSpace(s))] {
+						issues = append(issues, Issue{"ERROR", "RECOMMENDED_DAMAGE_TYPE_INVALID", fmt.Sprintf("presentation.recommendedDamageTypes[%d]", idx), "未知的推荐伤害类型"})
+					}
+				}
+			}
+		}
+	}
+	presets, _ := object["entityPresets"].(map[string]any)
+	for presetID, rawPreset := range presets {
+		preset, _ := rawPreset.(map[string]any)
+		combat, _ := preset["mmoCombat"].(map[string]any)
+		if combat == nil {
+			continue
+		}
+		def, _ := combat["definition"].(map[string]any)
+		if def == nil {
+			continue
+		}
+		basePath := "entityPresets." + presetID + ".mmoCombat.definition"
+		if rawParts, exists := def["parts"]; exists && rawParts != nil {
+			parts, ok := rawParts.(map[string]any)
+			if !ok {
+				issues = append(issues, Issue{"ERROR", "MMO_PARTS_INVALID", basePath + ".parts", "多部位护甲配置必须是对象"})
+			} else {
+				if len(parts) > 32 {
+					issues = append(issues, Issue{"ERROR", "MMO_PARTS_LIMIT", basePath + ".parts", "单个敌人最多配置 32 个部位"})
+				}
+				for partID, rawPart := range parts {
+					partPath := basePath + ".parts." + partID
+					if !combatPartID.MatchString(partID) {
+						issues = append(issues, Issue{"ERROR", "MMO_PART_ID_INVALID", partPath, "部位 ID 仅允许小写字母、数字和下划线且需以字母开头"})
+					}
+					part, ok := rawPart.(map[string]any)
+					if !ok {
+						issues = append(issues, Issue{"ERROR", "MMO_PART_INVALID", partPath, "部位配置必须是对象"})
+						continue
+					}
+					if surface, ok := part["surface"].(map[string]any); ok {
+						if lvl, ok := jsonFloat(surface["armorLevel"]); !ok || lvl < -1 || lvl > 11 || lvl != float64(int(lvl)) {
+							issues = append(issues, Issue{"ERROR", "MMO_PART_ARMOR_LEVEL", partPath + ".surface.armorLevel", "部位护甲等级必须是 -1 到 11 的整数"})
+						}
+						if tr, ok := jsonFloat(surface["transferRate"]); !ok || tr < 0 {
+							issues = append(issues, Issue{"ERROR", "MMO_PART_TRANSFER_RATE", partPath + ".surface.transferRate", "部位传导率不能为负数"})
+						}
+					} else {
+						issues = append(issues, Issue{"ERROR", "MMO_PART_SURFACE", partPath + ".surface", "部位必须包含护甲表面配置"})
+					}
+					if hp, exists := part["partHp"]; exists && hp != nil {
+						if v, ok := jsonFloat(hp); !ok || v < 0 {
+							issues = append(issues, Issue{"ERROR", "MMO_PART_HP", partPath + ".partHp", "部位耐久不能为负数"})
+						}
+					}
+					if capVal, exists := part["maxTransferDamage"]; exists && capVal != nil {
+						if v, ok := jsonFloat(capVal); !ok || v < 0 {
+							issues = append(issues, Issue{"ERROR", "MMO_PART_MAX_TRANSFER", partPath + ".maxTransferDamage", "单次传导上限不能为负数"})
+						}
+					}
+				}
+			}
+		}
+		if rawBase, exists := def["baseDamageByType"]; exists && rawBase != nil {
+			byType, ok := rawBase.(map[string]any)
+			if !ok {
+				issues = append(issues, Issue{"ERROR", "MMO_BASE_DAMAGE_INVALID", basePath + ".baseDamageByType", "原生出伤覆写必须是键值映射"})
+			} else {
+				if len(byType) > 64 {
+					issues = append(issues, Issue{"ERROR", "MMO_BASE_DAMAGE_LIMIT", basePath + ".baseDamageByType", "原生出伤覆写最多配置 64 项"})
+				}
+				for key, rawVal := range byType {
+					if strings.TrimSpace(key) == "" {
+						issues = append(issues, Issue{"ERROR", "MMO_BASE_DAMAGE_KEY", basePath + ".baseDamageByType", "原生出伤类型键不能为空"})
+					}
+					if v, ok := jsonFloat(rawVal); !ok || v < 0 {
+						issues = append(issues, Issue{"ERROR", "MMO_BASE_DAMAGE_VALUE", basePath + ".baseDamageByType." + key, "原生出伤基础值必须是非负数"})
+					}
+				}
+			}
+		}
+	}
+	return issues
+}
+
+func jsonFloat(v any) (float64, bool) {
+	switch n := v.(type) {
+	case json.Number:
+		f, err := n.Float64()
+		return f, err == nil
+	case float64:
+		return n, true
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	default:
+		return 0, false
+	}
 }
 
 func (r Review) passed() bool {

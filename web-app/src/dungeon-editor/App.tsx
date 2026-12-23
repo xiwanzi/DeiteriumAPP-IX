@@ -132,14 +132,14 @@ export default function App({ client, initialDungeonId = null, onSelectDungeon, 
   dirtyRef.current = dirty;
   useUnsavedChanges(dirty ? { dirty: true } : { dirty: false }, busy);
 
-  const readOnly = busy || Boolean(content && !['STAGE_ROUTES', 'ENDLESS'].includes(content.orchestrationMode || 'STAGE_ROUTES'));
+  const readOnly = busy || Boolean(content && !['STAGE_ROUTES', 'OPEN_ZONE'].includes(content.orchestrationMode || draft?.orchestrationMode || 'STAGE_ROUTES'));
   const issues = useMemo<Problem[]>(() => content ? validateContent(content) : [], [content]);
   const review = useDungeonReview(draft,content);
   const errors = issues.filter((issue) => issue.severity === 'ERROR');
 
   const switchWorkspace = (next: 'scene' | 'flow') => {
     if (next === workspace) return;
-    const fallback: Selection = next === 'scene' ? { kind: 'template' }
+    const fallback: Selection = next === 'scene' || content?.orchestrationMode === 'OPEN_ZONE' ? { kind: 'template' }
       : content?.orchestrationMode === 'ENDLESS' ? { kind: 'endless', section: 'general' }
         : {kind:'missionTask',id:'$start'};
     const saved = workspaceSelections.current[next];
@@ -540,7 +540,9 @@ export default function App({ client, initialDungeonId = null, onSelectDungeon, 
       const serial=(previous?.serial||0)+1, action=/\/(actions|completionActions)\/(\d+)/.exec(location.path);
       return {...location,serial,action:action ? {phase:action[1],index:Number(action[2]),serial}:undefined};
     });
-    if (group === 'Tasks') { setWorkspace('flow'); if(id)navigateSelection({kind:'missionTask',id}); }
+    if (content?.orchestrationMode === 'OPEN_ZONE' && (group === 'OpenZone' || group === 'Tasks')) {
+      setSelection({kind:'template'}); setWorkspace('flow');
+    } else if (group === 'Tasks') { setWorkspace('flow'); if(id)navigateSelection({kind:'missionTask',id}); }
     else if (group === 'Regions' && content?.regions[id]) navigateSelection({ kind: 'region', id });
     else if (group === 'EntityPresets' && content?.entityPresets[id]) navigateSelection({ kind: 'entityPreset', id });
     else if (group === 'SceneDisplays' && content?.sceneDisplays?.[id]) navigateSelection({ kind: 'display', id });

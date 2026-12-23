@@ -416,6 +416,9 @@ func (s *Service) Publish(ctx context.Context, id, actor string, input PublishRe
 	if err != nil {
 		return RevisionInfo{}, err
 	}
+	if !matchesDefinition(draft, object) {
+		return RevisionInfo{}, fmt.Errorf("%w：副本模式、单人策略或来源与模板不一致", ErrInvalid)
+	}
 	if issues := localIssues(draft.Mode, object); len(issues) > 0 {
 		return RevisionInfo{}, fmt.Errorf("%w：%s", ErrInvalid, issues[0].Message)
 	}

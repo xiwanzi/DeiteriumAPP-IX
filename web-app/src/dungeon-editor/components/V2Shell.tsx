@@ -1,10 +1,12 @@
+import { ZoneOutline, ZoneWorkspace, type ZoneTarget } from './ZoneWorkspace';
 import { SelectMenu } from './SelectMenu';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { EditorConnectionStatus } from './EditorConnectionStatus';
 import { PanelResizer } from './PanelResizer';
 import { api, type DungeonApplication } from '../api';
 import { applicationText } from './PublicationProgress';
-import type { EntityPreset, Region, Selection, TemplateContent } from '../types';
+import type { PatrolRoute } from '../openZone';
+import type { EntityPreset, Region, Selection, TemplateContent, Vec3 } from '../types';
 import { Icon } from './Icon';
 import { type GraphViewport } from './GraphView';
 import { Inspector } from './Inspector';
@@ -86,6 +88,55 @@ export function V2Shell(props: any) {
 
   const presets = Object.values(content?.entityPresets ?? {}) as EntityPreset[];
   const isEndless = content?.orchestrationMode === 'ENDLESS';
+  const { readOnly } = props;
+  const isZone = content?.orchestrationMode === 'OPEN_ZONE';
+  const [zoneTarget, selectZone] = useState<ZoneTarget>({kind:'base', id:''});
+  useEffect(() => { selectZone({kind:'base', id:''}); }, [selectedId]);
+  const [placingRoute, setPlacingRoute] = useState<string | null>(null);
+  const selectedRoute = isZone && zoneTarget.kind === 'route'
+    ? (content.openZone?.patrolRoutes as PatrolRoute[] | undefined)?.find(r => r.id === zoneTarget.id) : undefined;
+  const drawing = workspace === 'scene' && !readOnly && tool === 'point' && placingRoute === selectedRoute?.id
+    ? selectedRoute : undefined;
+  useEffect(() => {
+    if (workspace !== 'scene' || tool !== 'point' || !isZone) setPlacingRoute(null);
+  }, [workspace, tool, selectedId, isZone]);
+  const finishDrawing = () => {
+    setPlacingRoute(null); setTool('select'); setRegionStart(null); setWorkspace('flow');
+  };
+  const appendWaypoint = (block:Vec3, existing?:string) => {
+    if (!drawing || busy || !props.canPlaceAt(block)) return;
+    if (drawing.pointRefs.length >= 64) { setMessage('路线最多设置 64 个路径点'); return; }
+    const matches = (r?:Region) => r && r.type === 'POINT' && !r.unplaced && r.min
+      && r.min.x===block.x && r.min.y===block.y && r.min.z===block.z;
+    if (drawing.pointRefs.some(id=>matches(content.regions[id]))) {
+      setMessage('该坐标已在路线中。环线会自动连接首尾。'); return;
+    }
+    const reuse = existing || (Object.values(content.regions) as Region[]).find(matches)?.id;
+    props.onChange((next:TemplateContent)=>{
+      const line = next.openZone?.patrolRoutes?.find(r=>r.id===drawing.id);
+      if (!line || line.pointRefs.length >= 64) return;
+      const point = reuse ? next.regions[reuse] : newPointAt(next,block);
+      if (!point || point.type !== 'POINT' || point.unplaced || line.pointRefs.includes(point.id)) return;
+      if (!reuse) point.displayName = (line.name || '巡逻').slice(0,35)+' · 路径点 '+(line.pointRefs.length+1);
+      line.pointRefs.push(point.id);
+    });
+    setMessage(reuse ? '已加入现有定位点' : '已添加路径点，可继续放置');
+  };
+  const addZoneObject = (kind: 'post' | 'box' | 'route' | 'road') => {
+    if (!isZone || props.readOnly) return;
+    const id = uid(kind);
+    props.onChange((draft: TemplateContent) => {
+      const zone = draft.openZone!;
+      if (kind === 'post') zone.outposts.push({id, name:'据点 ' + (zone.outposts.length + 1),
+        regionRef:'', objectiveRef:'', guards:[], reinforcementChance:0, reinforcementDelaySeconds:15,
+        reinforcements:[], securedRewards:[], bonusRewards:[]});
+      else if (kind === 'route') (zone.patrolRoutes ??= []).push({id, name:'巡逻路线 '+(zone.patrolRoutes.length+1),
+        pointRefs:[], loop:false, waitSeconds:1});
+      else if (kind === 'road') (zone.roadPatrols ??= []).push({id, name:'道路巡逻队 '+(zone.roadPatrols.length+1),regionRef:'',members:[]});
+      else zone.boxes.push({id, kind:'EXPLORE', outpostId:'', pointRefs:[], drawCount:1, rewards:[]});
+    });
+    selectZone({kind, id});
+  };
   const addLayerRule = () => {
     const id = uid('rule');
     props.onChange((next: TemplateContent) => {
@@ -97,8 +148,7 @@ export function V2Shell(props: any) {
     setSelection({ kind: 'endless', section: 'rule', id });
     setWorkspace('flow');
   };
-  const { readOnly } = props;
-  const mission = (content as TemplateContent|null)?.taskGraph;
+  const mission = isZone ? undefined : (content as TemplateContent|null)?.taskGraph;
   const storyLibrary=useMissionDialogueLibrary(selectedId,Boolean(mission)&&workspace==='flow');
   const [taskKind,setTaskKind]=useState<TaskKind>('ARRIVE');
   const [taskPicker,setTaskPicker]=useState<{optional:boolean;connectToSelected:boolean}|null>(null);
@@ -148,8 +198,15 @@ export function V2Shell(props: any) {
     else editTasks(g=>{const t=g.tasks.find(n=>n.id===picking.id);if(t)t[picking.field]=id;});
     setTool('select');setRegionStart(null);setPickTask(null);setWorkspace('flow');selectTask(picking.id);
   };
-  const sceneSelect=(next:Selection)=>{if(picking && next.kind==='region')finishPick(next.id);else if(!picking)setSelection(next);};
-  const addFlowObject = () => isEndless ? addLayerRule() : openTaskPicker(false);
+  const sceneSelect=(next:Selection)=>{
+    if (drawing && next.kind==='region') {
+      const p=content.regions[next.id];
+      if (p && p.type==='POINT' && !p.unplaced) appendWaypoint(p.min,next.id);
+      else setMessage('请选已放置的定位点');
+    } else if (picking && next.kind==='region') finishPick(next.id);
+    else if (!picking) setSelection(next);
+  };
+  const addFlowObject = () => isZone ? addZoneObject('post') : isEndless ? addLayerRule() : openTaskPicker(false);
   const entityCatalogRevision = useEntityCatalogRevision(presets.length > 0);
   const entityNames = useEntityNames(presets.map(entity => entity.entityType), entityCatalogRevision);
   const entityLabel = (entity: EntityPreset) => {
@@ -198,7 +255,7 @@ export function V2Shell(props: any) {
     || selection.kind === 'checkpoint' && selection.id === INITIAL_CHECKPOINT;
   const errorsCount = errors.length;
   const warningsCount = issues.length - errorsCount;
-  const modeName = content?.orchestrationMode === 'TOWER_ROGUELIKE' ? '爬塔肉鸽'
+  const modeName = isZone ? '单人开放战区' : content?.orchestrationMode === 'TOWER_ROGUELIKE' ? '爬塔肉鸽'
     : content?.orchestrationMode === 'ENDLESS' ? '无尽模式'
     : content && !['STAGE_ROUTES','ENDLESS'].includes(content.orchestrationMode) ? content.orchestrationMode : '阶段副本';
 
@@ -287,7 +344,7 @@ export function V2Shell(props: any) {
       <div className="workspace">
         <aside id="outline-panel" className="outline-panel" aria-label="对象列表">
           <div className="panel-heading">
-            <span>{workspace === 'scene' ? '场景大纲' : isEndless ? '层规则' : '任务大纲'}</span>
+            <span>{workspace === 'scene' ? '场景大纲' : isZone ? '战区大纲' : isEndless ? '层规则' : '任务大纲'}</span>
             <div>
               <button className="icon-button" title="发布前审查" aria-label="校验问题"
                 onClick={() => setProblemsOpen(!problemsOpen)}><Icon name="alert" /></button>
@@ -302,11 +359,11 @@ export function V2Shell(props: any) {
             <kbd>/</kbd>
           </div>
           <div className="outline-toolbar">
-            <span className="badge">{workspace === 'scene' ? 'SHARED SCENE' : isEndless ? '无尽' : '任务'}</span>
+            <span className="badge">{workspace === 'scene' ? 'SHARED SCENE' : isZone ? '战区' : isEndless ? '无尽' : '任务'}</span>
             <button className="button small quiet" disabled={readOnly || !content} onClick={() => {
               if (workspace === 'flow') addFlowObject();
               else setCreateOpen(true);
-            }}><Icon name="plus" />{workspace === 'flow' ? isEndless ? '新建层规则' : '添加任务' : '新建对象'}</button>
+            }}><Icon name="plus" />{workspace === 'flow' ? isZone ? '添加据点' : isEndless ? '新建层规则' : '添加任务' : '新建对象'}</button>
           </div>
           <div className="outline-scroll" ref={outlineScroll}
             onScroll={event => outlinePositions.current.set(outlineKey, event.currentTarget.scrollTop)}>
@@ -323,7 +380,7 @@ export function V2Shell(props: any) {
                 {content && <SceneOutline key={selectedId} content={content} selection={props.sceneSelection} search={search || ''}
                   readOnly={readOnly} entityNames={entityNames} onSelect={sceneSelect} onChange={props.onChange} />}
               </div>
-            {workspace === 'flow' && (mission ? <MissionOutline graph={mission} selected={taskSelection} select={id=>{selectTask(id);setTaskFocus(last=>({id,serial:(last?.serial??0)+1}));}} search={search||''} edit={editTasks} locked={readOnly}/> : isEndless ? (
+            {workspace === 'flow' && (isZone ? <ZoneOutline zone={content.openZone} search={search || ''} target={zoneTarget} select={selectZone}/> : mission ? <MissionOutline graph={mission} selected={taskSelection} select={id=>{selectTask(id);setTaskFocus(last=>({id,serial:(last?.serial??0)+1}));}} search={search||''} edit={editTasks} locked={readOnly}/> : isEndless ? (
               <>
                 <div className={`tree-row${selection.kind === 'endless' && selection.section === 'general' ? ' active' : ''}`} onClick={() => setSelection({ kind: 'endless', section: 'general' })}><Icon name="scene" /><span className="tree-name">房间与推进</span></div>
                 <div className="tree-group-title">层规则<span className="count">{content?.endless?.rules.length || 0}</span></div>
@@ -376,6 +433,12 @@ export function V2Shell(props: any) {
                 <button className="icon-button" title="聚焦视口" aria-label="聚焦视口"
                   disabled={!scene?.scene} onClick={() => setCameraCommand((value: any) => ({ id: value.id + 1, type: 'fit' }))}><Icon name="focus" /></button>
               </>
+            ) : isZone ? (
+              <><div className="breadcrumb"><Icon name="flow"/><span>单人开放战区</span></div><span className="spacer"/>
+                <button className="button small quiet" disabled={readOnly} onClick={() => addZoneObject('post')}>＋ 据点</button>
+                <button className="button small quiet" disabled={readOnly} onClick={() => addZoneObject('route')}>＋ 巡逻路线</button>
+                <button className="button small quiet" disabled={readOnly} onClick={() => addZoneObject('road')}>＋ 道路巡逻队</button>
+                <button className="button small primary" disabled={readOnly} onClick={() => addZoneObject('box')}>＋ 箱池</button></>
             ) : mission ? (
               <div className="mission-toolbar">
                 <button className="button small primary" disabled={readOnly} onClick={()=>openTaskPicker(false)}><Icon name="plus"/>添加任务</button>
@@ -405,8 +468,13 @@ export function V2Shell(props: any) {
                   assets={assets}
                   atlasUrl={atlasUrl}
                   assetsError={assetsError}
-                  choosingTaskRegion={Boolean(picking)} onSelect={sceneSelect}
+                  patrolRoute={selectedRoute} choosingTaskRegion={Boolean(picking)} onSelect={sceneSelect}
                   onPickBlock={(block,hit)=>{
+                    if (drawing) {
+                      if (!hit || hit.normal.y < .5) { setMessage('请点击可站立地面的上表面');return; }
+                      appendWaypoint(block);
+                      return;
+                    }
                     if(!picking){props.onPickBlock(block);return;}
                     if(picking.id==='$start'){
                       if(!hit||hit.normal.y<0.5){setMessage('请选择能站立的地面上表面');return;}
@@ -432,9 +500,9 @@ export function V2Shell(props: any) {
                     });
                     setTool('select');setRegionStart(null);setPickTask(null);setWorkspace('flow');selectTask(picking.id);
                   }}
-                  canQuickPlace={Boolean(!picking && scene?.scene && content && !readOnly && !busy && !placementDraft)}
+                  canQuickPlace={Boolean(!picking && !drawing && scene?.scene && content && !readOnly && !busy && !placementDraft)}
                   onQuickPlace={props.onQuickPlace}
-                  canResizeRegions={!picking && !readOnly && !busy}
+                  canResizeRegions={!drawing && !picking && !readOnly && !busy}
                   onResizeRegion={props.onResizeRegion}
                   onPreviewRegion={setPreviewRegion} hiddenRegions={hiddenRegions}
                 />
@@ -452,7 +520,13 @@ export function V2Shell(props: any) {
                     <Icon name="focus" />聚焦 F
                   </button>
                 </div>
-                {!picking && (tool !== 'select' || regionStart) && (
+                {drawing && <div className="placement-banner route-placement">
+                  <span>{drawing.name} · {drawing.pointRefs.length} / 64　点击地面或大纲定位点</span>
+                  <button type="button" className="button small" disabled={!drawing.pointRefs.length} onClick={()=>
+                    props.onChange((next:TemplateContent)=>next.openZone?.patrolRoutes?.find(r=>r.id===drawing.id)?.pointRefs.pop())}>移除末点</button>
+                  <button type="button" className="button small primary" onClick={finishDrawing}>完成路线</button>
+                </div>}
+                {!drawing && !picking && (tool !== 'select' || regionStart) && (
                   <div className="placement-banner">
                     <Icon name={tool === 'point' ? 'point' : 'region'} />
                     <span>{props.replacingRegion ? '点击方块表面确定新位置（保留原尺寸和朝向）' : tool === 'point' ? '点击方块表面放置一个点' : regionStart ? '左键点击方块面选择第二角' : '点击方块设置区域第一角'}</span>
@@ -462,7 +536,12 @@ export function V2Shell(props: any) {
                 <div className="axis-gizmo"><span className="x">X</span><span className="y">Y</span><span className="z">Z</span></div>
               </div>
             {workspace === 'flow' && content && (
-              mission ? <MissionGraphView key={selectedId} sources={storyLibrary.library.scripts} focus={taskFocus} regions={content.regions} graph={mission} selected={taskSelection} select={selectTask} edit={editTasks}
+              isZone ? <NumericInputState.Provider value={props.setNumberEditing}>
+                <ZoneWorkspace key={selectedId + zoneTarget.kind + zoneTarget.id} content={content}
+                  target={zoneTarget} change={props.onChange} readOnly={readOnly} select={selectZone}
+                  haveScene={!!scene?.scene}
+                  draw={id=>{setPickTask(null);setRegionStart(null);setWorkspace('scene');setTool('point');setPlacingRoute(id)}}/>
+              </NumericInputState.Provider> : mission ? <MissionGraphView key={selectedId} sources={storyLibrary.library.scripts} focus={taskFocus} regions={content.regions} graph={mission} selected={taskSelection} select={selectTask} edit={editTasks}
                 initialViewport={graphViewports.current.get(selectedId)} onViewportChange={value=>rememberGraphViewport(selectedId,value)} locked={readOnly} optional={dotted} connectMode={connectMode} cancel={()=>setConnectMode(false)} fit={props.graphFitRequest}
                 placingNode={placingTask ? { title: taskNames[placingTask.kind], badge: placingTask.optional ? '可选' : '主线', eyebrow: '点击画布放置任务' } : null}
                 onPlaceNode={placeNewTaskAt}
@@ -581,7 +660,7 @@ export function V2Shell(props: any) {
                 <div className="readout"><span>平移 / 缩放</span><kbd>中键 / 滚轮或Alt＋右键</kbd></div>
                 <p className="hint">飞行时Shift加速，滚轮调整飞行速度；松开右键或Esc停止。拖动节点标题移动位置；输出端口接输入端口会修改真实执行前置。双击阶段进入事件编排。</p>
                 <div className="section-title"><h3>游戏建造与测试</h3></div>
-                <p className="hint">在游戏内执行 <code>/pve admin edit {selectedId || '&lt;模板ID&gt;'}</code> 进入建造。发布后的配置由在线游戏导入，再按游戏测试流程验证；网页不会启动游戏或运行副本。</p>
+                <p className="hint">新建单人战区请使用 <code>/pve admin create_zone &lt;ID&gt; &lt;名称&gt;</code>。在游戏内执行 <code>/pve admin edit {selectedId || '&lt;模板ID&gt;'}</code> 进入建造。发布后的配置由在线游戏导入，再按游戏测试流程验证；网页不会启动游戏或运行副本。</p>
               </>}
             </div>
           </div>
@@ -697,7 +776,7 @@ export function V2Shell(props: any) {
 
       {sceneError && !scene && (
         <div className="scene-error-banner">
-          场景尚未同步：{sceneError}。游戏内保存模板后会自动同步，也可执行 <code>/pve admin cluster upload &lt;模板ID&gt;</code> 手动刷新。
+          场景尚未同步：{sceneError}。在游戏内打开对应建造会话，执行 <code>/pve admin publish</code> 保存场景并通知编辑器。
         </div>
       )}
     </div>

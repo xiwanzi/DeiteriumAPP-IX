@@ -50,6 +50,20 @@ export interface EntityBaseAttributes {
   movementSpeed: number | null;
 }
 
+export interface EntityAnatomyPart {
+  id: string;
+  name: string;
+  surface: string;
+  detachable: boolean;
+  meltdownOnBreak: boolean;
+  vital: boolean;
+  defaultArmorLevel: number;
+  defaultTransferRate: number;
+  defaultPartHp: number;
+  defaultFatal: boolean;
+  defaultWeakPoint: boolean;
+}
+
 export interface EntityCatalogEntry {
   id: string;
   name: string;
@@ -58,6 +72,8 @@ export interface EntityCatalogEntry {
   attributes: EntityBaseAttributes | null;
   preview: string | null;
   previewSource: 'static' | 'client' | null;
+  anatomyParts?: EntityAnatomyPart[];
+  defaultDamageTypes?: string[];
 }
 
 export interface EntityCatalogPage {
@@ -176,6 +192,9 @@ export const api = {
     const response = await editorFetch(`${API_ROOT}/images/${encodeURIComponent(hash)}`, { signal });
     if (!response.ok) throw new ApiError(response.status, 'IMAGE', '图片尚未同步或不存在');
     return response.blob();
+  },
+  prefabs(signal: AbortSignal): Promise<import('./prefabBinding').PrefabCatalog> {
+    return request('GET', API_ROOT + '/prefabs', undefined, signal);
   },
   entities(query: string, page: number, source: string, category: string, signal: AbortSignal): Promise<EntityCatalogPage> {
     const params = new URLSearchParams({ query, page: String(page), source, category });

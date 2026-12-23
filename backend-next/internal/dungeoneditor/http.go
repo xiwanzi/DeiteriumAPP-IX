@@ -37,6 +37,7 @@ func (r *Runtime) Register(mux *http.ServeMux, requireAdmin AuthFunc) {
 	// Admin console dungeon editor endpoints (all require platform.admin + CSRF on mutations)
 	const root = "/api/v1/admin/dungeon-editor"
 	mux.HandleFunc("GET "+root+"/connection", admin(r.handleConnection))
+	mux.HandleFunc("GET "+root+"/prefabs", admin(r.handleCatalog("prefabs")))
 	mux.HandleFunc("GET "+root+"/entities", admin(r.handleCatalog("entities")))
 	mux.HandleFunc("GET "+root+"/entities/status", admin(r.handleCatalog("entities/status")))
 	mux.HandleFunc("GET "+root+"/entities/lookup", admin(r.handleCatalog("entities/lookup")))

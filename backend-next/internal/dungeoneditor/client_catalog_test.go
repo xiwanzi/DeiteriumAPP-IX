@@ -78,6 +78,66 @@ func TestClientCatalogUsesCreativeTabsAndNativePreviews(t *testing.T) {
 	if compatible.Total != 1 || compatible.Guns[0].Name != "示例枪" {
 		t.Fatalf("compatibility: %+v", compatible)
 	}
+
+	// Verify bundled Deuterium-MMO-VFX entities load with static previews & anatomy parts
+	hulk, ok := catalog.Entity("deuterium_mmo_vfx:automaton_hulk")
+	if !ok || hulk.Name != "浩克重甲" || hulk.PreviewSource != "static" || len(hulk.AnatomyParts) < 8 {
+		t.Fatalf("unexpected deuterium VFX entity: %+v", hulk)
+	}
+	verifyIcon(t, hulk.Preview)
+	previews := 0
+	for id, entry := range catalog.entities {
+		if strings.HasPrefix(id, "deuterium_mmo_vfx:") && entry.PreviewSource == "static" {
+			pixels, err := base64.StdEncoding.DecodeString(entry.Preview)
+			if err != nil {
+				t.Fatalf("%s: invalid raw base64: %v", id, err)
+			}
+			if _, err := png.Decode(bytes.NewReader(pixels)); err != nil {
+				t.Fatalf("%s: invalid PNG: %v", id, err)
+			}
+			previews++
+		}
+	}
+	if previews < 16 {
+		t.Fatalf("expected at least 16 static machine previews, got %d", previews)
+	}
+	if len(hulk.DefaultDamageTypes) == 0 {
+		t.Fatalf("expected defaultDamageTypes on automaton_hulk")
+	}
+	vfxPage := catalog.Entities("deuterium_mmo_vfx:", "mods", "monster", 0)
+	if vfxPage.Total < 16 {
+		t.Fatalf("expected 16 bundled deuterium_mmo_vfx entities, got %d", vfxPage.Total)
+	}
+}
+
+func TestDynamicMachineRigMergesNewAnatomyParts(t *testing.T) {
+	root := t.TempDir()
+	client := filepath.Join(root, "client.jar")
+	writeAtlasFixture(t, client, map[string][]byte{
+		"data/deuterium_mmo_vfx/machine_rigs/cyborg_assault_walker.json": []byte(`{"bounds":{"HEAD":[0,0,0,1,1,1],"EXTRA_TURRET":[0,0,0,2,2,2]}}`),
+	})
+	atlas, err := OpenAtlas([]string{client})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer atlas.Close()
+	catalog, err := OpenClientCatalog(atlas, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	walker, ok := catalog.Entity("deuterium_mmo_vfx:cyborg_assault_walker")
+	if !ok {
+		t.Fatalf("missing cyborg_assault_walker")
+	}
+	foundExtra := false
+	for _, p := range walker.AnatomyParts {
+		if p.ID == "extra_turret" {
+			foundExtra = true
+		}
+	}
+	if !foundExtra {
+		t.Fatalf("expected dynamically merged part extra_turret, got %+v", walker.AnatomyParts)
+	}
 }
 
 func verifyIcon(t *testing.T, data string) {
