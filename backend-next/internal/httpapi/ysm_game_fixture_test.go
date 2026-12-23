@@ -3,7 +3,6 @@
 package httpapi
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -20,20 +19,23 @@ func TestYSMGameIdentityFixture(t *testing.T) {
 	if output == "" {
 		t.Skip("set DEUTERIUM_YSM_GAME_FIXTURE for isolated game acceptance")
 	}
-	f := newSocialFixtureV2(t)
-	ctx := context.Background()
-	profiles := map[string]string{"Alice": "84ddf7da-d05a-3328-9274-dd39efd46873", "Bob": "ac3afbae-0d9d-32b0-828a-26b5b71a499f"}
-	// UUIDs are synthetic fixture identities, not production Mojang claims.
+	f := mailSupportFixture(t)
+	// OfflinePlayer UUIDs on a loopback test server. Bob only registered on the
+	// website and never signed in to the community. Alice is a bound admin.
+	profiles := map[string]string{"Alice": "10920508-d5d8-3eed-93d2-92f193afe7d7", "Bob": "faa5dca3-c3d4-354b-ae1b-dde9e5a14b3b"}
 	for name, profile := range profiles {
-		if _, err := f.store.DB.Exec("UPDATE identities SET server_uuid=?,game_verified=TRUE WHERE id=?", profile, f.users[name].ID); err != nil {
+		bound := name == "Alice"
+		if _, err := f.store.DB.Exec("UPDATE identities SET profile_uuid=?,server_uuid=IF(?,?,NULL),game_verified=? WHERE id=?", profile, bound, profile, bound, f.users[name].ID); err != nil {
 			t.Fatal(err)
 		}
 	}
-	secret := identity.Secret()
-	f.app.Config.YSMIdentityTokenSHA256 = store.Digest([]byte(secret))
-	if err := f.store.Grant(ctx, f.users["Alice"].ID, "platform.admin"); err != nil {
+	profiles["Rookie"] = "b2e9c5ef-d176-329f-a3c1-86cc82c0d59d"
+	registerYSMProfile(t, f, "Rookie", profiles["Rookie"])
+	if _, err := f.store.DB.Exec("DELETE FROM identity_sessions"); err != nil {
 		t.Fatal(err)
 	}
+	secret := identity.Secret()
+	f.app.Config.YSMIdentityTokenSHA256 = store.Digest([]byte(secret))
 	var schema string
 	if err := f.store.DB.QueryRow("SELECT DATABASE()").Scan(&schema); err != nil {
 		t.Fatal(err)
