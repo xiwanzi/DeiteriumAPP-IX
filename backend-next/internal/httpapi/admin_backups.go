@@ -227,7 +227,8 @@ func (s *Server) backupPlayerSnapshots(w http.ResponseWriter, r *http.Request) {
 	if domain == "mek" {
 		notice = "MEK 玩家背包仅随文件备份保护，在线恢复关闭。"
 	}
-	v2Success(w, r, map[string]any{"players": players, "domainNotice": notice})
+	gate := domain == "survival" && s.Store.BackupGate(r.Context(), "domain:survival") == nil && !playerRecoveryBusy()
+	v2Success(w, r, map[string]any{"players": players, "domainNotice": notice, "canRestore": gate})
 }
 
 func (s *Server) backupInspectPlayer(w http.ResponseWriter, r *http.Request) {
@@ -262,6 +263,11 @@ func (s *Server) backupInspectPlayer(w http.ResponseWriter, r *http.Request) {
 		ActorName: actor.User.GameID, Player: snap.PlayerUUID, Name: snap.PlayerName, Domain: snap.Domain,
 		Node: operator.ServerID, Snapshot: snap.ID, Reason: "游戏内只读核查", Stage: "COMMAND_RETURNED", Receipt: command}
 	pushed := false
+	var preview struct {
+		Data struct {
+			Slots []string `json:"slots"`
+		} `json:"data"`
+	}
 	if operator.Online && survivalBackupNode(operator.ServerID) {
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
@@ -271,13 +277,16 @@ func (s *Server) backupInspectPlayer(w http.ResponseWriter, r *http.Request) {
 		pushed = callErr == nil && op.State == "COMPLETED"
 		if pushed {
 			audit.Stage = "PUSHED_TO_GM"
+			if json.Unmarshal(op.Result, &preview) != nil || len(preview.Data.Slots) != 68 {
+				preview.Data.Slots = nil
+			}
 		}
 	}
 	if err = s.Store.WriteBackupInspect(r.Context(), audit); err != nil {
 		backupFail(w, r, err)
 		return
 	}
-	v2Success(w, r, map[string]any{"command": command, "pushed": pushed})
+	v2Success(w, r, map[string]any{"command": command, "pushed": pushed, "slots": preview.Data.Slots})
 }
 
 func (s *Server) backupRestorePlayer(w http.ResponseWriter, r *http.Request) {
@@ -314,6 +323,10 @@ func (s *Server) backupRestorePlayer(w http.ResponseWriter, r *http.Request) {
 	}
 	if operator.Online && !survivalBackupNode(operator.ServerID) {
 		failure(w, r, 409, "PLAYER_NOT_IN_SURVIVAL", "玩家当前所在节点不属于生存域。")
+		return
+	}
+	if playerRecoveryBusy() {
+		failure(w, r, 409, "RECOVERY_BUSY", "正在维护或恢复世界，请稍后核对。")
 		return
 	}
 	if err = s.Store.BackupGate(r.Context(), "domain:survival"); err != nil {

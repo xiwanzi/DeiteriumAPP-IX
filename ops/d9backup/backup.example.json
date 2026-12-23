@@ -1,0 +1,15 @@
+{
+  "root": "E:\\D9Backup",
+  "kopia": "C:\\D9Tools\\kopia.exe",
+  "python": "C:\\Program Files\\python\\python.exe",
+  "identity": "C:\\D9Tools\\ssh\\collector",
+  "knownHosts": "C:\\D9Tools\\known_hosts",
+  "game": "d9export@192.168.50.5",
+  "linux": "d9export@47.103.99.34",
+  "reserveGiB": 64,
+  "allowStop": false,
+  "restoreTargets": [],
+  "gameRecovery": "",
+  "linuxRecovery": "",
+  "restoreConfigs": []
+}

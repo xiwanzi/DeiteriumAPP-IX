@@ -1,0 +1,59 @@
+/* The continuous version is always opt-in. The control stays in the
+   existing masthead rather than covering the moving picture. */
+.quiet #oneTake,.quiet #tourStart{display:none}
+#oneTake{gap:.72em;min-width:2.2em;color:inherit;align-self:center}
+.lensIcon{width:1.4em;aspect-ratio:1;display:grid;place-items:center;border:1.4px solid currentColor;border-radius:50%;transition:color .3s,scale .3s}
+.lensIcon svg{font-size:.684em;margin-left:.11em}
+[aria-pressed=true]>.lensIcon svg{margin-left:0;font-size:.6em}
+.tourLabel{font-size:clamp(12px,.9vw,18px);font-weight:610;letter-spacing:.055em;white-space:nowrap}
+#oneTake:hover .lensIcon{scale:1.12}
+#oneTake[aria-pressed=true],#oneTake:hover{color:var(--y)}
+.day #oneTake[aria-pressed=true],.day #oneTake:hover{color:#796300}
+.menuPlate img[src*="reconstruction"]{object-position:77% center}
+.menuPlate img[src*="arena-team"]{object-position:70% center}
+.menuPlate .menuMovie{position:absolute;bottom:8%;left:11%;z-index:2;text-shadow:0 2px 11px #000}
+#inside .menuPlate .menuMovie .eyebrow{position:static;letter-spacing:.1em;max-width:100%;white-space:nowrap;margin:0}
+#top .mini{white-space:nowrap}
+#top{column-gap:min(2.8vw,45px)}
+@media(max-width:420px){
+  #top .mini{padding-inline:.82em;letter-spacing:0;flex:none}
+  #inside .menuPlate .menuMovie .eyebrow{font-size:9px}
+}
+#tourStart{display:flex;align-items:center;text-align:left;gap:1.02em;font-weight:760;font-size:clamp(22px,1.87vw,41px);margin-top:.85em;text-shadow:inherit;letter-spacing:.033em}
+#tourStart .playRing{width:2.46em;height:2.46em;background:#02040940;border-color:#ffffffac}
+#tourStart .playRing svg{width:29%;height:29%}
+#tourStart:hover .playRing{color:var(--ink);background:var(--y);border-color:var(--y)}
+#tourStart small{display:block;font-size:.512em;letter-spacing:.074em;font-weight:510;margin-top:.42em}
+.touring #crossing a,.touring .launchCue{visibility:hidden}
+@media(min-width:1211px) and (max-width:1520px){
+  .utilities:has(.handle:not([hidden])){gap:1.04vw}
+  .utilities:has(.handle:not([hidden])) .tourLabel{display:none}
+}
+@media(max-width:760px){
+  .menuPlate .menuMovie{bottom:14%;left:var(--g)}
+  #tourStart{font-size:19px;gap:.81em}
+  #tourStart .playRing{width:2.32em;height:2.32em}
+  #tourStart small{font-size:11px;margin-top:.36em}
+  #oneTake{height:42px;min-width:2.13em;gap:.45em}
+  #top .tourLabel{font-size:clamp(10.5px,2.82vw,12px);letter-spacing:.012em}
+  .lensIcon{width:1.38em}
+  #top .utilities{gap:1.96vw}
+}
+@media(min-width:375px) and (max-width:414px){
+  #top .brand{font-size:clamp(10px,calc(4vw - 5px),11px);letter-spacing:.071em}
+  #top .brand img{margin-right:.62em}
+  #oneTake{gap:.38em}
+  #top .mini{min-width:5em}
+}
+@media(max-width:374px){
+  .tourLabel{display:none}
+}
+@media(max-width:371px){
+  #top .utilities{gap:1.29vw}
+  #top .brand{font-size:3.12vw}
+  #top .brand img{margin-right:.64em}
+}
+@media(max-height:530px) and (orientation:landscape){
+  .menuPlate .menuMovie{bottom:9%}
+  #tourStart{font-size:18px}
+}

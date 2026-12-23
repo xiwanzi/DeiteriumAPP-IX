@@ -1,0 +1,14 @@
+{
+  "role": "linux",
+  "root": "/var/lib/deuterium/restore",
+  "reserveGiB": 2,
+  "targets": [],
+  "database": {
+    "defaultsFile": "/etc/deuterium-restore/client.cnf",
+    "client": "/usr/bin/mariadb",
+    "dump": "/usr/bin/mariadb-dump",
+    "port": 3306,
+    "identity": "REPLACE_WITH_HOSTNAME:SERVER_ID/3306/VERSION",
+    "businessTables": []
+  }
+}

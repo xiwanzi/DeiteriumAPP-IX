@@ -1,0 +1,20 @@
+{
+  "name": "deuterium-ix-preregistration",
+  "private": true,
+  "version": "7.0.0",
+  "scripts": {
+    "start": "node serve.mjs",
+    "start:original": "node serve.mjs 4323 --original",
+    "build": "node source/build.cjs",
+    "build:web": "node source/build.cjs && node source/pack-web.cjs",
+    "check:web": "node source/build.cjs --check && node source/pack-web.cjs --check && node source/tests/integrity.cjs --web",
+    "check": "node source/build.cjs --check",
+    "test": "node source/tests/run.cjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

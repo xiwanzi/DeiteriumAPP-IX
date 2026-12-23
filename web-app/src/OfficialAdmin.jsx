@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Plus, Upload, ArrowUp, ArrowDown, Trash2, Search, X, RefreshCw } from "lucide-react";
 import CoreAdmin from "./CoreAdmin.jsx";
-import BackupManagement from "./BackupManagement.jsx";
+import BackupManagement, {BackupNotice} from "./BackupManagement.jsx";
 import { Badge, Button, Empty, Field, Modal, PageHead } from "./components.jsx";
 import { ContentBlocks } from "./RemoteCollection.jsx";
 import { id } from "./format.js";
@@ -19,6 +19,7 @@ import KeybindingManagement from "./KeybindingManagement.jsx";
 import TitleManagement from "./TitleManagement.jsx";
 import SupplyManagement from "./SupplyManagement.jsx";
 import PassManagement from "./PassManagement.jsx";
+import ReservationManagement from "./ReservationManagement.jsx";
 import ShopManagement from "./ShopManagement.jsx";
 import DungeonEditorManagement from "./DungeonEditorManagement.jsx";
 import ImageReview from "./ImageReview.jsx";
@@ -55,6 +56,7 @@ export default function OfficialAdmin({
     ...(all
       ? [
           "补给管理",
+          "公测预约",
           "协议通行证",
           "采购中心",
           "副本编辑器",
@@ -89,6 +91,7 @@ export default function OfficialAdmin({
   const requested = {
     overview: "工作台总览",
     supply: "补给管理",
+    reservation: "公测预约",
     pass: "协议通行证",
     shop: "采购中心",
     dungeons: "副本编辑器",
@@ -129,6 +132,7 @@ export default function OfficialAdmin({
             </Button>
           </div>
         )}
+      {tab === "工作台总览" && (all || permissions.includes("backup.read")) && <BackupNotice client={client}/>}
       {tab === "工作台总览" ? (
         <AdminOverview
           user={user}
@@ -141,6 +145,8 @@ export default function OfficialAdmin({
           recentPaths={recentPaths}
           onOpenPalette={onOpenPalette}
         />
+      ) : tab === "公测预约" ? (
+        <ReservationManagement client={client} />
       ) : tab === "补给管理" ? (
         <SupplyManagement client={client} user={user} />
       ) : tab === "协议通行证" ? (

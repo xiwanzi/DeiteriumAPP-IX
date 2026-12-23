@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>备份与恢复 · 隔离预览</title>
+<style>
+  body {margin:0;background:#f5f7fa;color:#1c2026;font-family:"Microsoft YaHei",sans-serif}
+  :root[data-theme="dark"] body {background:#111419;color:#f1f5fc;color-scheme:dark}
+  .demo {max-width:1200px;margin:auto;padding:0 clamp(12px,3vw,40px) 26px}
+  .demo-bar {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;padding:17px 0 25px}
+  .demo-bar>span {opacity:.8}
+  .demo-bar>div {white-space:nowrap}
+  @media(max-width:520px){.demo-bar{flex-wrap:wrap;padding-bottom:14px}}
+  .demo-bar button {color:inherit;font:inherit;border-radius:6px;border:1px solid #8491a363;background:none;cursor:pointer;padding:5px 9px;flex:none}
+</style>
+<div class="demo">
+  <div class="demo-bar"><span>隔离预览 · 示例数据 · 不连接正式服</span>
+    <div><button id="simulate">模拟背包恢复</button> <button id="theme">深色模式</button></div>
+  </div>
+  <div id="root" class="management-shell"></div>
+</div>
+<script type="module" src="./daily.jsx"></script>
+</html>

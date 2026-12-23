@@ -24,3 +24,10 @@
 .dl-release-assurance svg { flex-shrink:0; margin-top:2px; }
 .dl-upload-progress > span { display:flex; align-items:center; gap:8px; }
 @media(max-width:650px) { .dl-application-hero { align-items:flex-start; flex-direction:column; padding:24px; }.dl-application-current { text-align:left; }.dl-application-identity > img { width:52px; height:52px; }.dl-application-identity h2 { font-size:22px; } }
+
+.dl-mod-policy .dl-card-heading {flex-wrap:wrap}
+.dl-mod-versions {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px}
+.dl-mod-policy .dl-mod-versions .field {margin-top:0}
+.dl-mod-policy .dl-inline-fields, .dl-mod-versions {margin-top:14px; align-items:center}
+.dl-mod-policy .dl-install-receipt {max-height:240px; overflow:auto; overflow-wrap:anywhere; margin-bottom:18px}
+@media(max-width:650px){.dl-mod-versions {grid-template-columns:1fr}}

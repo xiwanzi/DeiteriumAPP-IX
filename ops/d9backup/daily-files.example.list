@@ -1,0 +1,8 @@
+etc/deuterium/config.json
+etc/deuterium/backend.env
+etc/deuterium/launcher.env
+opt/deuterium/current/deuterium
+var/www/deuterium/current/index.html
+var/www/deuterium/current/web-config.json
+var/www/deuterium/current/assets
+var/lib/mcpatch/public/index.json

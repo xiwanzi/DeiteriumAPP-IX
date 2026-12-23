@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	mods "github.com/xiwanzi/DeuteriumAPP/backend-next/internal/launchermods"
 )
 
 type DesktopLauncherDocument struct {
@@ -273,7 +275,7 @@ func (s *Store) BeginDesktopSync(ctx context.Context, actor, request string) (js
 	})
 }
 
-func (s *Store) FinishDesktopSync(ctx context.Context, id, state, message string, index []byte) error {
+func (s *Store) FinishDesktopSync(ctx context.Context, id, state, message string, index []byte, manifest *mods.Manifest) error {
 	if state != "SUCCEEDED" && state != "FAILED" {
 		return ErrSocialInvalid
 	}
@@ -291,6 +293,14 @@ func (s *Store) FinishDesktopSync(ctx context.Context, id, state, message string
 	}
 	if current != "RUNNING" {
 		return nil
+	}
+	if state == "SUCCEEDED" {
+		if manifest == nil {
+			return ErrSocialInvalid
+		}
+		if err = saveModManifest(ctx, tx, manifest); err != nil {
+			return err
+		}
 	}
 	if _, err = tx.ExecContext(ctx, "UPDATE desktop_launcher_settings SET published_index=? WHERE id=1 AND ?='SUCCEEDED'", string(index), state); err != nil {
 		return err

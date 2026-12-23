@@ -1,0 +1,21 @@
+.ix-reservations{display:grid;gap:18px;min-width:0;--ix-line:var(--adm-border,var(--line));--ix-surface:var(--adm-surface,var(--surface));font-variant-numeric:tabular-nums}
+.ix-reservations .ix-stats,.ix-reservations .ix-levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}
+.ix-reservations .ix-stats>div,.ix-reservations .ix-record{background:var(--ix-surface);border:1px solid var(--ix-line);border-radius:14px;padding:18px;min-width:0}
+.ix-reservations .ix-stats span,.ix-reservations form,.ix-reservations footer,.ix-reservations header{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.ix-reservations .ix-stats strong{display:block;font-size:30px;margin:6px 0}
+.ix-reservations small,.ix-reservations header span{font-size:13px;opacity:.76}
+.ix-reservations header{justify-content:space-between;margin-bottom:14px}
+.ix-reservations h2{margin:0;font-size:18px}
+.ix-reservations .ix-levels{grid-template-columns:repeat(auto-fit,minmax(min(115px,100%),1fr))}
+.ix-reservations .ix-levels>div{display:flex;flex-direction:column;gap:7px;border-top:3px solid var(--ix-line);padding-top:10px;font-size:13px}
+.ix-reservations .ix-levels>div[data-hit="true"]{border-color:#26a278}
+.ix-reservations .ix-levels b{font-size:17px}
+.ix-reservations .ix-levels small{margin-top:auto}
+.ix-reservations details{margin-top:18px;border-top:1px solid var(--ix-line);padding-top:14px;font-size:14px}
+.ix-reservations summary{cursor:pointer}
+.ix-reservations input{min-width:0;flex:1 1 150px;padding:9px 12px;border:1px solid var(--ix-line);color:inherit;background:var(--ix-surface);border-radius:9px}
+.ix-reservations .ix-table{overflow:auto}
+.ix-reservations table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px}
+.ix-reservations th,.ix-reservations td{text-align:left;padding:12px;border-bottom:1px solid var(--ix-line)}
+.ix-reservations footer{justify-content:flex-end;margin-top:15px}
+.ix-reservations [role="alert"]{color:#d66242}

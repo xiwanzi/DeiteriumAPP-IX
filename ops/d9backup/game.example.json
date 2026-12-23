@@ -1,0 +1,27 @@
+{
+  "python":"C:\\D9Tools\\venv\\Scripts\\python.exe",
+  "nodes":{
+    "login":"E:\\Deuterium_IX\\servers\\Deuterium_Login",
+    "amiya":"E:\\Deuterium_IX\\servers\\Deuterium_Amiya",
+    "odyssey":"E:\\Deuterium_IX\\servers\\Deuterium_Odyssey",
+    "mek":"E:\\Deuterium_IX\\servers\\Deuterium_MEK",
+    "velocity":"E:\\Deuterium_IX\\servers\\velocity"
+  },
+  "database":{
+    "client":"C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysql.exe",
+    "dump":"C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysqldump.exe",
+    "host":"127.0.0.1","port":3306,"version":"8.0.45",
+    "defaultsFile":"C:\\D9Private\\mysql.cnf",
+    "instanceUUID":"REPLACE_WITH_APPROVED_SERVER_UUID",
+    "sources":[
+      {"role":"sync","file":"plugins/YouerModSync/config.yml","modePath":"database.type","hostPath":"database.host","portPath":"database.port","schemaPath":"database.database"},
+      {"role":"xconomy","file":"plugins/XConomy/database.yml","modePath":"Settings.storage-type","hostPath":"MySQL.host","portPath":"MySQL.port","schemaPath":"MySQL.database"},
+      {"role":"core","file":"plugins/DeuteriumCore/config.yml","modePath":"storage.kind","hostPath":"storage.mysql.host","portPath":"storage.mysql.port","schemaPath":"storage.mysql.database"},
+      {"role":"mail","file":"plugins/DeuteriumMail/config.yml","modePath":"storage.type","hostPath":"storage.mysql.url","portPath":"storage.mysql.url","schemaPath":"storage.mysql.url"}
+    ]
+  },
+  "panel":{"url":"https://REPLACE_WITH_TRUSTED_PANEL","keyFile":"C:\\D9Private\\panel.key","daemon":"REPLACE","ids":{"login":"","amiya":"","odyssey":"","mek":""}},
+  "playerRoot":"E:\\Deuterium_IX\\backups\\player-inventory-v24",
+  "pendingDirs":[],
+  "skipMaps":[]
+}

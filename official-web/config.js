@@ -1,0 +1,20 @@
+// 官网入口配置。未开放的入口留空；图文馆、社区及随身 APP 统一提示“暂未开放”。
+window.SITE_CONFIG = {
+  wikiUrl: '',
+  communityUrl: '',
+  appUrl: '',
+  qqUrl: 'https://qm.qq.com/q/KXEjTov8cc',
+  minecraftPurchaseUrl: 'https://www.minecraft.net/zh-hans/store/minecraft-java-bedrock-edition-pc',
+  // 后续填写准入申请页和工单页；首页与 FAQ 共用这些入口。
+  admissionUrl: '',
+  supportUrl: 'https://help.deuteriumix.com/',
+  // 世界观“更多情报”按钮的目标地址，后续填写。
+  worldInfoUrl: '',
+  // 页脚法律文档入口，页面准备好后填写。
+  privacyUrl: '/privacy/',
+  termsUrl: '/terms/',
+  // 以下待开服后填写
+  serverAddress: '',
+  launcherUrl: '',
+  mapUrl: ''
+};

@@ -25,6 +25,7 @@ import {
   Layers,
   Map,
   HardDrive,
+  CalendarCheck,
 } from "lucide-react";
 
 const ADMIN_DOMAINS = [
@@ -93,6 +94,15 @@ const ADMIN_DOMAINS = [
           all ||
           !p.includes("support.manage") ||
           p.some((x) => ["store.manage", "store.members.manage", "commerce.manage"].includes(x)),
+      },
+      {
+        to: "/admin?section=reservation",
+        section: "reservation",
+        label: "公测预约",
+        shortDesc: "管理预约开放状态、里程碑与好友小队",
+        icon: CalendarCheck,
+        keywords: ["reservation", "reserve", "yuyue", "gongce", "小队", "邀请", "里程碑"],
+        allow: (all) => all,
       },
       {
         to: "/admin?section=supply",
@@ -248,7 +258,7 @@ const ADMIN_DOMAINS = [
         to: "/admin?section=backups",
         section: "backups",
         label: "灾备与回档",
-        shortDesc: "监控双机与 S3 备份水位，执行玩家背包、地图与全服回档",
+        shortDesc: "自动备份、立即备份，核对可恢复时间与缺项",
         icon: HardDrive,
         keywords: ["backup", "rollback", "restore", "snapshot", "zb", "bf", "hd", "zaibei", "beifen", "huidang", "灾备", "备份", "回档", "背包", "地图", "快照"],
         allow: (all, p) =>
@@ -310,6 +320,7 @@ export function adminNavigation(permissions = []) {
     ...(all ? [["/admin?section=support", "工单系统", Ticket]] : []),
     ...(all ? [["/admin?section=image-review", "图片审核", ScanEye]] : []),
     ["/merchant", "商店管理", Store],
+    ...(all ? [["/admin?section=reservation", "公测预约", CalendarCheck]] : []),
     ...(all ? [["/admin?section=supply", "补给管理", Boxes]] : []),
     ...(all ? [["/admin?section=pass", "协议通行证", Award]] : []),
     ...(all ? [["/admin?section=shop", "采购中心", ShoppingBag]] : []),

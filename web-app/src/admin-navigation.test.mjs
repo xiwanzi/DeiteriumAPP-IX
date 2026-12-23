@@ -8,19 +8,23 @@ import {
   matchAdminSearch,
 } from "./admin-navigation.js";
 
-test("platform admin receives all 22 modules grouped into 5 operational domains plus overview", () => {
+test("platform admin receives all 23 modules grouped into 5 operational domains plus overview", () => {
   const { groups, flatItems, hasOverview, supportOnly } = adminNavigationGroups(["platform.admin"]);
   assert.equal(supportOnly, false);
   assert.equal(hasOverview, true);
   assert.equal(groups.length, 5);
-  assert.equal(flatItems.length, 22);
-  assert.equal(adminNavigation(["platform.admin"]).length, 22);
+  assert.equal(flatItems.length, 23);
+  assert.equal(adminNavigation(["platform.admin"]).length, 23);
   // Every flat adminNavigation path appears in grouped navigation
   const groupedPaths = new Set(flatItems.map((i) => i.to));
   for (const [to] of adminNavigation(["platform.admin"])) {
     assert.equal(groupedPaths.has(to), true, `Missing ${to} in grouped navigation`);
   }
   const pass = flatItems.find((i) => i.section === "pass");
+  const reservations = flatItems.find((i) => i.section === "reservation");
+  assert.equal(reservations?.groupId, "commerce");
+  assert.equal(matchAdminSearch(reservations, "yuyue"), true);
+  assert.equal(adminNavigationGroups(["support.manage"]).flatItems.some(i => i.section === "reservation"), false);
   assert.equal(pass?.label, "协议通行证");
   assert.equal(pass?.groupId, "commerce");
   assert.equal(matchAdminSearch(pass, "txz"), true);

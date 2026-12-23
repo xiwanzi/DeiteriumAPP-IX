@@ -12,3 +12,8 @@ gradlew text eol=lf
 *.wav binary
 *.mp3 binary
 *.jar binary
+# Build the 2026-12-16 release from exact source bytes on Windows and Linux.
+/preregistration-preview-v7/source/** text eol=lf
+/preregistration-preview-v7/source/mobile.css whitespace=-blank-at-eol
+/official-web/** text=auto eol=lf
+/official-web/assets/fonts/*.woff binary

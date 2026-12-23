@@ -18,6 +18,9 @@ import (
 )
 
 func unverifiedAccountRoute(r *http.Request) bool {
+	if reservationPlayerRoute(r.Method, r.URL.Path) {
+		return true
+	}
 	if r.Method == "POST" && r.URL.Path == "/api/v1/account/game-profile" {
 		return true
 	}

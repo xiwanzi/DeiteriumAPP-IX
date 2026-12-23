@@ -46,6 +46,87 @@ public final class DeuteriumGateway {
     private final AtomicBoolean polling=new AtomicBoolean();
     private final String instance=UUID.randomUUID().toString();
     private volatile boolean ready;
+    private volatile long blockedUntil;
+    private String lastMarker="";
+    // Restores, unlike timed backups, stay closed across a restart until explicit release.
+    private volatile int restoringPort=-1;
+    private String recoveryToken="";
+    boolean closedForBackup(){ return restoringPort==0 || System.currentTimeMillis()/1000 < blockedUntil; }
+    boolean blocked(RegisteredServer server) {
+        return closedForBackup() || (restoringPort>0 && server.getServerInfo().getAddress().getPort()==restoringPort);
+    }
+    void readRecovery(){
+        Path file=directory.resolve("d9-recovery");
+        try {
+            if(Files.notExists(file))return;
+            if(!Files.isRegularFile(file)||Files.size(file)>100)throw new IllegalStateException();
+            String[] parts=Files.readString(file).trim().split(" ");
+            if(parts.length!=2||!parts[1].matches("[0-9a-f]{32}"))throw new IllegalArgumentException();
+            if(parts[1].equals(recoveryToken))return;
+            int port=switch(parts[0]){
+                case "cluster" -> 0;
+                case "open" -> -1;
+                case "amiya" -> 25566;
+                case "odyssey" -> 25567;
+                case "login" -> 25565;
+                case "mek" -> 25572;
+                default -> throw new IllegalArgumentException();
+            };
+            if(port>0 && proxy.getAllServers().stream().noneMatch(server -> server.getServerInfo().getAddress().getPort()==port)){
+                restoringPort=0;
+                recoveryToken="";
+                return;
+            }
+            restoringPort=port;
+            Files.writeString(directory.resolve("d9-recovery-accepted"),parts[1]);
+            recoveryToken=parts[1];
+        } catch(Exception error) {
+            restoringPort=0;
+            recoveryToken="";
+            warn("Invalid recovery marker, waiting for operator");
+        }
+    }
+    private void maintenance() { readRecovery(); readMaintenance(java.time.Instant.now()); }
+
+    void readMaintenance(java.time.Instant instant) {
+        var marker=directory.resolve("d9-maintenance");
+        try {
+            if(!Files.isRegularFile(marker)||Files.size(marker)>128)return;
+            String[] p=Files.readString(marker).trim().split(" ");
+            if(p.length!=3||p[2].equals(lastMarker)||!p[2].matches("[0-9a-f]{32}"))return;
+            long end=Long.parseLong(p[1]), now=instant.getEpochSecond();
+            if(end<=now||end>now+1810)return;
+            switch(p[0]){
+                case "probe" -> {if(closedForBackup())return;}
+                case "open" -> blockedUntil=0;
+                case "hold" -> blockedUntil=end;
+                case "daily" -> {
+                    var t=instant.atOffset(java.time.ZoneOffset.ofHours(8));
+                    var accepted=directory.resolve("d9-accepted");
+                    // A restart must resume an acknowledged window, even after 06:00.
+                    // Never issue the disconnect twice or accept a new late request.
+                    if(Files.isRegularFile(accepted) && p[2].equals(Files.readString(accepted).trim())){
+                        blockedUntil=end;
+                        lastMarker=p[2];
+                        return;
+                    }
+                    if(t.getHour()!=6||t.getMinute()!=0)return;
+                    blockedUntil=end;
+                    for(Player player:proxy.getAllPlayers())
+                        player.disconnect(Component.text("06:00～06:30 例行维护，正在保存数据。完成后提前开放。"));
+                }
+                default -> {return;}
+            }
+            Files.writeString(directory.resolve("d9-accepted"),p[2]);
+            lastMarker=p[2];
+        } catch(Exception e){warn("Maintenance marker unavailable");}
+    }
+
+    @Subscribe(priority=-110) public void preventTransfer(com.velocitypowered.api.event.player.ServerPreConnectEvent e){
+        var destination=e.getResult().getServer();
+        if(closedForBackup() || destination.filter(this::blocked).isPresent())
+            e.setResult(com.velocitypowered.api.event.player.ServerPreConnectEvent.ServerResult.denied());
+    }
     private volatile long backendSeen;
     private volatile long lastWarning;
     private GatewayConfig config;
@@ -61,7 +142,10 @@ public final class DeuteriumGateway {
             config=gson.fromJson(Files.readString(file),GatewayConfig.class);if(config==null)throw new IllegalStateException("empty config");config.validate();
             if(!proxy.getConfiguration().isOnlineMode())throw new IllegalStateException("Gateway requires Velocity online-mode=true");
             if(proxy.getServer(config.defaultServer).isEmpty())throw new IllegalStateException("Default server is not registered");
-            history=new LastServerStore(directory);client=new GatewayClient(config,worker);ready=true;
+            history=new LastServerStore(directory);client=new GatewayClient(config,worker);
+            maintenance();
+            ready=true;
+            worker.scheduleWithFixedDelay(this::maintenance,0,250,TimeUnit.MILLISECONDS);
             worker.scheduleWithFixedDelay(this::poll,0,5,TimeUnit.SECONDS);
             worker.scheduleWithFixedDelay(this::flush,200,200,TimeUnit.MILLISECONDS);
             proxy.getCommandManager().register(proxy.getCommandManager().metaBuilder("dgate").plugin(this).build(),new SimpleCommand(){
@@ -74,13 +158,13 @@ public final class DeuteriumGateway {
 
     @Subscribe(priority=-100) public void login(LoginEvent event,Continuation continuation){
         if(!event.getResult().isAllowed()){continuation.resume();return;}
-        if(!ready||!logins.tryAcquire()){event.setResult(LoginEvent.ComponentResult.denied(Component.text("通行服务暂不可用，请稍后重试。")));continuation.resume();return;}
+        if(!ready||closedForBackup()||!logins.tryAcquire()){event.setResult(LoginEvent.ComponentResult.denied(Component.text("通行服务暂不可用，请稍后重试。")));continuation.resume();return;}
         latestLogins.put(event.getPlayer().getUniqueId(),event.getPlayer());
         try {
             client.check(event.getPlayer().getUniqueId()).whenComplete((access,error)->{
                 try {
                     if(latestLogins.get(event.getPlayer().getUniqueId())!=event.getPlayer()){event.setResult(LoginEvent.ComponentResult.denied(Component.text("登录连接已更新，请使用最新连接。")));}
-                    else if(error!=null||!ready){event.setResult(LoginEvent.ComponentResult.denied(Component.text("暂时无法核对通行许可，请稍后重试。")));warn("Admission check unavailable");}
+                    else if(error!=null||!ready||closedForBackup()){event.setResult(LoginEvent.ComponentResult.denied(Component.text("暂时无法核对通行许可，请稍后重试。")));warn("Admission check unavailable");}
                     else if(!access.allowed()){event.setResult(LoginEvent.ComponentResult.denied(Component.text(access.message()+"\n申请入口："+config.applicationUrl)));}
                     else if(event.getPlayer().isActive()){sessions.put(event.getPlayer().getUniqueId(),new ReconnectSession(event.getPlayer()));backendSeen=System.currentTimeMillis();}
                 }finally{if(!event.getResult().isAllowed()||!event.getPlayer().isActive())latestLogins.remove(event.getPlayer().getUniqueId(),event.getPlayer());logins.release();continuation.resume();}
@@ -90,10 +174,17 @@ public final class DeuteriumGateway {
     private ReconnectSession session(Player player){ReconnectSession s=sessions.get(player.getUniqueId());return s!=null&&s.connection==player?s:null;}
 
     @Subscribe(priority=-100) public void chooseInitial(PlayerChooseInitialServerEvent event){
-        ReconnectSession session=session(event.getPlayer());if(!ready||session==null){event.setInitialServer(null);return;}
+        ReconnectSession session=session(event.getPlayer());if(!ready||closedForBackup()||session==null){event.setInitialServer(null);return;}
         String remembered=history.get(event.getPlayer().getUniqueId());
         RegisteredServer target=remembered==null?null:proxy.getServer(remembered).orElse(null);
         if(target==null){target=proxy.getServer(config.defaultServer).orElse(null);if(target!=null&&remembered!=null)session.fallback(target.getServerInfo().getName());}
+        if(target!=null && blocked(target)) {
+            target=null;
+            for (String candidate:config.fallbackServers) {
+                var other=proxy.getServer(candidate).orElse(null);
+                if(other!=null && !blocked(other)){target=other;break;}
+            }
+        }
         if(target!=null)session.attempting(target.getServerInfo().getName());event.setInitialServer(target);
     }
 
@@ -115,7 +206,7 @@ public final class DeuteriumGateway {
         String failed=event.getServer().getServerInfo().getName();session.attempting(failed);
         for(String name:config.fallbackServers){
             if(session.attempted(name))continue;
-            RegisteredServer target=proxy.getServer(name).orElse(null);if(target==null)continue;
+            RegisteredServer target=proxy.getServer(name).orElse(null);if(target==null||blocked(target))continue;
             session.fallback(name);
             event.setResult(KickedFromServerEvent.RedirectPlayer.create(target,Component.text("上次游玩的服务器暂时不可用，已为你连接备用服务器。")));
             return;

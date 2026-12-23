@@ -5,7 +5,10 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -18,6 +21,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/xiwanzi/DeuteriumAPP/backend-next/internal/identity"
+	mods "github.com/xiwanzi/DeuteriumAPP/backend-next/internal/launchermods"
 	"github.com/xiwanzi/DeuteriumAPP/backend-next/internal/store"
 )
 
@@ -65,7 +69,7 @@ func TestDesktopLauncherPermissionsDraftPublishAndReplay(t *testing.T) {
 	var run store.DesktopLauncherSync
 	json.Unmarshal(raw, &run)
 	index := []byte(`[{"label":"baseline","filename":"baseline.tar","offset":512,"length":128,"hash":"fixture"}]`)
-	if err = f.store.FinishDesktopSync(ctx, run.ID, "SUCCEEDED", "verified fixture", index); err != nil {
+	if err = f.store.FinishDesktopSync(ctx, run.ID, "SUCCEEDED", "verified fixture", index, &mods.Manifest{Schema: 1, Version: "baseline", Labels: []string{"baseline"}}); err != nil {
 		t.Fatal(err)
 	}
 	input["clientRequestId"] = "publish"
@@ -123,7 +127,13 @@ func TestDesktopLauncherNativeFailureCannotPublishMissingPackages(t *testing.T) 
 	if err := f.store.Grant(ctx, f.users["Alice"].ID, "platform.admin"); err != nil {
 		t.Fatal(err)
 	}
-	index := []byte(`[{"label":"baseline","filename":"baseline.tar","offset":512,"length":128,"hash":"fixture"}]`)
+	jar, _ := base64.StdEncoding.DecodeString("UEsDBBQAAAAAAAAAIQDEgH72IQAAACEAAAAPAAAAZmFicmljLm1vZC5qc29ueyJpZCI6Im9mZmljaWFsIiwidmVyc2lvbiI6IjEuNSJ9UEsBAhQAFAAAAAAAAAAhAMSAfvYhAAAAIQAAAA8AAAAAAAAAAAAAAIABAAAAAGZhYnJpYy5tb2QuanNvblBLBQYAAAAAAQABAD0AAABOAAAAAAA=")
+	meta := []byte(`[{"label":"baseline","changes":[{"operation":"update-file","path":"mods/official.jar","offset":0,"len":161,"hash":"3ee079404a8309a4_0a0d"}]}]`)
+	archive := make([]byte, 1024)
+	copy(archive, jar)
+	copy(archive[512:], meta)
+	index := []byte(fmt.Sprintf(`[{"label":"baseline","filename":"baseline.tar","offset":512,"length":%d,"hash":"fixture"}]`, len(meta)))
+	_, key, _ := ed25519.GenerateKey(nil)
 	var ready atomic.Bool
 	var uploads atomic.Int32
 	native := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -134,8 +144,7 @@ func TestDesktopLauncherNativeFailureCannotPublishMissingPackages(t *testing.T) 
 		case "/public/index.json":
 			w.Write(index)
 		case "/public/baseline.tar":
-			w.Header().Set("Content-Length", "1024")
-			w.WriteHeader(200)
+			http.ServeContent(w, r, "baseline.tar", time.Time{}, bytes.NewReader(archive))
 		case "/api/task/upload":
 			uploads.Add(1)
 			w.Write([]byte("native task response"))
@@ -150,15 +159,14 @@ func TestDesktopLauncherNativeFailureCannotPublishMissingPackages(t *testing.T) 
 			return
 		}
 		if r.URL.Path == "/dlt/baseline.tar" && ready.Load() {
-			w.Header().Set("Content-Length", "1024")
-			w.WriteHeader(200)
+			http.ServeContent(w, r, "baseline.tar", time.Time{}, bytes.NewReader(archive))
 			return
 		}
 		w.WriteHeader(404)
 		w.Write([]byte(`<Error><Code>NoSuchKey</Code></Error>`))
 	}))
 	defer objects.Close()
-	f.app.desktop = &desktopRuntime{nativeURL: native.URL, nativeUser: "admin", nativePassword: "fixture", bucket: "dlt", publicURL: "https://files.example", client: native.Client(),
+	f.app.desktop = &desktopRuntime{modKey: key, nativeURL: native.URL, nativeUser: "admin", nativePassword: "fixture", bucket: "dlt", publicURL: "https://files.example", client: native.Client(),
 		objects: s3.New(s3.Options{Region: "us-east-1", BaseEndpoint: aws.String(objects.URL), UsePathStyle: true, Credentials: credentials.NewStaticCredentialsProvider("fixture", "fixture", "")})}
 	wait := func(state string) {
 		t.Helper()
@@ -195,6 +203,71 @@ func TestDesktopLauncherNativeFailureCannotPublishMissingPackages(t *testing.T) 
 	if err != nil || !bytes.Equal(published, index) {
 		t.Fatal("verified index was not published")
 	}
+	endpoint = "/api/v1/admin/desktop-launcher/mods"
+	f.request(t, "Bob", "GET", endpoint, nil, 403)
+	f.request(t, "Bob", "PUT", endpoint, map[string]any{}, 403)
+	policy, err := f.store.ModPolicy(ctx)
+	if err != nil || policy.Revision != 1 || len(policy.Rules) != 0 {
+		t.Fatalf("initial policy: %v", err)
+	}
+	f.request(t, "Alice", "GET", endpoint, nil, 200)
+	v := store.ModChange{ClientRequestID: "deny-official", ExpectedRevision: 1, Digest: policy.Digest, Rules: []mods.Rule{{Action: "block", Enabled: true, ID: "official", Min: "1.2", Max: "2", Reason: "fixture"}}}
+	if socialDataV2(f.request(t, "Alice", "POST", endpoint, v, 200))["blocked"] != true {
+		t.Fatal("preview missed official")
+	}
+	f.request(t, "Alice", "PUT", endpoint, v, 400)
+	v.ClientRequestID = "add-test"
+	v.Rules[0].ID = "sample_only"
+	for range 2 {
+		f.request(t, "Alice", "PUT", endpoint, v, 200)
+	}
+	v.ClientRequestID = "stale"
+	f.request(t, "Alice", "PUT", endpoint, v, 409)
+	v.ClientRequestID = "restore"
+	v.ExpectedRevision = 2
+	v.Restore = 1
+	f.request(t, "Alice", "PUT", endpoint, v, 200)
+	policy, err = f.store.ModPolicy(ctx)
+	if err != nil || policy.Revision != 3 || len(policy.Rules) != 0 {
+		t.Fatalf("restore: %+v %v", policy, err)
+	}
+	for _, suffix := range []string{"policy", policy.Digest, "release/baseline"} {
+		res, err := http.Get(f.http.URL + "/api/v1/launcher/mods/" + suffix)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if suffix != "policy" && !res.Uncompressed {
+			t.Fatal("manifest was not served with gzip")
+		}
+		var env modEnvelope
+		err = json.NewDecoder(res.Body).Decode(&env)
+		res.Body.Close()
+		kind := "policy"
+		if suffix != kind {
+			kind = "manifest"
+		}
+		if err != nil || !ed25519.Verify(key.Public().(ed25519.PublicKey), append([]byte("DeuteriumIX/mods/v1/"+kind+"\x00"), env.Payload...), env.Signature) {
+			t.Fatal("invalid signature", err)
+		}
+	}
+	if _, err := f.store.DB.Exec("UPDATE launcher_mod_state SET manifest_digest=NULL"); err != nil {
+		t.Fatal(err)
+	}
+	f.app.desktop.syncMu.Lock()
+	f.app.restoreModPublication()
+	imported, err := f.store.ModPolicy(ctx)
+	if err != nil || imported.Digest != policy.Digest || uploads.Load() != 2 {
+		t.Fatal("read-only bootstrap changed release", err)
+	}
+	ready.Store(false)
+	f.request(t, "Alice", "POST", "/api/v1/admin/desktop-launcher/sync", map[string]any{"clientRequestId": "fail-after-release"}, 200)
+	wait("FAILED")
+	latest, err := f.store.DesktopPublishedIndex(ctx)
+	retained, policyErr := f.store.ModPolicy(ctx)
+	if err != nil || policyErr != nil || !bytes.Equal(latest, index) || retained.Digest != policy.Digest || retained.Revision != 3 {
+		t.Fatal("failed upload displaced active release")
+	}
+
 }
 
 func TestDesktopLauncherConcurrentDraftHasOneWinner(t *testing.T) {

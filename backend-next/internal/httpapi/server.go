@@ -29,6 +29,7 @@ import (
 var ErrForbidden = errors.New("forbidden")
 
 type Server struct {
+	reservation          reservationCache
 	backupAgents         backupAgentHub
 	keySecret            []byte
 	OfficialUUIDResolver func(context.Context, string) (store.AdmissionProfile, error)
@@ -100,6 +101,9 @@ func New(s *store.Store, c config.Config) *Server {
 	server.supplyExchangeSlots = make(chan struct{}, 4)
 	go server.supplyWorker()
 	server.initDungeonEditor()
+	if s != nil && s.DB != nil {
+		go server.reservationClock()
+	}
 	return server
 }
 func (s *Server) Close() {
@@ -122,11 +126,13 @@ type requestIDKey struct{}
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.registerBackups(mux)
+	s.registerDaily(mux)
 	s.registerReleasesV2(mux)
 	s.registerAssetsV2(mux)
 	s.registerChatMedia(mux)
 	s.registerGameChat(mux)
 	s.registerChatFriends(mux)
+	s.registerReservation(mux)
 	s.registerKeybindings(mux)
 	s.registerGameTitles(mux)
 	s.registerSupplyAdmin(mux)
@@ -209,6 +215,14 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		if (offlineForSave(r.URL.Path, r.Method) || r.URL.Path == "/bridge/v1/supply/deliveries/finish") && dailyDir() != "" {
+			dailyInFlight.Add(1)
+			defer dailyInFlight.Add(-1)
+		}
+		if offlineForSave(r.URL.Path, r.Method) && activeGate(dailyDir()) != "" {
+			failure(w, r, http.StatusServiceUnavailable, "BACKUP_WINDOW", "正在保存游戏数据，请稍后重试。")
+			return
+		}
 		limited.ServeHTTP(w, r)
 	})
 }

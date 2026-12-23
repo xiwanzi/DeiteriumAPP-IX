@@ -50,6 +50,33 @@ func (s *Server) supplyPlayer(node config.Node, uuid, epoch string) (store.CoreP
 }
 
 func (s *Server) registerSupplyGame(mux *http.ServeMux) {
+	mux.HandleFunc("POST /bridge/v1/supply/deliveries/mail-origins", func(w http.ResponseWriter, r *http.Request) {
+		node, err := s.supplyNode(r)
+		if err != nil {
+			failError(w, r, err)
+			return
+		}
+		var in struct {
+			PlayerUUID   string `json:"playerUuid"`
+			SessionEpoch string `json:"sessionEpoch"`
+			MailID       string `json:"mailId"`
+		}
+		if socialBodyV2(w, r, &in, 1024) != nil {
+			socialFailureV2(w, r, store.ErrSocialInvalid)
+			return
+		}
+		if _, err = s.supplyPlayer(node, in.PlayerUUID, in.SessionEpoch); err != nil {
+			failError(w, r, err)
+			return
+		}
+		origins, err := s.Store.SupplyMailOrigins(r.Context(), node.ID, in.PlayerUUID, in.MailID)
+		if err != nil {
+			catalogFailV2(w, r, err)
+			return
+		}
+		success(w, r, origins)
+	})
+
 	for _, action := range []string{"state", "draw", "reveal-complete", "exchange", "order", "exchange-status", "history", "ledger"} {
 		mux.HandleFunc("POST /bridge/v1/supply/"+action, func(w http.ResponseWriter, r *http.Request) {
 			node, err := s.supplyNode(r)
