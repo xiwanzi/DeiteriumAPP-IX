@@ -31,7 +31,11 @@ export function TemplateInspector(props: Props) {
           onChange={value => onChange(draft => { draft.cleanupSeconds = Math.round(value); })} />
         <NumberField label={content.orchestrationMode === 'OPEN_ZONE' ? '自救次数' : '复活次数'} min={0} max={content.orchestrationMode === 'OPEN_ZONE' ? 1 : 99} value={content.runPolicy?.reviveLimit ?? 0}
           onChange={value => onChange(draft => { draft.runPolicy = { maxPlayers: 1, ...draft.runPolicy, reviveLimit: Math.round(value) }; })} />
-        <Readout label="编排模式" value={content.orchestrationMode || 'STAGE_ROUTES'} />
+        <Readout label="编排模式" value={content.orchestrationMode === 'WAVE_ARENA' ? '波次挑战' : content.orchestrationMode || 'STAGE_ROUTES'} />
+        {content.orchestrationMode === 'WAVE_ARENA' && <>
+          <Readout label="波次" value={String(content.taskGraph?.tasks.length ?? 0)} />
+          <p className="hint">每波使用一个必经清敌任务。四面出敌，每个点放一名敌人，清场后进入下一波。</p>
+        </>}
         <Readout label="Template Bounds" value={bounds ? `${bounds.min.x},${bounds.min.y},${bounds.min.z} → ${bounds.max.x},${bounds.max.y},${bounds.max.z}` : '缺失'} />
         {content.orchestrationMode === 'OPEN_ZONE' ? <Readout label="据点" value={String(content.openZone?.outposts.length ?? 0)} /> : <Readout label="可选任务" value={String(content.taskGraph?.tasks.filter(task => task.optional).length ?? 0)} />}
       </Section>
@@ -122,6 +126,9 @@ export function TemplateInspector(props: Props) {
 }
 
 function CompletionRewardSections({ content, issues, onChange }: Pick<Props, 'content' | 'issues' | 'onChange'>) {
+  if (content.orchestrationMode === 'WAVE_ARENA') return <Section title="通关奖励">
+    <p className="hint">首通和重复通关都发放武器经验卡。数量由战斗配置按难度确定，失败和退出不发放。</p>
+  </Section>;
   const policy = content.completionRewards;
   const next = followup(content);
   const experience = policy?.experience ?? { firstClear: 0, repeatClear: 0, settleOnFailure: false };

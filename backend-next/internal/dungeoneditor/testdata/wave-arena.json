@@ -1,0 +1,20 @@
+{
+  "orchestrationMode": "WAVE_ARENA",
+  "regions": {
+    "template_bounds": {"id":"template_bounds","displayName":"试场","type":"VOLUME","min":{"x":0,"y":0,"z":0},"max":{"x":47,"y":31,"z":47}},
+    "entrance": {"id":"entrance","displayName":"转台","type":"POINT","min":{"x":24,"y":5,"z":24},"max":{"x":24,"y":5,"z":24}},
+    "gate": {"id":"gate","displayName":"北门","type":"POINT","min":{"x":18,"y":5,"z":6},"max":{"x":18,"y":5,"z":6}}
+  },
+  "runPolicy":{"maxPlayers":1,"reviveLimit":1},
+  "timeLimitSeconds":900,
+  "cleanupSeconds":60,
+  "entityPresets":{"trooper":{"id":"trooper","displayName":"步兵","entityType":"deuterium_mmo_vfx:cha_conscript_tier_1"}},
+  "taskGraph":{
+    "start":{"spawnPointRef":"entrance"},
+    "tasks":[{"id":"wave_1","kind":"KILL","guide":"NONE","name":"第一波","count":1}],
+    "edges":[{"from":"$start","to":"wave_1"},{"from":"wave_1","to":"$end"}],
+    "folders":[],"positions":{},
+    "rules":{"wave_1":{"trigger":{"type":"IMMEDIATE"},"completion":{"type":"ALL_EVENT_SPAWNED_ENTITIES_DEAD"},
+      "onStart":[{"type":"SPAWN_ENTITY","entityRef":"trooper","regionRef":"gate","count":1}],"onComplete":[]}}
+  }
+}

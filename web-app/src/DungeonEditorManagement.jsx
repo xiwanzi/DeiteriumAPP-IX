@@ -46,6 +46,7 @@ function modeLabel(mode) {
   if (mode === "ENDLESS") return "无尽模式";
   if (mode === "STAGE_ROUTES") return "阶段副本";
   if (mode === "OPEN_ZONE") return "单人开放战区";
+  if (mode === "WAVE_ARENA") return "波次挑战";
   return mode || "阶段副本";
 }
 
@@ -176,6 +177,7 @@ function DungeonListPage({ client, navigate }) {
       if (filter === "MODIFIED" && !(d.publishedRevision > 0 && d.draftRevision > d.publishedRevision)) return false;
       if (filter === "STAGE_ROUTES" && d.orchestrationMode !== "STAGE_ROUTES") return false;
       if (filter === "OPEN_ZONE" && d.orchestrationMode !== "OPEN_ZONE") return false;
+      if (filter === "WAVE_ARENA" && d.orchestrationMode !== "WAVE_ARENA") return false;
       if (filter === "ENDLESS" && d.orchestrationMode !== "ENDLESS") return false;
       if (!q) return true;
       return `${d.displayName || ""} ${d.id || ""} ${d.sourceNode || ""} ${d.provider || ""} ${modeLabel(d.orchestrationMode)}`
@@ -286,6 +288,7 @@ function DungeonListPage({ client, navigate }) {
               ["MODIFIED", "有未发布修改"],
               ["STAGE_ROUTES", "阶段副本"],
               ["OPEN_ZONE", "单人开放战区"],
+              ["WAVE_ARENA", "波次挑战"],
               ["ENDLESS", "无尽模式"],
             ].map(([key, label]) => (
               <button

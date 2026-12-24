@@ -146,7 +146,7 @@ export function removeTemplateCheckpoint(content: TemplateContent, checkpointId:
 }
 
 export function bindTemplateCheckpoint(content: TemplateContent, checkpointId: string, pointRef: string) {
-  if (checkpointId === INITIAL_CHECKPOINT && ['STAGE_ROUTES', 'OPEN_ZONE'].includes(content.orchestrationMode ?? 'STAGE_ROUTES') && content.taskGraph) {
+  if (checkpointId === INITIAL_CHECKPOINT && ['STAGE_ROUTES', 'OPEN_ZONE', 'WAVE_ARENA'].includes(content.orchestrationMode ?? 'STAGE_ROUTES') && content.taskGraph) {
     content.taskGraph.start = { spawnPointRef: pointRef };
     return;
   }
@@ -165,7 +165,7 @@ export function normalizeContent(value: TemplateContent): TemplateContent {
     normalizeZone(content);
     return content;
   }
-  if ((content.orchestrationMode??'STAGE_ROUTES')==='STAGE_ROUTES') {
+  if (['STAGE_ROUTES', 'WAVE_ARENA'].includes(content.orchestrationMode ?? 'STAGE_ROUTES')) {
     if(!content.taskGraph && (content.stages?.length || content.stageRoutes)) throw Error('服务器未返回迁移后的任务图，请更新中间件');
     content.taskGraph??={tasks:[],edges:[],folders:[],positions:{}};
     // Historical revisions may still use DIALOGUE for books, consoles and other scene objects.

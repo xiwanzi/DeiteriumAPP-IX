@@ -132,7 +132,7 @@ export default function App({ client, initialDungeonId = null, onSelectDungeon, 
   dirtyRef.current = dirty;
   useUnsavedChanges(dirty ? { dirty: true } : { dirty: false }, busy);
 
-  const readOnly = busy || Boolean(content && !['STAGE_ROUTES', 'OPEN_ZONE'].includes(content.orchestrationMode || draft?.orchestrationMode || 'STAGE_ROUTES'));
+  const readOnly = busy || Boolean(content && !['STAGE_ROUTES', 'OPEN_ZONE', 'WAVE_ARENA'].includes(content.orchestrationMode || draft?.orchestrationMode || 'STAGE_ROUTES'));
   const issues = useMemo<Problem[]>(() => content ? validateContent(content) : [], [content]);
   const review = useDungeonReview(draft,content);
   const errors = issues.filter((issue) => issue.severity === 'ERROR');

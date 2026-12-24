@@ -185,6 +185,9 @@ func matchesDefinition(draft Draft, object map[string]any) bool {
 	switch draft.Mode {
 	case "STAGE_ROUTES":
 		return (object["orchestrationMode"] == nil || object["orchestrationMode"] == draft.Mode) && object["openZone"] == nil
+	case "WAVE_ARENA":
+		policy, _ := object["runPolicy"].(map[string]any)
+		return object["orchestrationMode"] == draft.Mode && object["openZone"] == nil && intField(policy, "maxPlayers") == 1
 	case "OPEN_ZONE":
 		_, zone := object["openZone"].(map[string]any)
 		policy, _ := object["runPolicy"].(map[string]any)
@@ -218,6 +221,9 @@ func localIssues(mode string, object map[string]any) []Issue {
 	}
 	if mode == "OPEN_ZONE" {
 		issues = append(issues, validateOpenZone(object)...)
+	}
+	if mode == "WAVE_ARENA" {
+		issues = append(issues, validateWaves(object, graph)...)
 	}
 	issues = append(issues, validateD9Fields(object)...)
 	return issues

@@ -255,7 +255,8 @@ export function V2Shell(props: any) {
     || selection.kind === 'checkpoint' && selection.id === INITIAL_CHECKPOINT;
   const errorsCount = errors.length;
   const warningsCount = issues.length - errorsCount;
-  const modeName = isZone ? '单人开放战区' : content?.orchestrationMode === 'TOWER_ROGUELIKE' ? '爬塔肉鸽'
+  const modeName = isZone ? '单人开放战区' : content?.orchestrationMode === 'WAVE_ARENA' ? '波次挑战'
+    : content?.orchestrationMode === 'TOWER_ROGUELIKE' ? '爬塔肉鸽'
     : content?.orchestrationMode === 'ENDLESS' ? '无尽模式'
     : content && !['STAGE_ROUTES','ENDLESS'].includes(content.orchestrationMode) ? content.orchestrationMode : '阶段副本';
 
