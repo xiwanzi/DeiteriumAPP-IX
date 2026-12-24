@@ -1,27 +1,39 @@
 # YSM 网站身份查询
 
-网站继续持有账号与角色权威。Cloud 完成正版会话证明后，以正版 UUID 查询既有网站身份；玩家无需重复注册、绑定或确认。此接口只读，不新增业务账号、身份绑定或数据库表。
+官网注册时会校验并保存正版角色的 UUID。角色进入游戏后，Cloud 先验证本次正版会话，再用同一 UUID 向网站查询模型资格。普通玩家可以直接按 Alt+Y 使用模型库，无需登录社区或另做游戏绑定。查询只读，不创建业务账号、不写入绑定，也无需迁移数据库。
 
 ## 请求与资格
 
 `GET /internal/v1/ysm/identities/{uuid}`，UUID 为小写带连字符格式，无查询参数。请求头为 `Authorization: Bearer <service-token>`。
 
-Go 配置 `ysmIdentityTokenSha256` 保存独立随机服务令牌的 SHA-256 十六进制摘要；Cloud 配置 `SPM_SITE_IDENTITY_ORIGIN` 和 `SPM_SITE_IDENTITY_TOKEN` 保存网站地址与原始令牌。客户端不持有此令牌。未配置时该接口拒绝请求。
+Go 配置 `ysmIdentityTokenSha256` 保存独立随机服务令牌的 SHA-256 十六进制摘要。Cloud 配置 `SPM_SITE_IDENTITY_ORIGIN` 和 `SPM_SITE_IDENTITY_TOKEN` 保存网站地址与原始令牌。客户端不持有此令牌。未配置时该接口拒绝请求。
 
-响应沿用标准成功信封，`data` 包含：
+成功响应沿用标准信封，`data` 的字段如下。
 
 | 字段 | 含义 |
 | --- | --- |
 | userId | 既有网站账号 ID |
-| profileUuid | identities.server_uuid |
-| modelAccess | 已验证且有效账号的模型资格 |
-| administrator | 是否持有 platform.admin |
+| profileUuid | 优先使用 `profile_uuid`，旧版已绑定账号可使用 `server_uuid` |
+| modelAccess | 此角色是否可使用普通模型库 |
+| administrator | 账号已绑定、通过游戏验证并持有 `platform.admin` |
 
-账号必须 UUID 精确匹配、`game_verified=TRUE` 且 `status='active'`。`support.manage` 不授予 YSM 管理员权限。错误服务凭据返回 401，UUID 错误返回 400，无有效身份返回 403，数据库故障返回 503。网站会话、游戏节点凭据、客户端角色字段均不能替代服务凭据。
+账号必须处于 `active` 状态。若另一账号在任一 UUID 字段中也登记了该角色，查询会拒绝授权。不会按游戏名猜测账号归属。
+
+| 账号状态 | 普通选模 | 管理入口 |
+| --- | --- | --- |
+| `profile_uuid` 匹配，`game_verified=FALSE` 且 `server_uuid` 为空 | 允许 | 关闭，即使网站上有管理员角色 |
+| 已验证，`server_uuid` 匹配，`profile_uuid` 相同或为空 | 允许 | 仅 `platform.admin` 可以使用 |
+| 注册记录缺失、两列冲突、验证被撤销但仍留有服务端 UUID，或账号被停用 | 拒绝 | 关闭 |
+
+`support.manage` 不授予模型管理权限。错误服务凭据返回 401，UUID 错误返回 400，无有效身份返回 403，数据库故障返回 503。网站会话、游戏节点凭据、客户端角色字段均不能替代服务凭据。
 
 ## 配套行为与验证
 
-Cloud 复用已有内部身份和模型/贴图/参数；普通资格缓存不超过 30 秒，打开增强选单时强制刷新，查询失败不使用过期权限。网站角色不转换为 bootstrap 服务令牌；资源与 NPC 管理沿用现有 Go→Velocity→Cloud 链路及网站管理鉴权。
+Cloud 复用已有内部身份、模型、贴图和参数。普通资格缓存不超过 30 秒，打开增强选单时强制刷新，查询失败不使用过期权限。资源与 NPC 管理继续使用原有的网站管理鉴权。
+
+2026-12-24 候选已在本地验证。集成测试通过注册验证码和提交注册两个 HTTP 接口建立新用户，清空隔离测试库的登录会话后核对只读授权。游戏验收使用合成的外部正版会话响应和本地邮件队列，覆盖未注册、证明缺失、UUID 不符、挑战重放、普通与管理员角色、禁用和恢复。生产部署待批准。
+
+## 历史记录
 
 2026-10-10 本机 MariaDB 集成及 Go `TestYSM` 测试通过，覆盖已验证用户、未验证/禁用/不存在账号、管理员与普通角色、管理接口拒绝等情况。隔离游戏测试使用两个明确标记的测试 UUID：普通用户无法打开增强菜单，撤销管理员角色后增强菜单关闭；查询未创建网站账号。它不代表生产 Mojang 登录或线上部署完成。
 
