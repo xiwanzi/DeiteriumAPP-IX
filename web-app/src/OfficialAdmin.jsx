@@ -1,3 +1,4 @@
+import GameAdmission from "./GameAdmission.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { Plus, Upload, ArrowUp, ArrowDown, Trash2, Search, X, RefreshCw } from "lucide-react";
 import CoreAdmin from "./CoreAdmin.jsx";
@@ -63,6 +64,7 @@ export default function OfficialAdmin({
           "小祥设置",
           "账号与权限",
           "白名单管理",
+          "进服与排队",
           "邮件系统",
           "应用图标",
           "优惠券",
@@ -107,6 +109,7 @@ export default function OfficialAdmin({
     ai: "小祥设置",
     accounts: "账号与权限",
     whitelist: "白名单管理",
+    "game-admission": "进服与排队",
     core: "Core 管理",
     backups: "灾备与回档",
     coupons: "优惠券",
@@ -167,6 +170,8 @@ export default function OfficialAdmin({
         <YsmManagement client={client} />
       ) : tab === "白名单管理" ? (
         <WhitelistManagement client={client} />
+      ) : tab === "进服与排队" ? (
+        <GameAdmission client={client} />
       ) : tab === "启动器" ? (
         <DesktopLauncherSettings client={client} />
       ) : tab === "优惠券" ? (

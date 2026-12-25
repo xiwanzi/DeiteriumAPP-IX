@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/xiwanzi/DeuteriumAPP/backend-next/internal/gamequeue"
 	"io"
 	"net"
 	"net/http"
@@ -29,6 +30,7 @@ import (
 var ErrForbidden = errors.New("forbidden")
 
 type Server struct {
+	gamePool             gamequeue.Engine
 	reservation          reservationCache
 	backupAgents         backupAgentHub
 	keySecret            []byte
@@ -163,6 +165,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerLauncherIcons(mux)
 	s.registerDesktopLauncher(mux)
 	s.registerAdmission(mux)
+	s.registerGameQueue(mux)
 	s.registerYSM(mux)
 	mux.HandleFunc("GET /internal/v1/ysm/identities/{uuid}", s.ysmIdentity)
 	mux.HandleFunc("GET /api/v1/admin/runtime/capacity", s.runtimeCapacity)
