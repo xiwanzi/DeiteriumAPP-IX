@@ -14,6 +14,21 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class SupplyInventoryDeliveryTest {
+    @Test void loadoutSwapBeforeDeliveryKeepsTheOrderPending() throws Exception {
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            var f = fixture(bukkit);
+            var player = f.sessions.require(f.uuid, f.epoch);
+            when(player.getScoreboardTags()).thenReturn(java.util.Set.of("deuterium_pve_isolated"));
+            var attempt = f.deliver();
+            assertEquals("PENDING", attempt.state());
+            assertEquals("INVENTORY_NOT_TOUCHED", attempt.message());
+            verify(f.inventory, never()).setStorageContents(any());
+            verify(f.lease, never()).saveAndConfirm();
+            when(player.getScoreboardTags()).thenReturn(java.util.Set.of());
+            assertEquals("INVENTORY", f.deliver().state());
+        }
+    }
+
     @Test void fullBackpackChoosesMailWithoutWritingInventory() throws Exception {
         try (var bukkit = mockStatic(Bukkit.class)) {
             var f = fixture(bukkit);

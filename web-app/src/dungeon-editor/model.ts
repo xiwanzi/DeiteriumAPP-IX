@@ -1,4 +1,5 @@
 import type { Checkpoint, EntityPreset, Region, TemplateContent, Vec3 } from './types';
+import { clearZoneReference, normalizeZone } from './openZone.ts';
 import { clearEndlessReference } from './endless.ts';
 
 export function clone<T>(value: T): T {
@@ -110,6 +111,7 @@ export function newEntityPreset(content: TemplateContent): EntityPreset {
 export function removeRegion(content: TemplateContent, regionId: string) {
   if (regionId === 'template_bounds') return;
   clearEndlessReference(content, 'region', regionId);
+  clearZoneReference(content.openZone, 'region', regionId);
   for(const task of content.taskGraph?.tasks ?? []) {
     if(task.region===regionId)task.region='';
     if(task.target===regionId)task.target='';
@@ -130,6 +132,7 @@ export function removeRegion(content: TemplateContent, regionId: string) {
 
 export function removeEntityPreset(content: TemplateContent, entityId: string) {
   clearEndlessReference(content, 'entity', entityId);
+  clearZoneReference(content.openZone, 'entity', entityId);
   for(const task of content.taskGraph?.tasks ?? []) if(task.entity===entityId)task.entity='';
   for(const r of Object.values(content.taskGraph?.rules??{})){
     if(r.trigger?.entityRef===entityId)r.trigger.entityRef='';
@@ -143,7 +146,7 @@ export function removeTemplateCheckpoint(content: TemplateContent, checkpointId:
 }
 
 export function bindTemplateCheckpoint(content: TemplateContent, checkpointId: string, pointRef: string) {
-  if (checkpointId === INITIAL_CHECKPOINT && (content.orchestrationMode ?? 'STAGE_ROUTES') === 'STAGE_ROUTES' && content.taskGraph) {
+  if (checkpointId === INITIAL_CHECKPOINT && ['STAGE_ROUTES', 'OPEN_ZONE'].includes(content.orchestrationMode ?? 'STAGE_ROUTES') && content.taskGraph) {
     content.taskGraph.start = { spawnPointRef: pointRef };
     return;
   }
@@ -158,6 +161,10 @@ export function normalizeContent(value: TemplateContent): TemplateContent {
   content.checkpoints ??= {};
   content.visualAssets ??= {};
   content.sceneDisplays ??= {};
+  if (content.orchestrationMode === 'OPEN_ZONE') {
+    normalizeZone(content);
+    return content;
+  }
   if ((content.orchestrationMode??'STAGE_ROUTES')==='STAGE_ROUTES') {
     if(!content.taskGraph && (content.stages?.length || content.stageRoutes)) throw Error('服务器未返回迁移后的任务图，请更新中间件');
     content.taskGraph??={tasks:[],edges:[],folders:[],positions:{}};

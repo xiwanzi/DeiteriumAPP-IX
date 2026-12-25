@@ -211,6 +211,10 @@ function EntityPicker({ initial, definition, revision, close, choose }: {
               <small>{selected.id}</small>
               <small>{sourceNames[selected.source]}</small>
               {selected.previewSource === 'static' && <small>静态模型预览</small>}
+              {selected.anatomyParts && selected.anatomyParts.length > 0 && <>
+                <small style={{ color: '#38bdf8', fontWeight: 600 }}>支持多部位破坏（{selected.anatomyParts.length} 个部位）</small>
+                <small style={{ opacity: 0.8 }}>{selected.anatomyParts.map(p => p.name).join(' · ')}</small>
+              </>}
               {!selected.preview && <small>暂无可用模型预览</small>}
               {selected.source === 'asset' && !selected.category && <small>由刷怪蛋发现，注册信息待确认</small>}
             </> : <p className="hint">点击列表中的实体查看模型。</p>}

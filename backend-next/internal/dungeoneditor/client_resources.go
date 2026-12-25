@@ -124,7 +124,7 @@ func catalogResource(path string) bool {
 	if strings.HasPrefix(path, "assets/") {
 		return strings.Contains(path, "/display/")
 	}
-	return strings.HasPrefix(path, "data/") && (strings.Contains(path, "/index/") || strings.Contains(path, "/data/guns/") || strings.Contains(path, "/tacz_tags/attachments/"))
+	return strings.HasPrefix(path, "data/") && (strings.Contains(path, "/index/") || strings.Contains(path, "/data/guns/") || strings.Contains(path, "/tacz_tags/attachments/") || strings.Contains(path, "/machine_rigs/"))
 }
 
 func (r *clientResources) keys() map[string]struct{} {

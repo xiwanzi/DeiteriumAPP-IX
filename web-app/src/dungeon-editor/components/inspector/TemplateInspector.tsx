@@ -4,20 +4,18 @@ import type { CompletionRewards, EntityDamagePolicy, Problem, Selection, Templat
 import type { InspectorProps as Props, ObjectInspectorProps } from './InspectorProps';
 import { RewardList } from '../RewardEditor';
 import { followup, MAX_MAIL_EXPIRY } from '../../rewards';
-const ELEMENTS = [
-  ['tacz_element:frost', '苍霜'], ['tacz_element:thermal', '热熔'],
-  ['tacz_element:conductive', '导电'], ['tacz_element:pneumatic', '气动'],
-  ['tacz_element:diffraction', '衍射'], ['tacz_element:annihilation', '湮灭']
-];
-const MMO_ELEMENTS = [['deuterium:physical', '物理'], ['deuterium:thermal', '热熔'],
-  ['deuterium:conductive', '导电'], ['deuterium:annihilation', '湮灭']];
+import { DAMAGE_TYPE_OPTIONS, RECOMMENDED_AP_OPTIONS } from '../../entityCombat';
 
 export function TemplateInspector(props: Props) {
   const { content, selection, issues, onSelect, onChange, onDelete } = props;
   const pathIssues = (prefix: string) => issues.filter(issue => issue.path.startsWith(prefix));
   const bounds = content.regions.template_bounds;
   const presentation = content.presentation || {};
-  const recommendedElements: string[] = presentation.recommendedElements || [];
+  const recommendedAp = Number(presentation.recommendedArmorPenetration || 0);
+  const recommendedDamageTypes: string[] = Array.isArray(presentation.recommendedDamageTypes)
+    ? presentation.recommendedDamageTypes.map((v: string) => String(v).toUpperCase())
+    : [];
+  const legacyElements: string[] = Array.isArray(presentation.recommendedElements) ? presentation.recommendedElements : [];
   return (
     <div className="inspector">
       <Header title="副本属性" kind={`${content.taskGraph?.tasks.length ?? 0} 任务 · ${Object.keys(content.regions).length} 场景对象`} />
@@ -31,11 +29,11 @@ export function TemplateInspector(props: Props) {
           onChange={value => onChange(draft => { draft.timeLimitSeconds = Math.round(value); })} />
         <NumberField label="清理时限（秒）" value={content.cleanupSeconds || 120}
           onChange={value => onChange(draft => { draft.cleanupSeconds = Math.round(value); })} />
-        <NumberField label="复活次数" value={content.runPolicy?.reviveLimit ?? 0}
+        <NumberField label={content.orchestrationMode === 'OPEN_ZONE' ? '自救次数' : '复活次数'} min={0} max={content.orchestrationMode === 'OPEN_ZONE' ? 1 : 99} value={content.runPolicy?.reviveLimit ?? 0}
           onChange={value => onChange(draft => { draft.runPolicy = { maxPlayers: 1, ...draft.runPolicy, reviveLimit: Math.round(value) }; })} />
         <Readout label="编排模式" value={content.orchestrationMode || 'STAGE_ROUTES'} />
         <Readout label="Template Bounds" value={bounds ? `${bounds.min.x},${bounds.min.y},${bounds.min.z} → ${bounds.max.x},${bounds.max.y},${bounds.max.z}` : '缺失'} />
-        <Readout label="可选任务" value={String(content.taskGraph?.tasks.filter(task => task.optional).length ?? 0)} />
+        {content.orchestrationMode === 'OPEN_ZONE' ? <Readout label="据点" value={String(content.openZone?.outposts.length ?? 0)} /> : <Readout label="可选任务" value={String(content.taskGraph?.tasks.filter(task => task.optional).length ?? 0)} />}
       </Section>
       <Section title="入口展示">
         <Text label="封面材质 ID" value={presentation.coverTexture || ''}
@@ -63,17 +61,52 @@ export function TemplateInspector(props: Props) {
         })} />
         <p className="hint">更换奖励轨道会独立计算首通／后续奖励进度；无尽成绩使用该轨道下的独立挑战记录。</p>
       </Section>
-      <Section title="推荐元素">
-        <div className="reward-tools">
-          {[...MMO_ELEMENTS, ...ELEMENTS.filter(([id]) => recommendedElements.includes(id))].map(([id, label]) => {
-            const selected = recommendedElements.includes(id);
-            return <button type="button" key={id} aria-pressed={selected} className={selected ? 'button small outlined active' : 'button small quiet'}
-              onClick={() => onChange(draft => {
-                draft.presentation = { ...draft.presentation, recommendedElements: selected
-                  ? recommendedElements.filter(value => value !== id) : [...recommendedElements, id] };
-              })}>{selected ? '✓ ' : ''}{label}</button>;
+      <Section title="推荐配装">
+        <Select
+          label="推荐穿甲等级"
+          value={String(Math.min(10, Math.max(0, Math.round(recommendedAp))))}
+          options={RECOMMENDED_AP_OPTIONS}
+          onChange={value => onChange(draft => {
+            draft.presentation = { ...draft.presentation, recommendedArmorPenetration: Number(value) };
           })}
+        />
+        <div className="field">
+          <label>推荐伤害类型</label>
+          <div className="reward-tools" style={{ flexWrap: 'wrap', gap: 6 }}>
+            {DAMAGE_TYPE_OPTIONS.map(([id, label]) => {
+              const selected = recommendedDamageTypes.includes(id);
+              return (
+                <button
+                  type="button"
+                  key={id}
+                  aria-pressed={selected}
+                  className={selected ? 'button small outlined active' : 'button small quiet'}
+                  onClick={() => onChange(draft => {
+                    const nextTypes = selected
+                      ? recommendedDamageTypes.filter(value => value !== id)
+                      : [...recommendedDamageTypes, id];
+                    draft.presentation = { ...draft.presentation, recommendedDamageTypes: nextTypes };
+                  })}
+                >
+                  {selected ? '✓ ' : ''}{label}
+                </button>
+              );
+            })}
+          </div>
         </div>
+        <p className="hint">用于向玩家展示该副本敌人的最高装甲门槛（推荐穿甲等级）与建议武器伤害类型，不再使用旧元素克制。</p>
+        {legacyElements.length > 0 && (
+          <div style={{ marginTop: 6 }}>
+            <p className="hint">检测到历史推荐元素字段（{legacyElements.join(', ')}），游戏端已忽略该字段。</p>
+            <button type="button" className="button small quiet" onClick={() => onChange(draft => {
+              if (draft.presentation) {
+                const copy = { ...draft.presentation };
+                delete copy.recommendedElements;
+                draft.presentation = copy;
+              }
+            })}>清除旧字段</button>
+          </div>
+        )}
       </Section>
       <CompletionRewardSections content={content} issues={pathIssues('CompletionRewards/')} onChange={onChange} />
       <Section title="版本状态">
@@ -101,6 +134,7 @@ function CompletionRewardSections({ content, issues, onChange }: Pick<Props, 'co
   const editExperience = (patch: Partial<typeof experience>) => change({ experience: { ...experience, ...patch } });
   const editDelivery = (patch: Partial<typeof delivery>) => change({ delivery: { ...delivery, ...patch } });
   return <>
+    {content.orchestrationMode === 'OPEN_ZONE' && <p className="hint">至少完成一处据点并成功撤离才计通关。保底和开箱奖励在战区编排中设置。</p>}
     {content.orchestrationMode === 'ENDLESS' && <Section title="首通奖励"><p className="hint">无尽按已完成层和里程碑结算。请在“编排 → 阶段奖励”调整经验与物品；普通通关奖励保留但不参与无尽结算。</p></Section>}
     {content.orchestrationMode !== 'ENDLESS' && <><Section title="首通奖励">
       <NumberField label="首通玩家经验" value={experience.firstClear} min={0} max={Number.MAX_SAFE_INTEGER} onChange={value => editExperience({ firstClear: value })} />

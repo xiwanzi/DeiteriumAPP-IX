@@ -1,7 +1,8 @@
 import type { Problem, Region, TemplateContent, Vec3 } from './types';
 import { snbtProblem } from './snbt.ts';
 import { taskProblems } from './taskGraph.ts';
-import { validateRewards } from './rewards';
+import { validateRewards } from './rewards.ts';
+import { zoneProblems } from './openZone.ts';
 import { validateEndless } from './endless.ts';
 import { enemyCombatErrors } from './entityCombat.ts';
 import { validateSceneEntries } from './sceneOrganization.ts';
@@ -10,7 +11,7 @@ export function validateContent(content: TemplateContent): Problem[] {
   const problems: Problem[] = [];
   const error = (path: string, message: string) => problems.push({ severity: 'ERROR', path, message });
 
-  if (content.orchestrationMode && !['STAGE_ROUTES', 'ENDLESS'].includes(content.orchestrationMode)) {
+  if (content.orchestrationMode && !['STAGE_ROUTES', 'ENDLESS', 'OPEN_ZONE'].includes(content.orchestrationMode)) {
     return [{ severity: 'WARNING', path: 'Template', message: '当前模式保留只读，本轮暂缓专用编排迁移' }];
   }
   validateScene(content, error);
@@ -25,6 +26,7 @@ export function validateContent(content: TemplateContent): Problem[] {
     problems.push({severity:'ERROR', code:'START_POINT_INVALID', path:'Tasks/$start/spawnPointRef',
       message:'进入副本节点必须绑定已放置的定位点'});
   }
+  if (content.orchestrationMode === 'OPEN_ZONE') return [...problems, ...zoneProblems(content)];
   return [...problems,...taskProblems(content)];
 }
 
@@ -92,6 +94,19 @@ function validateScene(content: TemplateContent, error: (path: string, message: 
   }
   if (content.presentation?.coverVisualRef && !content.visualAssets?.[content.presentation.coverVisualRef]) {
     error('Template', '封面视觉资源不存在');
+  }
+  const ap = content.presentation?.recommendedArmorPenetration;
+  if (ap != null && (!Number.isInteger(ap) || ap < 0 || ap > 10)) {
+    error('Template', '推荐穿甲等级必须是 0 到 10 的整数');
+  }
+  const damageTypes = content.presentation?.recommendedDamageTypes;
+  if (Array.isArray(damageTypes)) {
+    const allowed = new Set(['BALLISTIC', 'EXPLOSIVE', 'LASER', 'STREAM', 'MELEE', 'DOT']);
+    for (const dt of damageTypes) {
+      if (typeof dt !== 'string' || !allowed.has(dt.toUpperCase())) {
+        error('Template', `未知的推荐伤害类型：${String(dt)}`);
+      }
+    }
   }
   for (const time of [content.timeLimitSeconds, content.cleanupSeconds]) {
     if (time != null && time !== 0 && (!Number.isInteger(time) || time < 1 || time > 86400)) {

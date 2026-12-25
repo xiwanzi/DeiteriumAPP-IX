@@ -49,6 +49,15 @@ func TestNormalizeStageSceneMovesLegacySpawnToStartNode(t *testing.T) {
 	}
 }
 
+func TestRetiredModeIsReadOnlyEvenForExistingReviews(t *testing.T) {
+	for _, mode := range []string{"ENDLESS", "TOWER_ROGUELIKE", "STAGE_ROUTES"} {
+		draft := Draft{Summary: Summary{Mode: mode}}
+		if matchesDefinition(draft, map[string]any{"orchestrationMode": mode}) != (mode == "STAGE_ROUTES") {
+			t.Fatalf("unexpected editable mode %s", mode)
+		}
+	}
+}
+
 func TestLocalIssuesValidatesEndlessAndStageRoutes(t *testing.T) {
 	// Missing spawn point in STAGE_ROUTES
 	_, stageObj, err := normalize(json.RawMessage(`{

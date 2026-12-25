@@ -183,7 +183,7 @@ func (c *AuthorityClient) Apply(ctx context.Context, payload json.RawMessage) (R
 
 func (c *AuthorityClient) Catalog(ctx context.Context, method, resource string, query url.Values, body []byte) ([]byte, error) {
 	switch resource {
-	case "entities", "entities/status", "entities/lookup", "entities/names", "item-catalog", "item-compatible-guns", "item-previews":
+	case "prefabs", "entities", "entities/status", "entities/lookup", "entities/names", "item-catalog", "item-compatible-guns", "item-previews":
 		return c.request(ctx, method, "/catalog/"+resource, query, body, 16<<20)
 	default:
 		return nil, ErrNotFound
