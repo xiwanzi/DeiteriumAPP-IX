@@ -6,16 +6,19 @@ import java.util.Set;
 /** Per-connection state prevents an automatic fallback from replacing a remembered destination. */
 final class ReconnectSession {
     final Object connection;
+    final String id=java.util.UUID.randomUUID().toString();
+    volatile long quitUntil;
+    volatile String initial, node="", notice="", reason="lost";
     private String fallbackTarget;
     private boolean fallbackStay;
     final Set<String> attempted=new HashSet<>();
     ReconnectSession(Object connection){this.connection=connection;}
-    synchronized void attempting(String name){attempted.add(name);}
-    synchronized boolean attempted(String name){return attempted.contains(name);}
-    synchronized void fallback(String name){fallbackTarget=name;attempted.add(name);}
+    synchronized void attempting(String name){attempted.add(name.toLowerCase(java.util.Locale.ROOT));}
+    synchronized boolean attempted(String name){return attempted.contains(name.toLowerCase(java.util.Locale.ROOT));}
+    synchronized void fallback(String name){fallbackTarget=name;attempting(name);}
     synchronized boolean connected(String name){
-        if(name.equals(fallbackTarget)){fallbackTarget=null;fallbackStay=true;return false;}
-        fallbackTarget=null;fallbackStay=false;attempted.clear();attempted.add(name);return true;
+        if(name.equalsIgnoreCase(fallbackTarget)){fallbackTarget=null;fallbackStay=true;return false;}
+        fallbackTarget=null;fallbackStay=false;attempted.clear();attempting(name);return true;
     }
     synchronized boolean isFallbackStay(){return fallbackStay;}
 }

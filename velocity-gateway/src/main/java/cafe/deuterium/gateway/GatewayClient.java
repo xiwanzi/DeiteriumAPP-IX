@@ -16,6 +16,14 @@ import java.util.concurrent.TimeUnit;
 
 final class GatewayClient {
     record Access(boolean allowed,String status,long version,String message) {}
+    record Decision(String State,String Target,String Reason){}
+    CompletableFuture<Decision> session(Map<String,Object> input){
+        return post("/bridge/v1/admission/session",input).thenApply(data->{
+            Decision d=GSON.fromJson(data,Decision.class);
+            if(d==null||d.State()==null)throw new IllegalStateException("Missing admission decision");
+            return d;
+        });
+    }
     record Kick(String commandId,UUID uuid,long version,String reason) {}
     record Ack(String commandId,String status) {}
     private static final Gson GSON = new Gson();
