@@ -136,6 +136,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerChatFriends(mux)
 	s.registerReservation(mux)
 	s.registerKeybindings(mux)
+	s.registerVehicles(mux)
 	s.registerGameTitles(mux)
 	s.registerSupplyAdmin(mux)
 	s.registerSupplyInventory(mux)

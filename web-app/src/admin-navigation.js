@@ -20,6 +20,7 @@ import {
   Boxes,
   ScanEye,
   Keyboard,
+  CarFront,
   Award,
   Gift,
   Layers,
@@ -203,6 +204,15 @@ const ADMIN_DOMAINS = [
         allow: (all) => all,
       },
       {
+        to: "/admin?section=vehicles",
+        section: "vehicles",
+        label: "车辆管理",
+        shortDesc: "查询车主与位置、远程收车、补钥匙和调校",
+        icon: CarFront,
+        keywords: ["vehicles", "vettura", "cheliang", "chepai", "车牌", "车库", "调校", "钥匙"],
+        allow: (all) => all,
+      },
+      {
         to: "/admin?section=keybindings",
         section: "keybindings",
         label: "玩家键位",
@@ -341,7 +351,7 @@ export function adminNavigation(permissions = []) {
     ...(all ? [["/admin?section=email", "邮件系统", Mail]] : []),
     ...(all ? [["/admin?section=ai", "小祥设置", Sparkles], ["/admin?section=accounts", "账号与权限", Users]] : []),
     ...(all ? [["/admin?section=whitelist", "白名单管理", ShieldCheck], ["/admin?section=game-admission", "进服与排队", Users]] : []),
-    ...(all ? [["/admin?section=ysm", "模型管理", Boxes], ["/admin?section=titles", "头衔管理", ShieldCheck], ["/admin?section=keybindings", "玩家键位", Keyboard]] : []),
+    ...(all ? [["/admin?section=ysm", "模型管理", Boxes], ["/admin?section=titles", "头衔管理", ShieldCheck], ["/admin?section=vehicles", "车辆管理", CarFront], ["/admin?section=keybindings", "玩家键位", Keyboard]] : []),
     ...(all ? [["/admin?section=launcher-icon", "应用图标", Smartphone]] : []),
     ...(all || permissions.includes("core.read") ? [["/admin?section=core", "Core 管理", Server]] : []),
     ...(all ||

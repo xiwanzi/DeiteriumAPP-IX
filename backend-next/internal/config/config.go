@@ -21,6 +21,7 @@ var NodeID = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 type Node struct {
 	ID                   string `json:"id"`
 	TokenSHA256          string `json:"tokenSha256"`
+	VehicleTokenSHA256   string `json:"vehicleTokenSha256,omitempty"`
 	Chat                 bool   `json:"chat"`
 	ItemPrefix           string `json:"itemPrefix"`
 	ClaimEnabled         bool   `json:"claimEnabled"`
@@ -191,6 +192,13 @@ func (c Config) Validate() error {
 		}
 		seen[n.ID] = true
 		hashes[n.TokenSHA256] = true
+		if key := n.VehicleTokenSHA256; key != "" {
+			v, e := hex.DecodeString(key)
+			if e != nil || len(v) != 32 || strings.ToLower(key) != key || hashes[key] || key == c.AdmissionGatewayTokenSHA256 || key == c.YSMIdentityTokenSHA256 || key == n.TokenSHA256 {
+				return errors.New("invalid or reused vehicle node credential")
+			}
+			hashes[key] = true
+		}
 	}
 	if economyNodes > 1 {
 		return errors.New("only one Core economy authority is allowed")

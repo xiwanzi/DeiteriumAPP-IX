@@ -16,6 +16,7 @@ import DesktopLauncherSettings from "./DesktopLauncherSettings.jsx";
 import AiSettings from "./AiSettings.jsx";
 import AccountManagement from "./AccountManagement.jsx";
 import WhitelistManagement from "./WhitelistManagement.jsx";
+import VehicleManagement from "./VehicleManagement.jsx";
 import KeybindingManagement from "./KeybindingManagement.jsx";
 import TitleManagement from "./TitleManagement.jsx";
 import SupplyManagement from "./SupplyManagement.jsx";
@@ -72,6 +73,7 @@ export default function OfficialAdmin({
           "模型管理",
           "头衔管理",
           "玩家键位",
+          "车辆管理",
           "图片审核",
         ]
       : []),
@@ -98,6 +100,7 @@ export default function OfficialAdmin({
     shop: "采购中心",
     dungeons: "副本编辑器",
     keybindings: "玩家键位",
+    vehicles: "车辆管理",
     "image-review": "图片审核",
     titles: "头衔管理",
     support: "工单系统",
@@ -158,6 +161,8 @@ export default function OfficialAdmin({
         <ShopManagement client={client} user={user} />
       ) : tab === "副本编辑器" ? (
         <DungeonEditorManagement client={client} navigate={navigate} search={search} />
+      ) : tab === "车辆管理" ? (
+        <VehicleManagement client={client} />
       ) : tab === "玩家键位" ? (
         <KeybindingManagement client={client} />
       ) : tab === "图片审核" ? (
