@@ -11,7 +11,6 @@ import java.net.URLEncoder
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.UUID
 
@@ -84,7 +83,7 @@ class LabState(private val scope: CoroutineScope, initialFollowed: Set<String> =
     val directPending = mutableStateMapOf<String, Boolean>()
     val conversationUnread = mutableStateMapOf<String, Int>()
     var activeConversation: String? = null
-    var foreground = true
+    var foreground by mutableStateOf(true)
     val hasUnreadMessages: Boolean get() = conversationUnread.values.any{it>0}
     private val conversationIds=mutableMapOf<String,String>()
     private val contactRefreshLock=kotlinx.coroutines.sync.Mutex()
@@ -97,7 +96,8 @@ class LabState(private val scope: CoroutineScope, initialFollowed: Set<String> =
     var contactsRefreshing by mutableStateOf(false);private set
     var contactsError by mutableStateOf<String?>(null);private set
     private val readCursors=mutableMapOf<String,String>()
-    private val directHistoryCursors=mutableMapOf<String,String?>()
+    private val directHistoryCursors = mutableStateMapOf<String, String?>()
+    internal fun directHistoryCursor(name: String): String? = directHistoryCursors[name]
     private val directSyncAnchors=mutableMapOf<String,String>()
     val directHistoryLoading=mutableStateMapOf<String,Boolean>()
     val directErrors=mutableStateMapOf<String,String>()
@@ -271,11 +271,11 @@ class LabState(private val scope: CoroutineScope, initialFollowed: Set<String> =
         redactErasedAccounts(value,erasedRefs.toSet())
         val name = sender.optString("gameId"); val mine = sender.optString("playerRef") == api?.playerRef
         if(name.isNotBlank() && name != userName && Players.none { it.name == name }) Players.add(PlayerProfile(name, online = sender.optBoolean("online"), playerRef = sender.optString("playerRef")))
-        val sentAt=runCatching{Instant.parse(value.optString("sentAt"))}.getOrDefault(Instant.now())
-        val at=sentAt.atZone(ZoneId.systemDefault()).toLocalDateTime()
+        val sentAt = chatEpochMillis(value.optString("sentAt"))
+        val time = ChatCalendar(ZoneId.systemDefault()).time(sentAt)
         val reply = value.optJSONObject("reply")?.let { ChatReply(it.optString("messageId").hashCode().toLong(), it.optJSONObject("sender")?.optString("gameId").orEmpty(), if(it.optString("availability")=="UNAVAILABLE")"原消息不可见" else it.optString("content"), it.optString("messageId"),it.optJSONObject("sender")?.optString("playerRef").orEmpty()) }
         val forwarded=value.optJSONObject("forwarded")?.let{ChatReply(it.optString("messageId").hashCode().toLong(),it.optJSONObject("sender")?.optString("gameId").orEmpty(),it.optString("content"),it.optString("messageId"),it.optJSONObject("sender")?.optString("playerRef").orEmpty())}
-        target.insertInOrder(ChatLine(++serial, if(mine) "你" else name, value.optString("content"), mine, at.format(DateTimeFormatter.ofPattern("HH:mm")), reply, id, sentAt.toEpochMilli(),forwarded,media=value.optJSONObject("media")?.let{runCatching{ChatMedia.parse(it)}.getOrNull()},clientMessageId=value.optString("clientMessageId"),playerRef=sender.optString("playerRef")),chatChronology)
+        target.insertInOrder(ChatLine(++serial, if(mine) "你" else name, value.optString("content"), mine, time, reply, id, sentAt,forwarded,media=value.optJSONObject("media")?.let{runCatching{ChatMedia.parse(it)}.getOrNull()},clientMessageId=value.optString("clientMessageId"),playerRef=sender.optString("playerRef")),chatChronology)
         if(persist)chatMedia?.cache?.let{cache->
             val saved=JSONObject(value.toString());val epoch=ChatCache.epoch
             val channel=if(thread==null)"public" else value.optString("conversationId").ifBlank{conversationIds[thread].orEmpty()}
@@ -634,8 +634,29 @@ class LabState(private val scope: CoroutineScope, initialFollowed: Set<String> =
             directErrors.remove(name)
         }catch(cancelled:CancellationException){throw cancelled}
         catch(error:Exception){directErrors[name]=error.message ?: "消息读取失败"}
-        conversation(name).lastOrNull()?.remoteId?.takeIf{foreground&&activeConversation==name&&it.isNotBlank()&&it!=readCursors[id]}?.let{last->
-            runCatching { api!!.request("POST","/chat/conversations/$id/read",JSONObject().put("clientRequestId",UUID.randomUUID().toString()).put("lastReadMessageId",last)) }.onSuccess{readCursors[id]=last;conversationUnread[name]=it.optInt("unreadCount").coerceAtLeast(0)}
+    }
+
+    private val readingDirect = mutableSetOf<String>()
+    internal suspend fun markDirectVisible(name: String, message: ChatLine) {
+        val id = conversationIds[name] ?: return
+        val last = message.remoteId
+        if (!foreground || closed || activeConversation != name || last.isBlank() ||
+            conversation(name).lastOrNull()?.id != message.id || readCursors[id] == last || !readingDirect.add(id)) return
+        try {
+            val result = api!!.request("POST", "/chat/conversations/$id/read",
+                JSONObject().put("clientRequestId", UUID.randomUUID().toString()).put("lastReadMessageId", last))
+            if (!closed && conversationIds[name] == id) {
+                readCursors[id] = last
+                if (conversation(name).lastOrNull()?.id == message.id) {
+                    conversationUnread[name] = result.getInt("unreadCount").coerceAtLeast(0)
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Retry while the same message is still visible.
+        } finally {
+            readingDirect.remove(id)
         }
     }
     private suspend fun refreshPresence(){runCatching{api!!.request("GET","/chat/presence")}.onSuccess{onlineCount=if(it.optBoolean("available"))it.getInt("onlineCount")else null}.onFailure{onlineCount=null}}
@@ -661,17 +682,37 @@ class LabState(private val scope: CoroutineScope, initialFollowed: Set<String> =
         catch(error:Exception){onlinePlayers=emptyList();onlineCount=null;onlinePlayersKnown=false;onlinePlayersError=error.message ?: "在线玩家暂时无法读取"}
         finally{onlinePlayersRefreshing=false}
     }
-    suspend fun loadOlderDirect(name:String){
-        if(directHistoryLoading[name]!=true&&conversation(name).isNotEmpty()){
-            val beforeAt=conversation(name).first().serverAt
-            val channel=conversationIds[name]
-            val cached=if(channel==null)emptyList()else chatMedia?.cache?.let{cache->withContext(Dispatchers.IO){cache.read(channel,beforeAt,100)}}.orEmpty()
-            if(cached.isNotEmpty()){cached.forEach{addMessage(it.value,false,name,persist=false)};return}
+    suspend fun loadOlderDirect(name: String) {
+        val service = api ?: return
+        val id = conversationIds[name] ?: return
+        if (directHistoryLoading[name] == true) return
+        val beforeAt = conversation(name).firstOrNull()?.serverAt ?: return
+        val account = service.financialScope()
+        directHistoryLoading[name] = true
+        try {
+            val cached = chatMedia?.cache?.let { cache ->
+                withContext(Dispatchers.IO) { cache.read(id, beforeAt, 100) }
+            }.orEmpty()
+            if (closed || conversationIds[name] != id || account != service.financialScope()) return
+            val previousSize = conversation(name).size
+            cached.forEach { addMessage(it.value, false, name, persist = false) }
+            if (conversation(name).size > previousSize) return
+
+            val before = directHistoryCursors[name] ?: return
+            val response = service.request("GET", "/chat/conversations/$id/messages?limit=100&cursor=${URLEncoder.encode(before, "UTF-8")}")
+            if (closed || conversationIds[name] != id || account != service.financialScope() || directHistoryCursors[name] != before) return
+            val next = cursor(response)
+            check(next != before) { "历史消息分页异常，请稍后重试" }
+            response.getJSONArray("items").objects().asReversed().forEach { addMessage(it, false, name) }
+            directHistoryCursors[name] = next
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (!closed && conversationIds[name] == id) directErrors[name] = error.message ?: "历史消息读取失败"
+        } finally {
+            val currentName = if (conversationIds[name] == id) name else conversationIds.entries.firstOrNull { it.value == id }?.key
+            if (currentName != null) directHistoryLoading.remove(currentName)
         }
-        val before=directHistoryCursors[name] ?: return;val id=conversationIds[name] ?: return;if(directHistoryLoading[name]==true)return
-        directHistoryLoading[name]=true
-        runCatching{api!!.request("GET","/chat/conversations/$id/messages?limit=100&cursor=${URLEncoder.encode(before,"UTF-8")}")}.onSuccess{response->response.getJSONArray("items").objects().asReversed().forEach{addMessage(it,false,name)};directHistoryCursors[name]=cursor(response)}.onFailure{directErrors[name]=it.message ?: "历史消息读取失败"}
-        directHistoryLoading[name]=false
     }
     internal suspend fun directMediaTarget(name:String):DirectMediaTarget {
         require(name!="AI 助手"){"会话不可用"}

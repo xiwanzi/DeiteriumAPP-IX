@@ -20,9 +20,13 @@ async page => {
     const reply=(data,more=null)=>route.fulfill({json:{data,page:{hasMore:!!more,nextCursor:more},serverTime:new Date().toISOString()}});
     if(path.endsWith("/web/session")) return reply({user,csrfToken:"fixture",expiresAt:"2030-01-01T00:00:00Z"});
     if(path.endsWith("/store/categories")) return url.searchParams.has("cursor")?reply(categories.slice(1)):reply(categories.slice(0,1),"next");
-    if(path.endsWith("/store/recommendations")) {const offset=batch++%2;return reply(products.slice(offset,offset+6));}
+
     if(path.endsWith("/store/products")){
       searches.push(url.search);const group=url.searchParams.get("categoryGroup"), child=url.searchParams.get("subcategory"), query=url.searchParams.get("q")||"";
+      if (!query && !group && !url.searchParams.has("inStock")) {
+        const offset=batch++%2;
+        return reply([...products.slice(offset,7), ...products.slice(0,offset), products[7]]);
+      }
       return reply(products.filter(p=>(!url.searchParams.get("inStock")||p.availableStock!==0)&&(!group||p.content.categoryId===(group==="家具"?"beds":"lamps"))&&(!child||p.content.categoryId==="beds")&&p.content.title.includes(query)));
     }
     if(path.includes("/store/products/"))return reply(products.find(p=>path.endsWith(p.productId)));
@@ -72,9 +76,13 @@ async page => {
   const button=name=>page.getByRole("button",{name,exact:true});
   const picks=page.locator(".shop-pick .shop-title"), tiles=page.locator(".shop-tile"), search=page.getByRole("textbox",{name:"搜索官方商城"});
   await picks.first().waitFor();const first=await picks.first().innerText();
+  const titles = page.locator(".shop-pick .shop-title, .shop-tile .shop-title");
+  check(new Set(await titles.allTextContents()).size===8 && await titles.count()===8, "one home feed, no duplicate products");
+  const originalTile=await tiles.first().innerText();
   const badge=page.locator(".bag-count:visible");
   check(await badge.count()===0,"an empty cart has no badge");
   await button("换一批").click();await page.waitForFunction(first=>document.querySelector(".shop-pick .shop-title").textContent!==first,first);
+  check(await tiles.first().innerText()!==originalTile,"refresh also replaces the main grid");
   check(await picks.count()===6,"refresh replaces the recommendation shelf");
   await button("家具").click();await button("床").click();await search.fill("蓝");
   await page.waitForFunction(()=>document.querySelectorAll(".shop-tile").length===1);
@@ -95,7 +103,7 @@ async page => {
   await button("商品网格").click();
   const contained = selector => page.locator(selector).first().evaluate(el=>{const box=el.getBoundingClientRect(), parent=el.parentElement.getBoundingClientRect();return getComputedStyle(el).objectFit==="contain"&&box.left>=parent.left-1&&box.right<=parent.right+1&&box.bottom<=parent.bottom+1;});
   check(await contained(".shop-tile img")&&await contained(".shop-pick img"),"catalogue and recommended artwork stay inside their slots");
-  await tiles.first().click();await button("查看第 2 张商品图").click();
+  await page.locator(".shop-pick-detail, .shop-tile").filter({hasText:"蓝蘑菇床"}).click();await button("查看第 2 张商品图").click();
   check(await contained(".product-main-image img")&&await contained(".product-thumbnails img"),"the portrait detail and landscape thumbnail both display the whole asset");
   await button("加入购物袋").click();await page.getByText("已加入购物袋",{exact:true}).waitFor();
   check(await badge.innerText()==="2","detail add counts units of the same product");

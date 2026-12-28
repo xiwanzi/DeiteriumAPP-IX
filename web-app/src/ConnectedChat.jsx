@@ -2,6 +2,7 @@ import { applyPlayerNames } from "./player-names.js";
 import { usePlayerNameState } from "./use-player-names.js";
 import React, { useEffect, useRef, useState } from "react";
 import Messenger from "./Messenger.jsx";
+import { conversationPages, applyReadReceipt } from "./conversation-pages.js";
 import { Button, Field, Modal, Avatar, Empty } from "./components.jsx";
 import { normalizeMessage, mergeMessages, recoveryCursor } from "./api.js";
 import { EventRefresh } from "./event-refresh.js";
@@ -55,10 +56,10 @@ export default function ConnectedChat({ client, user, onProfile, onUnavailable, 
     loading.current.add("conversations");
     const knownBefore = new Set([...conversationsRef.current.map((item) => item.conversationId), ...messagesRef.current.map((message) => message.channel), ...Object.values(pending.current).map((entry) => entry.channel)]);
     try {
-      const r = await client.conversations();
-      if (alive.current && Array.isArray(r.data)) {
-        const current = r.data.filter((item) => !client.erasedPlayerRefs.has(item.otherPlayer.playerRef));
-        if (r.page?.hasMore === false) { const ids = new Set(current.map((item) => item.conversationId)); forgetChannels([...knownBefore].filter((id) => id && id !== "public" && id !== "assistant" && !ids.has(id))); }
+      const result = await conversationPages(client, () => alive.current);
+      if (alive.current && result) {
+        const current = result.rows.filter(item => !client.erasedPlayerRefs.has(item.otherPlayer.playerRef) && !erasedChannels.current.has(item.conversationId));
+        if (result.complete) { const ids = new Set(current.map((item) => item.conversationId)); forgetChannels([...knownBefore].filter((id) => id && id !== "public" && id !== "assistant" && !ids.has(id))); }
         setConversations(current);
       }
     } catch (e) { if (alive.current) setError(e.message); }
@@ -146,10 +147,19 @@ export default function ConnectedChat({ client, user, onProfile, onUnavailable, 
     readRef.current[channel] = messageID;
     setReadPositions((old) => ({ ...old, [`${user.playerRef}:${channel}`]: messageID }));
     if (channel === "public" || channel === "assistant") return;
-    try { await client.readDirect(channel, { clientRequestId: id(), lastReadMessageId: messageID }); if (alive.current) setConversations((old) => old.map((c) => c.conversationId === channel ? { ...c, unreadCount: 0 } : c)); }
-    catch (e) { if (alive.current) { delete readRef.current[channel]; setError(e.message); } }
+    const lastAtRequest = conversationsRef.current.find(c => c.conversationId === channel)?.lastMessage?.messageId;
+    try {
+      const { data } = await client.readDirect(channel, { clientRequestId: id(), lastReadMessageId: messageID });
+      if (!alive.current || readRef.current[channel] !== messageID) return;
+      setConversations(old => old.map(c => c.conversationId === channel ? applyReadReceipt(c, lastAtRequest, data) : c));
+    } catch (e) {
+      if (alive.current && readRef.current[channel] === messageID) {
+        delete readRef.current[channel];
+        setError(e.message);
+      }
+    }
   };
-  const contacts = [{ id: "public", channel: "public", name: "公共聊天", caption: "服务器公共消息" }, ...conversations.map((c) => ({ id: c.conversationId, channel: c.conversationId, name: c.otherPlayer.displayName || c.otherPlayer.gameId, player: c.otherPlayer, caption: c.lastMessage?.content || c.otherPlayer.bio || "开始一段对话", updatedAt: c.lastMessage?.sentAt || c.updatedAt, unreadCount: c.unreadCount })), { id: "assistant", channel: "assistant", name: "小祥 AI", caption: ai.caption }];
+  const contacts = [{ id: "public", channel: "public", name: "公共聊天", caption: "服务器公共消息" }, ...conversations.map((c) => ({ id: c.conversationId, channel: c.conversationId, name: c.otherPlayer.displayName || c.otherPlayer.gameId, player: c.otherPlayer, caption: c.lastMessage?.content || c.otherPlayer.bio || "开始一段对话", updatedAt: c.lastMessage?.sentAt, unreadCount: c.unreadCount })), { id: "assistant", channel: "assistant", name: "小祥 AI", caption: ai.caption }];
   const [profiles, setProfiles] = useState({}), profileRequests = useRef(new Map());
   useEffect(() => {
     // Public chat intentionally carries a small identity. Resolve each player's

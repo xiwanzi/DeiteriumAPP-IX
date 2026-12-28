@@ -23,7 +23,8 @@ public final class ChatMessage {
                        boolean historical, boolean system, String reply) {
         this.id=id; this.senderId=senderId; this.name=name; this.channel=channel; this.server=server;
         this.conversation=conversation; this.content=content; this.media=media; this.system=system;
-        this.reply=reply; this.sentAt=sentAt;this.time=CLOCK.format(sentAt);this.sentMillis=sentAt.toEpochMilli();
+        this.reply=reply; this.sentAt=sentAt; this.sentMillis=sentAt.toEpochMilli();
+        this.time = sentMillis > 0 ? CLOCK.format(sentAt) : "";
         this.receivedAt=historical?0:System.nanoTime()/1_000_000;
     }
     public String scope() { return channel.equals("private")?"private:"+conversation:channel; }
@@ -36,10 +37,16 @@ public final class ChatMessage {
     public static String str(JsonObject o,String k) { return o!=null&&o.has(k)&&!o.get(k).isJsonNull()?o.get(k).getAsString():""; }
     public static ChatMessage fromJson(JsonObject o, boolean historical, String channel, String conversation) {
         JsonObject sender=o.has("sender")?o.getAsJsonObject("sender"):new JsonObject();
-        Instant at; try { at=Instant.parse(str(o,"sentAt")); } catch(Exception e) { at=Instant.now(); }
+        Instant at;
+        try {
+            at = Instant.parse(str(o, "sentAt"));
+            if (at.toEpochMilli() <= 0) at = Instant.EPOCH;
+        } catch (java.time.DateTimeException | ArithmeticException | UnsupportedOperationException | IllegalStateException e) {
+            at = Instant.EPOCH;
+        }
         return new ChatMessage(str(o,"messageId"),str(sender,"playerRef"),str(sender,"gameId"),channel,
                 str(o,"serverId"),conversation,Component.literal(ChatLegacy.localize(str(o,"content"))),
-                o.has("media")&&!o.get("media").isJsonNull()?o.getAsJsonObject("media"):null,at,historical,false,
+                o.has("media")&&!o.get("media").isJsonNull()?o.getAsJsonObject("media"):null,at,historical || at.equals(Instant.EPOCH),false,
                 o.has("reply")&&o.get("reply").isJsonObject()?str(o.getAsJsonObject("reply"),"content"):"");
     }
 }

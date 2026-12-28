@@ -15,6 +15,30 @@ internal data class FinancialScope(val owner: String, val origin: String) {
     }
 }
 
+// Only a rejection of the initial POST can clear the intent here. A later
+// status or order lookup can fail even after the server accepted payment.
+internal suspend fun submitOrderRequest(
+    submit: suspend () -> JSONObject,
+    clearRejected: suspend () -> Unit
+): JSONObject = try {
+    submit()
+} catch (failure: ApiFailure) {
+    if (failure.status in listOf(400, 401, 403, 404, 409, 422, 501) || failure.code == "CAPABILITY_UNAVAILABLE") {
+        clearRejected()
+    }
+    throw failure
+}
+
+internal fun matchingLegacyIntent(raw: String?, scope: FinancialScope, scoped: String? = null): Boolean {
+    if (raw == null) return false
+    return runCatching {
+        val legacy = JSONObject(raw)
+        scope.verify(legacy)
+        val key = legacy.getJSONObject("request").getString("clientRequestId")
+        key.isNotBlank() && (scoped == null || JSONObject(scoped).getJSONObject("request").getString("clientRequestId") == key)
+    }.getOrDefault(false)
+}
+
 internal fun operationOrderIds(operation:JSONObject):List<String> {
     val primary=operation.getString("resourceId")
     val values=operation.optJSONArray("resourceIds") ?: return listOf(primary)

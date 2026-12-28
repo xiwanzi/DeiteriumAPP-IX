@@ -33,7 +33,7 @@ internal class ChatCache(context:Context, val scope:FinancialScope) {
     fun save(channel:String,value:JSONObject,expectedEpoch:Long=epoch)=synchronized(lock){
         if(epoch!=expectedEpoch)return@synchronized
         val id=value.optString("messageId");if(id.isBlank())return@synchronized
-        val at=runCatching{java.time.Instant.parse(value.getString("sentAt")).toEpochMilli()}.getOrDefault(System.currentTimeMillis())
+        val at = chatEpochMillis(value.optString("sentAt"))
         val values=ContentValues().apply{put("owner",owner);put("message_id",id);put("channel",channel);put("sent_at",at);put("payload",value.toString())}
         db.insertWithOnConflict("messages",null,values,SQLiteDatabase.CONFLICT_REPLACE);trim(app)
     }

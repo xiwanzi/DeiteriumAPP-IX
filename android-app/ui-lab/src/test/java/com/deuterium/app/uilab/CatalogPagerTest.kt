@@ -19,6 +19,37 @@ class CatalogPagerTest {
         pager.refresh();assertEquals(1,calls)
     }
 
+    @Test fun reshuffleStartsFreshAndAppendsOnlyTheNewBatch()=runBlocking {
+        val paths=mutableListOf<String>()
+        val pager=pager{path->
+            paths+=path
+            when(paths.size){
+                1 -> page(listOf("old"),"home.old")
+                2 -> page(listOf("new"),"home.new")
+                else -> page(listOf("more"))
+            }
+        }
+        pager.refresh();pager.refresh(force=true);pager.more()
+        assertEquals(paths.first(),paths[1])
+        assertTrue(paths.last().endsWith("&cursor=home.new"))
+        assertEquals(listOf("new","more"),pager.items.toList())
+    }
+
+    @Test fun expiredHomeRetryReplacesTheOldBatch()=runBlocking {
+        var calls=0
+        val pager=pager{path->
+            when(++calls){
+                1 -> page(listOf("old"),"home.old")
+                2 -> throw ApiFailure("STOREFRONT_EXPIRED","expired",409)
+                else -> { assertFalse(path.contains("cursor=")); page(listOf("new")) }
+            }
+        }
+        pager.refresh();pager.more()
+        assertFalse(pager.hasMore);assertEquals(listOf("old"),pager.items.toList())
+        pager.retry()
+        assertEquals(listOf("new"),pager.items.toList())
+    }
+
     @Test fun failedNextPageKeepsProductsAndRetriesSameCursorWithoutDuplicates()=runBlocking {
         val paths=mutableListOf<String>();var fail=true
         val pager=pager{path->paths+=path

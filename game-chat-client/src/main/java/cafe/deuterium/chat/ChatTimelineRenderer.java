@@ -141,6 +141,7 @@ final class ChatTimelineRenderer {
             cache.keySet().retainAll(live);
         }
 
+        var calendar = !hud && scope.startsWith("private:") ? ChatPresentation.PrivateDate.now() : null;
         long now = System.nanoTime();
         float dt = Math.min(0.05f, (now - previousFrame) / 1e9f);
         previousFrame = now;
@@ -166,7 +167,7 @@ final class ChatTimelineRenderer {
                 if (cursor >= y + height) continue;
                 if (hud && ++shown > maxHudRows) break;
                 if (cursor < y && (hud || scroll < 0.5f)) break;
-                Hit hit = drawRow(canvas, rt, m, r, x, cursor, width, alpha, mouseLogicalX, mouseLogicalY);
+                Hit hit = drawRow(canvas, rt, m, r, x, cursor, width, alpha, mouseLogicalX, mouseLogicalY, calendar);
                 hits.add(hit);
             }
             if (source.isEmpty() && !hud) {
@@ -346,7 +347,8 @@ final class ChatTimelineRenderer {
         return lines;
     }
 
-    private Hit drawRow(Canvas c, ChatAtomRuntime rt, ChatMessage m, Row r, float x, float y, float width, int alpha, float mx, float my) {
+    private Hit drawRow(Canvas c, ChatAtomRuntime rt, ChatMessage m, Row r, float x, float y, float width, int alpha, float mx, float my,
+                        ChatPresentation.PrivateDate calendar) {
         boolean hoveredRow = !hud && mx >= x && mx < x + width && my >= y && my < y + r.height;
         if (hoveredRow) {
             ChatAtomRuntime.fillRRect(c, x - 4f, y - 2f, width + 4f, r.height - 4f, 11f, 0x07FFFFFF);
@@ -361,9 +363,23 @@ final class ChatTimelineRenderer {
             SkinFaceTexture.draw(c, m.name, x, y + 1f, avSize, hud ? 6f : 8f, alpha);
             float nameSize = hud ? 12.2f : 14f;
             float metaSize = hud ? 10.5f : 11.8f;
-            nameW = rt.drawText(c, m.name, rt.uiFont(), nameSize, mulAlpha(ChatStyle.PINK, alpha), textX, y + 1f);
-            float nextX = textX + nameW + 7f;
             float rightEdge = x + width - 6f;
+            // Keep the private timestamp clear of names, titles and the channel suffix.
+            if (calendar != null) {
+                String stamp = calendar.label(m.sentAt, false);
+                float stampSize = metaSize - 0.5f;
+                float available = rightEdge - textX - 36f;
+                if (!stamp.isEmpty() && available > 0f) {
+                    int color = mulAlpha(0xFF879291, alpha);
+                    float stampWidth = Math.min(available, rt.layoutSingle(stamp, rt.uiFont(), stampSize, color).size().width());
+                    rt.drawTextEllipsis(c, stamp, rt.uiFont(), stampSize, color, rightEdge - stampWidth, y + 3f, stampWidth);
+                    rightEdge -= stampWidth + 8f;
+                }
+                nameW = rt.drawTextEllipsis(c, m.name, rt.uiFont(), nameSize, mulAlpha(ChatStyle.PINK, alpha), textX, y + 1f, rightEdge - textX);
+            } else {
+                nameW = rt.drawText(c, m.name, rt.uiFont(), nameSize, mulAlpha(ChatStyle.PINK, alpha), textX, y + 1f);
+            }
+            float nextX = textX + nameW + 7f;
 
             // Colored [Title]
             Component titleComp = ChatTitles.title(m);
@@ -378,9 +394,10 @@ final class ChatTimelineRenderer {
                 nextX += sw + 8f;
             }
 
-            // Timestamp
-            String timeStr = m.receivedAt != 0 && System.nanoTime() / 1_000_000L - m.receivedAt < 60_000 ? "刚刚" : m.time;
-            if (nextX + 26f <= rightEdge) {
+            if (calendar == null && nextX + 26f <= rightEdge) {
+                boolean recent = m.receivedAt != 0 && System.nanoTime() / 1_000_000L - m.receivedAt < 60_000;
+                if (m.channel.equals("private")) recent &= Math.abs(System.currentTimeMillis() - m.sentMillis) < 60_000;
+                String timeStr = recent ? "刚刚" : m.time;
                 rt.drawText(c, timeStr, rt.monoFont(), metaSize - 0.5f, mulAlpha(0xFF879291, alpha), nextX, y + 3f);
             }
             cursor += headerHeight();

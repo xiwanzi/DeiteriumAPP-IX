@@ -1,6 +1,6 @@
 const englishErrors={"EMAIL_ADDRESS_INVALID":"This email address is invalid. Check it before requesting another code.","ACCOUNT_PASSWORD_INVALID":"The account or password is incorrect.","UNAUTHORIZED":"Please sign in again.","FORBIDDEN":"You cannot perform this action.","ACCOUNT_ALREADY_EXISTS":"This email or Minecraft username is already registered. Sign in or reset your password.","ACCOUNT_NOT_FOUND":"No account was found. Check your email or username.","EMAIL_INVALID":"Enter a valid email address.","GAME_ID_INVALID":"Enter a valid Minecraft: Java Edition username.","MINECRAFT_PLAYER_NOT_FOUND":"This Minecraft username could not be found. Check your Java Edition username and request a new code.","MINECRAFT_LOOKUP_UNAVAILABLE":"The Minecraft profile service is unavailable. Try requesting a code again later.","MAIL_NOT_READY":"Verification email is unavailable. Please try again later.","VERIFICATION_INVALID":"The code is incorrect, expired, already used, or has exceeded its attempt limit.","PASSWORD_INVALID":"Your password must contain 8–64 characters.","ACCOUNT_CREATED_LOGIN_REQUIRED":"Your account was created, but sign-in did not finish. Sign in with your email and password.","INVALID_REQUEST":"Check the information you entered and try again.","LOGIN_LOCKED":"Too many sign-in attempts. Please wait before trying again.","RATE_LIMITED":"Too many requests. Please wait before trying again.","SERVER_BUSY":"The service is busy. Please try again later.","SERVICE_UNAVAILABLE":"The service is unavailable. Please try again later.","GAME_VERIFICATION_REQUIRED":"Complete game identity verification to use this service.","MAIL_ADDRESS_REJECTED":"This email address was rejected. Check it and try another address.","MAIL_RECIPIENT_BLOCKED":"This email address is temporarily blocked after a delivery failure. Check the address before retrying.","MAIL_DELIVERY_FAILED":"Email delivery failed. Check your address and try again later."};
 // Official-site account client. Session authority stays in the existing Go service.
-// The HttpOnly cookie persists for seven days; no credentials or login flag are stored here.
+// The service supplies the HttpOnly session expiry; no credentials or login flag are stored here.
 export class AccountError extends Error {
   constructor(message, code='REQUEST_FAILED', status=0, retryAfter=0, retryScope='') {
     super(message);this.name='AccountError';this.code=code;this.status=status;this.retryAfter=retryAfter;this.retryScope=retryScope;
@@ -22,6 +22,13 @@ export class OfficialAccountSession extends EventTarget {
     if(this.#session&&Date.parse(this.#session.expiresAt)<=this.now())this.#set(null);
     return this.#session?{user:structuredClone(this.#session.user),expiresAt:this.#session.expiresAt}:null;
   }
+  #scheduleExpiry() {
+    if (!this.#session) return;
+    const remaining = Date.parse(this.#session.expiresAt) - this.now();
+    if (remaining <= 0) { this.#set(null); return; }
+    this.#expiryTimer = setTimeout(() => this.#scheduleExpiry(), Math.min(remaining, 2147483647));
+    this.#expiryTimer?.unref?.();
+  }
   #set(session) {
     clearTimeout(this.#expiryTimer);
     if(session) {
@@ -29,8 +36,7 @@ export class OfficialAccountSession extends EventTarget {
         throw new AccountError('Your session could not be restored. Sign in again.','INVALID_SESSION');
       }
       this.#session={user:{...session.user},csrfToken:session.csrfToken,expiresAt:session.expiresAt};
-      this.#expiryTimer=setTimeout(()=>this.#set(null),Math.min(Date.parse(session.expiresAt)-this.now(),2147483647));
-      this.#expiryTimer?.unref?.();
+      this.#scheduleExpiry();
     }else this.#session=null;
     this.dispatchEvent(new Event('change'));
   }

@@ -96,7 +96,7 @@ public final class BridgeClient implements AutoCloseable {
         long epoch = generation.incrementAndGet();
         http.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(8))
                 .header("Authorization", "Bearer " + c.bridge().token()).header("X-Deuterium-Node-ID", c.nodeId()).header("X-Deuterium-Game-Chat", "1").header("X-Deuterium-Player-Names", "1")
-                .buildAsync(c.bridge().uri(), new Incoming(epoch)).whenComplete((ws,error) -> { if (error != null && epoch == generation.get()) disconnect("CONNECT_FAILED"); });
+                .buildAsync(c.bridge().uri(), new Incoming(epoch)).whenComplete((ws,error) -> { if (error != null) disconnectCurrent(epoch, "CONNECT_FAILED"); });
     }
     private void send(String type, String request, JsonObject payload) throws Exception { write(envelope(type, request, payload)); }
     private static JsonObject envelope(String type, String request, JsonObject payload) {
@@ -157,6 +157,9 @@ public final class BridgeClient implements AutoCloseable {
         }
     }
     public synchronized void reconnect() { disconnect("RECONNECTING"); failures = 0; nextConnect = 0; }
+    private synchronized void disconnectCurrent(long epoch, String reason) {
+        if (!closed && epoch == generation.get()) disconnect(reason);
+    }
     private synchronized void disconnect(String reason) {
         generation.incrementAndGet(); WebSocket old = socket; socket = null; welcomed = false; connecting = false; state = reason;
         if (old != null) old.abort();
@@ -170,25 +173,41 @@ public final class BridgeClient implements AutoCloseable {
         private Incoming(long epoch) { this.epoch = epoch; }
         private boolean active() { return !closed && epoch == generation.get(); }
         @Override public void onOpen(WebSocket ws) {
-            if (!active()) { ws.abort(); return; }
-            socket = ws; ws.request(1);
-            workers.submit(() -> { send("core.hello", "hello", Json.tree(java.util.Map.of("protocolVersion", 1))); return null; })
-                    .exceptionally(error -> { disconnect("HELLO_FAILED"); return null; });
+            synchronized (BridgeClient.this) {
+                if (!active()) { ws.abort(); return; }
+                socket = ws;
+            }
+            ws.request(1);
+            workers.submit(() -> {
+                // Reconnect can replace the socket while this task waits in the pool.
+                synchronized (BridgeClient.this) {
+                    if (active() && socket == ws)
+                        send("core.hello", "hello", Json.tree(java.util.Map.of("protocolVersion", 1)));
+                }
+                return null;
+            }).exceptionally(error -> { disconnectCurrent(epoch, "HELLO_FAILED"); return null; });
         }
         @Override public CompletionStage<?> onText(WebSocket ws, CharSequence data, boolean last) {
             if (!active()) { ws.abort(); return null; }
             partial.append(data);
-            if (partial.length() > 32768) { disconnect("FRAME_TOO_LARGE"); return null; }
+            if (partial.length() > 32768) { disconnectCurrent(epoch, "FRAME_TOO_LARGE"); return null; }
             if (!last) { ws.request(1); return null; }
             String message = partial.toString(); partial.setLength(0);
-            if (message.getBytes(StandardCharsets.UTF_8).length > 32768) { disconnect("FRAME_TOO_LARGE"); return null; }
+            if (message.getBytes(StandardCharsets.UTF_8).length > 32768) { disconnectCurrent(epoch, "FRAME_TOO_LARGE"); return null; }
             return workers.submit(() -> { if (active()) receive(Json.object(message, 32768)); return null; })
-                    .whenComplete((result,error) -> { if (error != null) { if (active()) disconnect("PROTOCOL_OR_SERVICE_ERROR"); } else if (active()) ws.request(1); });
+                    .whenComplete((result,error) -> { if (error != null) { if (active()) disconnectCurrent(epoch, "PROTOCOL_OR_SERVICE_ERROR"); } else if (active()) ws.request(1); });
         }
-        @Override public CompletionStage<?> onBinary(WebSocket ws, ByteBuffer data, boolean last) { if (active()) disconnect("BINARY_FRAME_REJECTED"); return null; }
+        @Override public CompletionStage<?> onBinary(WebSocket ws, ByteBuffer data, boolean last) { if (active()) disconnectCurrent(epoch, "BINARY_FRAME_REJECTED"); return null; }
         @Override public CompletionStage<?> onPing(WebSocket ws, ByteBuffer message) { ws.request(1); return ws.sendPong(message); }
-        @Override public CompletionStage<?> onPong(WebSocket ws, ByteBuffer message) { lastPong = System.currentTimeMillis(); ws.request(1); return null; }
-        @Override public CompletionStage<?> onClose(WebSocket ws, int status, String reason) { if (active()) disconnect("DISCONNECTED"); return null; }
-        @Override public void onError(WebSocket ws, Throwable error) { if (active()) disconnect("CONNECTION_ERROR"); }
+        @Override public CompletionStage<?> onPong(WebSocket ws, ByteBuffer message) {
+            synchronized (BridgeClient.this) {
+                if (!active() || socket != ws) return null;
+                lastPong = System.currentTimeMillis();
+            }
+            ws.request(1);
+            return null;
+        }
+        @Override public CompletionStage<?> onClose(WebSocket ws, int status, String reason) { disconnectCurrent(epoch, "DISCONNECTED"); return null; }
+        @Override public void onError(WebSocket ws, Throwable error) { if (active()) disconnectCurrent(epoch, "CONNECTION_ERROR"); }
     }
 }

@@ -73,7 +73,13 @@ internal class CatalogPager<T>(
         } catch(cancelled:CancellationException) {
             throw cancelled
         } catch(failure:Exception) {
-            if(current==generation)error=failure.message ?: "商城暂时无法加载，请重试"
+            if(current!=generation)return
+            if(failure is ApiFailure && failure.code=="STOREFRONT_EXPIRED") {
+                cursor=null
+                hasMore=false
+                failedAppend=false
+            }
+            error=failure.message ?: "商城暂时无法加载，请重试"
         } finally {
             if(current==generation)loading=false
         }

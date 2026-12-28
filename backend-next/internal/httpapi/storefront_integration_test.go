@@ -45,6 +45,56 @@ func TestStorefrontRecommendations(t *testing.T) {
 			t.Fatal("sold-out product in the available catalogue")
 		}
 	}
+	// Unlisting during a browse must not expose stale content, move an
+	// earlier product onto a later page, or change the heat snapshot.
+	first, cursor, err := f.s.StorefrontPage(ctx, "buyer", "", 1)
+	if err != nil || len(first) != 1 || first[0].ID != products[0].ID || cursor == "" {
+		t.Fatalf("first home page: %v %v", first, err)
+	}
+	restarted := &store.Store{DB: f.s.DB}
+	if _, _, err := restarted.StorefrontPage(ctx, "buyer", cursor, 2); err == nil || err.Error() != "STOREFRONT_EXPIRED" {
+		t.Fatalf("missing restart signal: %v", err)
+	}
+	if _, _, err := f.s.StorefrontPage(ctx, "other", cursor, 2); err == nil {
+		t.Fatal("cross-account cursor accepted")
+	}
+	if _, err := f.s.DB.Exec("UPDATE catalog_records_v2 SET state='UNLISTED' WHERE resource_id=?", products[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.DB.Exec("UPDATE commerce_resources_v2 SET funds_state='REFUNDED' WHERE funds_state='PAID'"); err != nil {
+		t.Fatal(err)
+	}
+	seenHome := map[string]bool{first[0].ID: true}
+	for cursor != "" {
+		current := cursor
+		part, next, err := f.s.StorefrontPage(ctx, "buyer", current, 2)
+		if err != nil || len(part) == 0 {
+			t.Fatalf("home pagination: %v %v", part, err)
+		}
+		retry, retryCursor, err := f.s.StorefrontPage(ctx, "buyer", current, 2)
+		if err != nil || next != retryCursor || len(part) != len(retry) {
+			t.Fatal("unstable retry")
+		}
+		for i, p := range part {
+			if p.ID != retry[i].ID || seenHome[p.ID] || p.ID == products[1].ID {
+				t.Fatal("unexpected product", p.ID)
+			}
+			seenHome[p.ID] = true
+			if len(seenHome) == 4 && p.ID != products[2].ID {
+				t.Fatal("ranking changed between pages")
+			}
+			if p.ID == base.ID && len(seenHome) != 10 {
+				t.Fatal("sold out product not last")
+			}
+		}
+		cursor = next
+	}
+	if len(seenHome) != 10 {
+		t.Fatalf("catalog coverage: %d", len(seenHome))
+	}
+	if _, err := f.s.DB.Exec("UPDATE catalog_records_v2 SET state='ACTIVE' WHERE resource_id=?", products[1].ID); err != nil {
+		t.Fatal(err)
+	}
 	for attempt := 0; attempt < 4; attempt++ {
 		rows, err := f.s.CatalogRecommendations(ctx)
 		if err != nil || len(rows) != 6 {

@@ -20,7 +20,6 @@ import ConnectedWallet from "./ConnectedWallet.jsx";
 import RemoteCollection from "./RemoteCollection.jsx";
 import GameVerification, { SupportContact } from "./GameVerification.jsx";
 import AuthScreen from "./AuthScreen.jsx";
-import OfficialAdmin from "./OfficialAdmin.jsx";
 import CatalogManagement from "./CatalogManagement.jsx";
 import BusinessPages from "./BusinessPages.jsx";
 import ConnectedCart from "./ConnectedCart.jsx";
@@ -35,6 +34,8 @@ import {
   recoveryCursor,
 } from "./api.js";
 import { Button, Modal, Empty, Avatar, Badge } from "./components.jsx";
+
+const OfficialAdmin = React.lazy(() => import("./OfficialAdmin.jsx"));
 
 export default function ConnectedApp() {
   const [session, setSession] = useState(null),
@@ -352,19 +353,21 @@ export default function ConnectedApp() {
         ) : path === "/support" ? (
           <SupportContact client={client} user={session.user} />
         ) : path === "/admin" ? (
-          <OfficialAdmin
-            client={client}
-            user={session.user}
-            navigate={navigate}
-            search={search}
-            adminSignals={adminSignals}
-            refreshingSignals={refreshingSignals}
-            onRefreshSignals={refreshAdminSignals}
-            pinnedPaths={pinnedPaths}
-            onTogglePin={togglePin}
-            recentPaths={recentPaths}
-            onOpenPalette={() => setPaletteOpen(true)}
-          />
+          <React.Suspense fallback={<p role="status">正在加载管理后台…</p>}>
+            <OfficialAdmin
+              client={client}
+              user={session.user}
+              navigate={navigate}
+              search={search}
+              adminSignals={adminSignals}
+              refreshingSignals={refreshingSignals}
+              onRefreshSignals={refreshAdminSignals}
+              pinnedPaths={pinnedPaths}
+              onTogglePin={togglePin}
+              recentPaths={recentPaths}
+              onOpenPalette={() => setPaletteOpen(true)}
+            />
+          </React.Suspense>
         ) : path === "/merchant" ? (
           <CatalogManagement client={client} user={session.user} />
         ) : (
@@ -378,7 +381,7 @@ export default function ConnectedApp() {
       </AppShell>
       {modal?.type === "about" && (
         <Modal title="Deuterium Web" close={() => setModal(null)}>
-          <h2>2.0.55</h2><p className="description">属于我们的世界。与 App 共用 Deuterium ID，连接游戏中的朋友和每一份创造。</p>
+          <h2>2.0.58</h2><p className="description">属于我们的世界。与 App 共用 Deuterium ID，连接游戏中的朋友和每一份创造。</p>
           <p className="muted">账号、聊天和交易以服务器记录为准。</p>
             <p className="muted">表情图形：<a href="https://github.com/jdecked/twemoji" target="_blank" rel="noopener noreferrer">Twemoji</a> · <a href="/media/emoji/LICENSE-GRAPHICS.txt" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></p>
         </Modal>
