@@ -317,8 +317,11 @@ func (s *Store) DesktopPublishedIndex(ctx context.Context) (json.RawMessage, err
 	if err != nil {
 		return nil, err
 	}
-	if !raw.Valid || !json.Valid([]byte(raw.String)) {
+	if !raw.Valid {
 		return json.RawMessage("[]"), nil
+	}
+	if !json.Valid([]byte(raw.String)) {
+		return nil, errors.New("published launcher index is invalid")
 	}
 	return json.RawMessage(raw.String), nil
 }
