@@ -33,6 +33,7 @@
 .shop-discovery header small { display: block; font-size: 12px; color: var(--muted); }
 .shop-picks { display: flex; overflow-x: auto; gap: 8px; scroll-snap-type: x proximity; scrollbar-width: thin; }
 .shop-pick { flex: 0 0 min(74%, 200px); display: flex; align-items: center; gap: 10px; padding: 4px; text-align: left; color: var(--text); scroll-snap-align: start; border-radius: 8px; }
+.shop-pick-detail { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; color: inherit; text-align: left; }
 .shop-pick:hover { background: var(--hover); }
 .shop-pick .shop-art { flex: none; width: 56px; height: 56px; }
 .shop-copy { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
@@ -82,7 +83,7 @@
   .shop-results-layout.with-picks { grid-template-columns: minmax(0,1fr) clamp(210px,22cqi,310px); gap: clamp(16px,2cqi,30px); }
   .with-picks .shop-results { grid-area: 1 / 1; }
   .with-picks .shop-discovery { grid-area: 1 / 2; padding: 14px; }
-  .shop-picks { display: grid; gap: 2px; }
+  .shop-picks { display: grid; grid-template-columns: minmax(0,1fr); gap: 2px; }
   .shop-pick { position: relative; padding: 7px 4px; }
   .shop-pick + .shop-pick::before { content: ""; position: absolute; inset: -1px 4px auto 70px; height: 1px; background: var(--border); }
 }
@@ -95,7 +96,7 @@
   .shop-discovery header > div { display: flex; align-items: baseline; gap: 8px; }
   .shop-discovery header small { font-size: 10px; }
   .shop-pick .shop-art { width: 44px; height: 44px; }
-  .shop-pick { flex-basis: min(60%, 180px); }
+  .shop-pick { flex-basis: min(85%, 220px); }
   .storefront .shop-products:not(.is-list) { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
   .shop-add { width: 44px; height: 44px; }
   .shop-tile-footer { padding-inline-start: 8px; gap: 4px; }

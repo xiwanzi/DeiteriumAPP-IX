@@ -18,11 +18,14 @@ export default function useAiConversation({ client, user, active }) {
   const pendingRef = useRef(pending), alive = useRef(true), busyRef = useRef(false), loading = useRef(false), abort = useRef(null), messagesRef = useRef(messages);
   messagesRef.current = messages;
   const savePending = (value) => { pendingRef.current = value; if (value) sessionStorage.setItem(pendingKey(user), JSON.stringify(value)); else sessionStorage.removeItem(pendingKey(user)); setPending(value); };
+  const revision = useRef(0);
+  const invalidateHistory = () => { revision.current++; loading.current = false; };
   const load = async () => {
+    const started = revision.current;
     if (loading.current || busyRef.current) return; loading.current = true;
     try {
       const [me, history, catalogue] = await Promise.all([client.request("/api/v1/ai/me"), client.request("/api/v1/ai/messages?limit=100"), client.request("/api/v1/ai/plans")]);
-      if (!alive.current) return;
+      if (!alive.current || started !== revision.current) return;
       setAccount(me.data); setPlans(catalogue.data.plans || []); setMessages((history.data.messages || []).map((message) => normalizeAi(message, user))); setConnection("connected"); setError("");
       const remote = me.data.pendingRequest;
       if (remote?.clientMessageId) savePending({ ...remote, content: remote.content, clientMessageId: remote.clientMessageId });
@@ -30,10 +33,10 @@ export default function useAiConversation({ client, user, active }) {
         const completed = history.data.messages?.find((message) => message.messageId === pendingRef.current.assistantMessageId && message.status === "completed");
         if (completed) savePending(null);
       }
-    } catch (e) { if (alive.current) { setError(e.message); setConnection("disconnected"); } }
-    finally { loading.current = false; }
+    } catch (e) { if (alive.current && started === revision.current) { setError(e.message); setConnection("disconnected"); } }
+    finally { if (started === revision.current) loading.current = false; }
   };
-  useEffect(() => { alive.current = true; return () => { alive.current = false; abort.current?.abort(); }; }, [user.userId]);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; invalidateHistory(); abort.current?.abort(); }; }, [user.userId]);
   useEffect(() => { if (!active) return; load(); const timer = setInterval(() => { if (!document.hidden) load(); }, 5000); return () => clearInterval(timer); }, [active]);
   const send = async ({ text, clientMessageId }) => {
     if (busyRef.current) throw new Error("小祥正在回复，请稍候。");
@@ -41,6 +44,7 @@ export default function useAiConversation({ client, user, active }) {
     let entry = pendingRef.current;
     if (!entry || (entry.content !== text && !["pending", "streaming"].includes(entry.status))) entry = { content: text, clientMessageId, status: "pending", createdAt: new Date().toISOString() };
     if (entry.content !== text) throw new Error("上一条回复仍在进行中，请先继续查看。");
+    invalidateHistory();
     busyRef.current = true; setBusy(true); setError(""); setStatus("正在回复…"); savePending(entry); abort.current = new AbortController();
     try {
       await client.streamAi({ clientMessageId: entry.clientMessageId, content: entry.content }, (event, payload) => {
@@ -71,7 +75,24 @@ export default function useAiConversation({ client, user, active }) {
     } finally { busyRef.current = false; if (alive.current) { setBusy(false); load(); } }
   };
   const resume = async () => { const current = pendingRef.current; if (!current) return; try { await send({ text: current.content, clientMessageId: current.clientMessageId }); } catch {} };
-  const reset = async () => { if (busyRef.current) return false; setError(""); setBusy(true); try { await client.request("/api/v1/ai/conversation/reset", { method: "POST", body: {} }); savePending(null); setMessages([]); await load(); return true; } catch (e) { setError(e.message); return false; } finally { setBusy(false); } };
+  const reset = async () => {
+    if (busyRef.current) return false;
+    invalidateHistory();
+    busyRef.current = true;
+    setError(""); setBusy(true);
+    try {
+      await client.request("/api/v1/ai/conversation/reset", { method: "POST", body: {} });
+      if (!alive.current) return false;
+      savePending(null); setMessages([]);
+      return true;
+    } catch (e) {
+      if (alive.current) setError(e.message);
+      return false;
+    } finally {
+      busyRef.current = false;
+      if (alive.current) { setBusy(false); load(); }
+    }
+  };
   const quota = account?.quota, caption = quota ? quota.unlimited ? "管理员 · 不限次数 · 可联网搜索" : `${quota.windowHours || 24} 小时额度 · ${quota.remaining} / ${quota.limit} · 可联网搜索` : "DeepSeek V4 Flash · 可联网搜索";
   return { messages, send, load, busy, connection, caption, error, status, pending,
     actions: <Button secondary onClick={() => setShowOptions(true)}>AI 选项</Button>,
