@@ -64,6 +64,17 @@ def change(label, value):
     wait(f"""[...document.querySelectorAll('.dl-mod-policy label')].find(l => l.innerText.trim()==='{label}').control.value==='{value}'""")
 
 
+wait("!!document.querySelector('.dl-compose textarea')")
+assert evaluate(r"""(() => {
+    const el = document.querySelector('.dl-compose textarea');
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, '今晚集合\n请提前更新。\n码头见！');
+    el.dispatchEvent(new Event('input',{bubbles:true}));
+    return true;
+})()""")
+wait("document.querySelector('.dl-compose-item strong').textContent === '今晚集合'")
+click("发布公告")
+wait("document.body.innerText.includes('公告《今晚集合》已发布')")
+wait("!document.querySelector('.dl-compose textarea').value")
 click("模组规则")
 click("添加规则")
 change("处理方式", "block")

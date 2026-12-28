@@ -8,6 +8,12 @@ Windows 启动器直接加载同源 `/information?launcher=1`，用户代理包�
 
 内嵌模式默认深色，保持用户已选主题；网页填满右侧区域，使用原有账号、会话和业务 API。Minecraft 正版身份不会代替 Deuterium ID 身份。
 
+## 启动器快捷发布
+
+`POST /api/v1/admin/desktop-launcher/news` 仅供 `platform.admin` 使用。要求已有发布内容，网页沿用登录会话及 CSRF 校验。提交 `clientRequestId`、`expectedVersion`、`tab`、`title` 和 `body`。分类须同时存在于已发布入口和草稿。标题、正文必填，上限分别为 150 和 20000 字。成功返回 `version`、`publishedAt` 和按北京时间生成的 `date`（MM/DD）。
+
+在同一事务中分别向线上和草稿的 `deuterium_ix.news` 首位添加这条纯文本消息，写入审计记录，不发布草稿中的其他内容。两份列表各限 60 条，满额或版本变化时返回 409，不自动删除旧消息。遇到未知结果时，保留原请求键和请求体重试。现有图片、排序与全量发布仍使用原编辑器。无需数据库迁移，先更新 Go 服务再更新管理台。回退时先切回旧管理台，已发布的消息仍可使用原编辑器管理。
+
 ## 程序发布 API
 
 | 路由 | 作用 |
