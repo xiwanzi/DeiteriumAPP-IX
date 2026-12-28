@@ -85,21 +85,34 @@ func TestCatalogScalePagingAndBatchedMedia(t *testing.T) {
 	start := time.Now()
 	first, cursor := read("?limit=40")
 	firstTime := time.Since(start)
-	if len(first) != 40 || cursor == "" {
+	if len(first) != 40 || !strings.HasPrefix(cursor, "home.") {
 		t.Fatalf("first page count=%d cursor=%q", len(first), cursor)
 	}
-	if first[0]["availableStock"] != nil {
-		t.Fatal("unlimited stock must stay null")
+	for _, product := range first {
+		if product["productId"] != base.ID && product["availableStock"] != nil {
+			t.Fatal("unlimited stock must stay null")
+		}
 	}
 	ids := map[string]bool{}
 	for _, p := range first {
 		ids[p["productId"].(string)] = true
 	}
-	second, _ := read("?limit=40&cursor=" + url.QueryEscape(cursor))
-	for _, p := range second {
-		if ids[p["productId"].(string)] {
-			t.Fatal("duplicate cursor page")
+	for cursor != "" {
+		page, next := read("?limit=40&cursor=" + url.QueryEscape(cursor))
+		if len(page) == 0 {
+			t.Fatal("empty continuation page")
 		}
+		for _, p := range page {
+			id := p["productId"].(string)
+			if ids[id] {
+				t.Fatalf("duplicate product on home page: %s", id)
+			}
+			ids[id] = true
+		}
+		cursor = next
+	}
+	if len(ids) != 3085 {
+		t.Fatalf("home pagination only returned %d/3085", len(ids))
 	}
 	search, _ := read("?limit=40&q=" + url.QueryEscape("家具0000"))
 	if len(search) != 1 || search[0]["productId"] != "scale_product_0000" {

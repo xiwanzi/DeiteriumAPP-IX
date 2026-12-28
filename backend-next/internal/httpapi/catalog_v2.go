@@ -341,7 +341,27 @@ func (s *Server) catalogListV2(kind string, management bool) http.HandlerFunc {
 				scope += "|inStock"
 			}
 		}
-		f.Before, e = store.CatalogParseCursorV2(scope, q.Get("cursor"))
+		// The released Android app already requests the unfiltered catalog.
+		// Explicit searches (including empty picker queries) and legacy
+		// sequence cursors keep their original ordering.
+		rawCursor := q.Get("cursor")
+		if kind == "product" && !management && f.StoreID == "" && f.BrandID == "" &&
+			f.CategoryID == "" && f.SellerRef == "" && !q.Has("q") && f.Badge == "" &&
+			f.CategoryGroup == "" && !q.Has("inStock") && (rawCursor == "" || strings.HasPrefix(rawCursor, "home.")) {
+			rows, next, err := s.Store.StorefrontPage(r.Context(), scope, rawCursor, limit)
+			if err != nil {
+				catalogFailV2(w, r, err)
+				return
+			}
+			w.Header().Set("Cache-Control", "private, no-store")
+			var cursor any
+			if next != "" {
+				cursor = next
+			}
+			s.writeCatalogPageV2(w, r, u.User.ID, rows, false, cursor, next != "")
+			return
+		}
+		f.Before, e = store.CatalogParseCursorV2(scope, rawCursor)
 		if e != nil {
 			catalogFailV2(w, r, e)
 			return
