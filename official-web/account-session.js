@@ -1,5 +1,5 @@
 // Official-site account client. Session authority stays in the existing Go service.
-// The HttpOnly cookie persists for seven days; no credentials or login flag are stored here.
+// The service supplies the HttpOnly session expiry; no credentials or login flag are stored here.
 export class AccountError extends Error {
   constructor(message, code='REQUEST_FAILED', status=0, retryAfter=0, retryScope='') {
     super(message);this.name='AccountError';this.code=code;this.status=status;this.retryAfter=retryAfter;this.retryScope=retryScope;
@@ -21,6 +21,13 @@ export class OfficialAccountSession extends EventTarget {
     if(this.#session&&Date.parse(this.#session.expiresAt)<=this.now())this.#set(null);
     return this.#session?{user:structuredClone(this.#session.user),expiresAt:this.#session.expiresAt}:null;
   }
+  #scheduleExpiry() {
+    if (!this.#session) return;
+    const remaining = Date.parse(this.#session.expiresAt) - this.now();
+    if (remaining <= 0) { this.#set(null); return; }
+    this.#expiryTimer = setTimeout(() => this.#scheduleExpiry(), Math.min(remaining, 2147483647));
+    this.#expiryTimer?.unref?.();
+  }
   #set(session) {
     clearTimeout(this.#expiryTimer);
     if(session) {
@@ -28,8 +35,7 @@ export class OfficialAccountSession extends EventTarget {
         throw new AccountError('登录状态暂时无法读取，请重新登录。','INVALID_SESSION');
       }
       this.#session={user:{...session.user},csrfToken:session.csrfToken,expiresAt:session.expiresAt};
-      this.#expiryTimer=setTimeout(()=>this.#set(null),Math.min(Date.parse(session.expiresAt)-this.now(),2147483647));
-      this.#expiryTimer?.unref?.();
+      this.#scheduleExpiry();
     }else this.#session=null;
     this.dispatchEvent(new Event('change'));
   }
