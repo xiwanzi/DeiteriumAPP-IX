@@ -189,8 +189,17 @@ func (d *desktopRuntime) nativePublic(ctx context.Context, file, method string) 
 }
 
 func parseDesktopIndex(raw []byte) ([]desktopIndexEntry, error) {
+	entries, err := parsePublishedDesktopIndex(raw)
+	if err == nil && len(entries) == 0 {
+		return nil, errors.New("更新索引为空。")
+	}
+	return entries, err
+}
+
+// A new installation may legitimately have no published packages.
+func parsePublishedDesktopIndex(raw []byte) ([]desktopIndexEntry, error) {
 	var entries []desktopIndexEntry
-	if json.Unmarshal(raw, &entries) != nil || len(entries) == 0 || len(entries) > 10000 {
+	if json.Unmarshal(raw, &entries) != nil || entries == nil || len(entries) > 10000 {
 		return nil, errors.New("更新索引为空或无效。")
 	}
 	names := regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,139}\.tar$`)
@@ -273,6 +282,10 @@ func (s *Server) publicDesktopContent(w http.ResponseWriter, r *http.Request) {
 func (s *Server) publicDesktopIndex(w http.ResponseWriter, r *http.Request) {
 	index, err := s.Store.DesktopPublishedIndex(r.Context())
 	if err != nil {
+		failError(w, r, err)
+		return
+	}
+	if _, err := parsePublishedDesktopIndex(index); err != nil {
 		failError(w, r, err)
 		return
 	}

@@ -201,7 +201,10 @@ class BackendApi internal constructor(context: Context, origin: String = BuildCo
     fun pendingOperation(kind:String):JSONObject? = (prefs.getString("operation:$baseUrl:$playerRef:$kind",null) ?: prefs.getString("operation:$playerRef:$kind",null))?.let{runCatching{JSONObject(it)}.getOrNull()}
     internal suspend fun saveOperation(kind:String,value:JSONObject?,scope:FinancialScope=financialScope()) {
         val key="operation:${scope.origin}:${scope.owner}:$kind"
-        pendingWrites.save(key,value?.let{JSONObject(it.toString()).put("owner",scope.owner).put("origin",scope.origin).toString()})
+        val legacyKey = "operation:${scope.owner}:$kind"
+        val migrated = matchingLegacyIntent(prefs.getString(legacyKey, null), scope, prefs.getString(key, null))
+        val serialized = value?.let { JSONObject(it.toString()).put("owner", scope.owner).put("origin", scope.origin).toString() }
+        pendingWrites.save(key, serialized, if (migrated) legacyKey else null)
         if(value!=null)scope.verifyCurrent(financialScope())
     }
     suspend fun listAll(path:String,itemField:String="items"):List<JSONObject>{

@@ -25,26 +25,30 @@ import { id } from "./format.js";
 import { deleteChatGrapheme } from "./chat-expressions.js";
 import { ChatMediaBubble, ChatPictureButton, ChatExpressionPanel, ChatImageViewer } from "./ChatMedia.jsx";
 
-function messageDate(value) {
-  const date = new Date(value);
-  if (!value || !Number.isFinite(date.getTime())) return "";
-  const today = new Date(), yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return "今天";
-  if (date.toDateString() === yesterday.toDateString()) return "昨天";
-  return date.toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric" });
-}
+import { conversationTime, messageDate, messageTime, previewMessage, sameMessageGroup } from "./chat-calendar.js";
 
-function conversationTime(value) {
-  const date = new Date(value), label = messageDate(value);
-  if (!label) return "";
-  return label === "今天" ? date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false }) : label === "昨天" ? label : date.toLocaleDateString("zh-CN");
-}
-
-function sameMessageGroup(previous, message) {
-  const gap = Date.parse(message.sentAt) - Date.parse(previous?.sentAt);
-  return previous?.sender === message.sender && previous?.source === message.source &&
-    gap >= 0 && gap < 5 * 60 * 1000 && messageDate(previous.sentAt) === messageDate(message.sentAt);
+function useChatDay() {
+  const [day, setDay] = useState(() => new Date());
+  useEffect(() => {
+    let timer;
+    function refresh() {
+      clearTimeout(timer);
+      const now = new Date();
+      setDay(now);
+      const next = new Date(now);
+      next.setHours(24, 0, 0, 0);
+      timer = setTimeout(refresh, next - now);
+    }
+    refresh();
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+  return day;
 }
 
 function senderTone(sender = "") {
@@ -106,6 +110,8 @@ export default function Messenger({
   mediaService,
   mediaState,
 }) {
+  const today = useChatDay();
+  const latestByChannel = new Map(messages.map(message => [message.channel, message]));
   const [viewingMedia, setViewingMedia] = useState(null);
   const composerElement = useRef(null);
   const [active, setActive] = useState("public"),
@@ -408,9 +414,7 @@ export default function Messenger({
         <div className="pc-contact-scroll">
           {filteredContacts
             .map((c) => {
-              const latest = messages
-                  .filter((m) => m.channel === c.channel)
-                  .at(-1),
+              const latest = previewMessage(latestByChannel.get(c.channel), c.updatedAt),
                 n = threadVisible && active === c.id ? 0 : unread(c);
               return (
                 <button
@@ -435,7 +439,7 @@ export default function Messenger({
                   <span className="pc-contact-content">
                     <span>
                       <strong>{c.name}</strong>
-                      <time dateTime={latest?.sentAt || c.updatedAt} className={n > 0 ? "unread-time" : ""}>{conversationTime(latest?.sentAt || c.updatedAt) || latest?.time || ""}</time>
+                      <time dateTime={latest?.sentAt || c.updatedAt} className={n > 0 ? "unread-time" : ""}>{conversationTime(latest?.sentAt || c.updatedAt, today)}</time>
                     </span>
                     <span>
                       <small>
@@ -616,13 +620,13 @@ export default function Messenger({
                   m.sender;
               const grouped = !search && sameMessageGroup(visible[i - 1], m);
               const continues = !search && sameMessageGroup(m, visible[i + 1] || {});
-              const date = messageDate(m.sentAt);
+              const date = messageDate(m.sentAt, today);
               const original = m.reply?.availability !== "UNAVAILABLE" && visibleById.get(m.reply?.id);
               const quotedName = original?.senderName || m.reply?.senderName || "引用消息";
               const quote = m.reply && <><strong>{quotedName}</strong><span>{m.reply.availability === "UNAVAILABLE" ? "原消息暂不可见" : messageExcerpt(original || m.reply) || "引用消息暂不可见"}</span></>;
               return (
                 <React.Fragment key={m.id}>
-                {date && date !== messageDate(visible[i - 1]?.sentAt) && <div className="pc-date-divider"><span>{date}</span></div>}
+                {date && date !== messageDate(visible[i - 1]?.sentAt, today) && <div className="pc-date-divider"><span>{date}</span></div>}
                 <div
                   data-message-id={m.id}
                   data-located={locatedId === m.id || undefined}
@@ -658,7 +662,7 @@ export default function Messenger({
                       {m.sources?.length > 0 && <div className="ai-sources">{m.sources.map((source, n) => <a key={`${source.url}:${n}`} href={source.url} target="_blank" rel="noopener noreferrer">{source.origin === "provider_text" ? "正文链接" : "来源"} · {source.title}</a>)}</div>}
                       {m.searchUsed && <small className="muted">已使用联网搜索</small>}
                       {m.sender === "assistant" && ["failed", "unknown", "incomplete"].includes(m.aiStatus) && <p className="composer-error">这次回复未完成，可以开始新对话。</p>}
-                      <span className="message-stamp"><time dateTime={m.sentAt} title={m.sentAt ? new Date(m.sentAt).toLocaleString("zh-CN") : undefined}>{m.time}</time>{mine && (m.status === "sending" ? <LoaderCircle className="spin" size={13} aria-label="发送中" /> : m.status === "sent" ? <Check size={14} aria-label="已发送" /> : null)}
+                      <span className="message-stamp"><time dateTime={m.sentAt} title={date ? new Date(m.sentAt).toLocaleString("zh-CN") : undefined}>{messageTime(m.sentAt)}</time>{mine && (m.status === "sending" ? <LoaderCircle className="spin" size={13} aria-label="发送中" /> : m.status === "sent" ? <Check size={14} aria-label="已发送" /> : null)}
                         {(!m.media || (canReply && !m.id.startsWith("pending:"))) && <button type="button" className="message-action-trigger" aria-label={`消息操作 ${m.id}`} aria-haspopup="dialog" onClick={() => setActionsId(m.id)}><ChevronDown size={13} /></button>}
                       </span>
                     </div>

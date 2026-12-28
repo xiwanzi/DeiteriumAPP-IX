@@ -37,6 +37,30 @@ func desktopDocument(t *testing.T) store.DesktopLauncherDocument {
 	return store.DesktopLauncherDocument{Bootstrap: bootstrap, Content: content}
 }
 
+func TestDesktopLauncherPublishedIndexDoesNotMaskCorruption(t *testing.T) {
+	f := newSocialFixtureV2(t)
+	if err := f.store.SeedDesktopLauncher(context.Background(), desktopDocument(t)); err != nil {
+		t.Fatal(err)
+	}
+	server := &Server{Store: f.store}
+	for _, tc := range []struct {
+		index  any
+		status int
+	}{
+		{nil, 200}, {"[ ]", 200}, {"{", http.StatusServiceUnavailable}, {"null", http.StatusServiceUnavailable}, {"{}", http.StatusServiceUnavailable}, {"[{}]", http.StatusServiceUnavailable},
+		{`[{"label":"base","filename":"base.tar","offset":0,"length":512}]`, 200},
+	} {
+		if _, err := f.store.DB.Exec("UPDATE desktop_launcher_settings SET published_index=? WHERE id=1", tc.index); err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		server.publicDesktopIndex(w, httptest.NewRequest("GET", "/api/v1/launcher/updates/index.json", nil))
+		if w.Code != tc.status {
+			t.Fatalf("fixture %v: got %d: %s", tc.index, w.Code, w.Body.String())
+		}
+	}
+}
+
 func TestDesktopLauncherPermissionsDraftPublishAndReplay(t *testing.T) {
 	f := newSocialFixtureV2(t)
 	ctx := context.Background()

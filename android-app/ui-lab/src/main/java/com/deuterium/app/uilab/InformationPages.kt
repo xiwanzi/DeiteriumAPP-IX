@@ -30,7 +30,21 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.platform.LocalUriHandler
 
 @Composable
+private fun rememberChatCalendar(): ChatCalendar {
+    val calendar by produceState(ChatCalendar(java.time.ZoneId.systemDefault())) {
+        while (true) {
+            val current = ChatCalendar(java.time.ZoneId.systemDefault())
+            value = current
+            val midnight = current.today.plusDays(1).atStartOfDay(current.zone).toInstant().toEpochMilli()
+            delay((midnight - System.currentTimeMillis()).coerceIn(1L, 60_000L))
+        }
+    }
+    return calendar
+}
+
+@Composable
 fun InfoPage(state:LabState,topInset:Dp,query:String,onOpen:(String)->Unit) {
+    val calendar = rememberChatCalendar()
     LaunchedEffect(state){while(true){state.refreshContacts();delay(15000)}}
     val people by remember(state,query){derivedStateOf{recentContacts(searchPlayers(query),state.followed.toSet(),state.directChats,searchMode=query.isNotBlank())}}
     LazyColumn(contentPadding=PaddingValues(start=20.dp,end=20.dp,top=topInset,bottom=120.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
@@ -60,7 +74,7 @@ fun InfoPage(state:LabState,topInset:Dp,query:String,onOpen:(String)->Unit) {
                         Text(entry.latest?.text ?: person.bio,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
                     Column(horizontalAlignment=Alignment.End,verticalArrangement=Arrangement.spacedBy(8.dp)){
-                        Text(entry.latest?.time ?: if(person.online)"在线" else if(person.lastSeen=="暂无记录")"—" else "离线",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(entry.latest?.let { calendar.preview(it.serverAt) } ?: if(person.online)"在线" else if(person.lastSeen=="暂无记录")"—" else "离线",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         if((state.conversationUnread[person.name] ?: 0)>0)UnreadDot()
                     }
                 }
@@ -93,7 +107,11 @@ fun DirectChatPage(state:LabState,name:String,topInset:Dp,onPlans:()->Unit={},on
     var draft by rememberSaveable(peerKey,stateSaver=TextFieldValue.Saver){mutableStateOf(TextFieldValue(state.pendingDirectDraft(name)))}
     val list=rememberLazyListState()
     val messageSnapshot = messages.toList()
-    val messageGroups = remember(messageSnapshot) { groupChatMessages(messageSnapshot) }
+    val calendar = rememberChatCalendar()
+    val messageGroups = remember(messageSnapshot, calendar.zone) { groupChatMessages(messageSnapshot, calendar.zone) }
+    val rows = remember(messageSnapshot, calendar, name) {
+        directChatRows(messageSnapshot, calendar, showDates = name != "AI 助手")
+    }
     var mediaViewer by remember(peerKey){mutableStateOf<ChatViewerRequest?>(null)}
     var selectedMessage by remember(peerKey){mutableStateOf<ChatLine?>(null)}
     var forwarding by remember(peerKey){mutableStateOf<ChatLine?>(null)}
@@ -105,13 +123,33 @@ fun DirectChatPage(state:LabState,name:String,topInset:Dp,onPlans:()->Unit={},on
     val motion=LocalMotion.current
     fun send(){val text=draft.text;if(text.isNotBlank())scope.launch{if(state.sendDirect(name,text,replying)&&draft.text==text){draft=TextFieldValue("");replyId=null}}}
     LaunchedEffect(name){while(true){state.refreshDirect(name);delay(4000)}}
+    val latest = messageSnapshot.lastOrNull()
+    val latestVisible by remember(list, latest?.id) {
+        derivedStateOf { latest != null && list.layoutInfo.visibleItemsInfo.any { it.key == latest.id } }
+    }
+    LaunchedEffect(name, latest?.id, latestVisible, state.foreground) {
+        if (latest != null && latestVisible && state.foreground && name != "AI 助手") {
+            while (true) {
+                state.markDirectVisible(name, latest)
+                delay(4000)
+            }
+        }
+    }
     if(name!="AI 助手"&&Players.none{it.name==name}){
         Box(Modifier.fillMaxSize().padding(top=topInset),contentAlignment=Alignment.Center){Text("会话不可用",color=MaterialTheme.colorScheme.onSurfaceVariant)}
         return
     }
     LaunchedEffect(state.ai?.recoveredDraft){if(name=="AI 助手"&&draft.text.isBlank()&&!state.ai?.recoveredDraft.isNullOrBlank())draft=TextFieldValue(state.ai!!.recoveredDraft)}
     LaunchedEffect(messages.lastOrNull()?.id){if(list.firstVisibleItemIndex<2||messages.lastOrNull()?.mine==true){if(motion)list.animateScrollToItem(0) else list.scrollToItem(0)}}
-    LaunchedEffect(list.firstVisibleItemIndex,messages.size){if(messages.size>=90&&list.firstVisibleItemIndex>=messages.size-12)state.loadOlderDirect(name)}
+    val rowCount = rows.size
+    val nearHistory by remember(list, rowCount) {
+        derivedStateOf { (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) >= rowCount - 12 }
+    }
+    // A server page can be fully present in the local cache. Keep following
+    // the cursor even when merging that page did not change the message count.
+    LaunchedEffect(name, nearHistory, messages.size, state.directHistoryCursor(name)) {
+        if (name != "AI 助手" && nearHistory && messages.size >= 90) state.loadOlderDirect(name)
+    }
     ChatGlassLayout(body={dockInset->
         Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(),state=list,reverseLayout=true,contentPadding=PaddingValues(start=20.dp,end=20.dp,top=topInset+18.dp,bottom=dockInset+16.dp),verticalArrangement=Arrangement.spacedBy(10.dp,Alignment.Bottom)) {
@@ -121,7 +159,15 @@ fun DirectChatPage(state:LabState,name:String,topInset:Dp,onPlans:()->Unit={},on
                 val peerRef=Players.find{it.name==name}?.playerRef
                 items(service.pending.filter{!it.importing&&it.target!=null&&it.target.playerRef==peerRef&&messages.none{line->line.clientMessageId==it.id}}.asReversed(),key={"media-pending:${it.id}"}){job->ChatPendingMediaRow(service,job){mediaViewer=it}}
             }
-            items(messages.asReversed(),key={it.id}) { line ->
+            items(rows, key = { it.key }) { row ->
+                if (row.divider != null) {
+                    Text(row.divider, Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    return@items
+                }
+                val line = row.line
                 Row(Modifier.fillMaxWidth().heightIn(min = 42.dp),horizontalArrangement=if(line.mine)Arrangement.End else Arrangement.Start) {
                 if(!line.mine) Spacer(Modifier.width(51.dp))
                 Column(Modifier.widthIn(max=270.dp),horizontalAlignment=if(line.mine)Alignment.End else Alignment.Start) {
@@ -137,7 +183,7 @@ fun DirectChatPage(state:LabState,name:String,topInset:Dp,onPlans:()->Unit={},on
                     }
                 }
             } }
-            item { Text(if(name=="AI 助手")state.ai?.quotaText ?: "DEUTERIUM ASSISTANT" else "今天",Modifier.fillMaxWidth().padding(vertical=12.dp),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.Center) }
+            if(name=="AI 助手") item { Text(state.ai?.quotaText ?: "DEUTERIUM ASSISTANT",Modifier.fillMaxWidth().padding(vertical=12.dp),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.Center) }
             if(state.directHistoryLoading[name]==true)item{Text("正在读取历史消息…",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
         }
         ChatGroupAvatars(list, messageGroups) { _, modifier ->

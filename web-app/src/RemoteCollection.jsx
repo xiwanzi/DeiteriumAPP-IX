@@ -67,7 +67,12 @@ export default function RemoteCollection({ client, path, user, onNotificationTar
       if (r.page?.hasMore && (!r.page.nextCursor || (more && r.page.nextCursor === cursor))) throw new Error("分页结果异常，请刷新重试。");
       setItems((old) => more ? [...new Map([...old, ...r.data].map((item) => [item[config.key], item])).values()] : r.data);
       setCursor(r.page?.nextCursor);
-    } catch (e) { if (current === generation.current) setError(serviceError(e)); }
+    } catch (e) {
+      if (current === generation.current) {
+        if (e.code === "STOREFRONT_EXPIRED") setCursor(null);
+        setError(serviceError(e));
+      }
+    }
     finally { if (current === generation.current) { loading.current = false; setBusy(false); } }
   };
   useEffect(() => { setQuery(""); setServerQuery(""); setFilter({group:"",child:""}); setSelected(null); }, [path, mine]);

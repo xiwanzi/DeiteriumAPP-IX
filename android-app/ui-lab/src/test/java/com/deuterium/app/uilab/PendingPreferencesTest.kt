@@ -69,6 +69,21 @@ class PendingPreferencesTest {
         } finally {release.countDown()}
     }
 
+    @Test fun verifiedMigrationCommitsBothKeysAndDoesNotResurrectAnOldOrder() = runBlocking {
+        val fixture = MemoryPreferences()
+        val writes = PendingPreferences(fixture.prefs)
+        fixture.memory["legacy"] = "original"
+        fixture.memory["other"] = "unrelated"
+        fixture.commit = { false }
+        assertTrue(runCatching { writes.save("scoped", "accepted", "legacy") }.isFailure)
+        fixture.commit = { true }
+        writes.awaitCommitted()
+        assertEquals("accepted", fixture.memory["scoped"])
+        assertNull(fixture.memory["legacy"])
+        writes.save("scoped", null)
+        assertEquals(mapOf("other" to "unrelated"), fixture.memory)
+    }
+
     @Test fun removingAnAbandonedFailedWriteCannotResurrectItLater()=runBlocking {
         val fixture=MemoryPreferences();val writes=PendingPreferences(fixture.prefs)
         fixture.commit={false};runCatching{writes.save("owner-a:request","fixed-id")}

@@ -32,6 +32,9 @@ import AdminOverview from "./AdminOverview.jsx";
 import { adminNavigationGroups } from "./admin-navigation.js";
 import { useUnsavedChanges } from "./unsaved-changes.js";
 
+import "./admin-redesign.css";
+import "./backup-admin.css";
+
 export default function OfficialAdmin({
   client,
   user,

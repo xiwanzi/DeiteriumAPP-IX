@@ -135,6 +135,7 @@ final class ChatSubPages {
     void paintFriendsView(Canvas c, float x, float y, float w, float h, float mx, float my) {
         var rt = ChatAtomRuntime.get();
         var friends = ChatStore.INSTANCE.friendList();
+        var calendar = ChatPresentation.PrivateDate.now();
         float footerH = batchSelectMode ? 52f : 0f;
         float listH = Math.max(40f, h - footerH);
 
@@ -166,17 +167,23 @@ final class ChatSubPages {
                         ChatAtomRuntime.drawStatusDiamond(c, x + 48f, cy + 46f, 6.6f, f.online());
 
                         // Name + Title + last message
-                        float nw = rt.drawText(c, f.name(), rt.uiFont(), 14.5f, ChatStyle.PINK, x + 62f, cy + 11f);
-                        String titleStr = ChatTitles.title(f.ref(), f.name()).getString();
-                        rt.drawTextEllipsis(c, titleStr, rt.uiFont(), 11.5f, ChatStyle.TITLE, x + 62f + nw + 7f, cy + 13.5f, Math.max(20f, cardW - 190f - nw));
-
                         var hist = ChatStore.INSTANCE.inScope(f.id());
+                        String stamp = hist.isEmpty() ? "" : calendar.label(hist.getLast().sentAt, true);
+                        float right = x + cardW - (!batchSelectMode && f.unread() > 0 ? 84f : 48f);
+                        if (!stamp.isEmpty() && right > x + 102f) {
+                            float sw = Math.min(right - x - 102f, rt.layoutSingle(stamp, rt.uiFont(), 11f, 0xFFADB7B5).size().width());
+                            rt.drawTextEllipsis(c, stamp, rt.uiFont(), 11f, 0xFFADB7B5, right - sw, cy + 13f, sw);
+                            right -= sw + 8f;
+                        }
+                        float nw = rt.drawTextEllipsis(c, f.name(), rt.uiFont(), 14.5f, ChatStyle.PINK, x + 62f, cy + 11f, right - x - 62f);
+                        float titleX = x + 62f + nw + 7f;
+                        if (right - titleX > 20f) {
+                            String titleStr = ChatTitles.title(f.ref(), f.name()).getString();
+                            rt.drawTextEllipsis(c, titleStr, rt.uiFont(), 11.5f, ChatStyle.TITLE, titleX, cy + 13.5f, right - titleX);
+                        }
                         String preview = hist.isEmpty() ? "点击开始私聊"
                             : (hist.getLast().media != null ? ("sticker".equals(ChatMessage.str(hist.getLast().media, "type")) ? "[贴纸]" : "[图片]") : hist.getLast().content.getString());
                         rt.drawTextEllipsis(c, preview, rt.uiFont(), 12.5f, 0xFFA6B1AE, x + 62f, cy + 33f, Math.max(40f, cardW - 140f));
-                        if (!hist.isEmpty()) {
-                            rt.drawText(c, hist.getLast().time, rt.monoFont(), 11f, 0xFFADB7B5, x + cardW - 92f, cy + 13f);
-                        }
 
                         if (batchSelectMode) {
                             Rect chk = Rect.makeXYWH(x + cardW - 34f, cy + 20f, 20f, 20f);
