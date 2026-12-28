@@ -238,7 +238,10 @@ class BackendCatalog(private val api:BackendApi,private val state:LabState) {
         val body=JSONObject().put("clientRequestId",key).put("quoteId",quote.getString("quoteId")).put("expectedQuoteVersion",quote.getLong("version"))
         api.saveOperation(kind,JSONObject().put("request",body),requestScope)
         return runCatching {
-            val response=api.request("POST",if(official)"/store/orders" else "/market/orders",body)
+            val response = submitOrderRequest(
+                submit = { api.request("POST", if (official) "/store/orders" else "/market/orders", body) },
+                clearRejected = { api.saveOperation(kind, null, requestScope) }
+            )
             var op=response.getJSONObject("operation");api.saveOperation(kind,JSONObject().put("request",body).put("operationId",op.getString("operationId")),requestScope)
             if(quote.optJSONArray("storeOrders")!=null) {
                 var attempts=0
@@ -254,7 +257,11 @@ class BackendCatalog(private val api:BackendApi,private val state:LabState) {
                 api.saveOperation(kind,null,requestScope);state.refresh();refreshCart();error=null;op.getString("resourceId")
             }else if(op.getString("status")=="FAILED"){operationOrderIds(op).forEach{val order=api.request("GET","/orders/$it");requestScope.verifyCurrent(api.financialScope());putOrder(order)};api.saveOperation(kind,null,requestScope);state.refresh();error(if(op.optString("errorCode")=="CHECKOUT_PAYMENT_REVERSED")"合并付款未完成，已预留款项已退回，请查看各店订单" else "付款未完成，请查看订单核对资金状态")}
             else error("交易结果待确认，请勿重复付款；重新打开应用会继续核对")
-        }.getOrElse{failure->if(failure is ApiFailure&&(failure.status in listOf(400,401,403,404,409,422,501)||failure.code=="CAPABILITY_UNAVAILABLE"))api.saveOperation(kind,null,requestScope);report(failure);null}
+        }.getOrElse { failure ->
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            report(failure)
+            null
+        }
     }
     suspend fun recoverOrder(kind:String){
         val pending=api.pendingOperation(kind) ?: return

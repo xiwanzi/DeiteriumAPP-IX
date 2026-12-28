@@ -65,7 +65,7 @@ fun ShopPage(state:LabState,onProduct:(String)->Unit,topInset:Dp,query:String,on
     val children=remember(selectedGroup,categories){shopGroupChildren(categories,selectedGroup)}
     LaunchedEffect(selectedGroup,query){network?.refreshStore(query,categoryGroup=selectedGroup)}
     val allProducts=page?.items?.toList().orEmpty()
-    val showcase=remember(allProducts,category){if(category.isBlank())allProducts.take(6)else emptyList()}
+    val showcase=remember(allProducts,category,query){if(category.isBlank() && query.isBlank()) allProducts.take(6).filter { it.stock > 0 } else emptyList()}
     val featuredIds=remember(showcase){showcase.map{it.id}.toSet()}
     val products=if(category.isBlank())allProducts.filterNot{it.id in featuredIds}else allProducts
     CatalogAutoLoad(page,list,products)
@@ -83,7 +83,16 @@ fun ShopPage(state:LabState,onProduct:(String)->Unit,topInset:Dp,query:String,on
             }
             Row(Modifier.fillMaxWidth().padding(top=2.dp,bottom=2.dp),verticalAlignment=Alignment.CenterVertically) {
                 LazyRow(Modifier.weight(1f),contentPadding=PaddingValues(start=8.dp,end=0.dp),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
-                    item{ShopChannel("首页",category.isBlank()){category="";scope.launch{list.scrollToItem(0)}}}
+                    item {
+                        ShopChannel("首页", category.isBlank()) {
+                            val reshuffle = category.isBlank() && query.isBlank() && page?.loading == false
+                            category = ""
+                            scope.launch {
+                                list.scrollToItem(0)
+                                if (reshuffle) network?.refreshStore(force = true)
+                            }
+                        }
+                    }
                     items(roots,key={it.id}){c->ShopChannel(c.name,category==c.id){category=c.id;scope.launch{list.scrollToItem(0)}}}
                 }
                 IconButton({onOpen("shop-categories:$category")}){Icon(Icons.Outlined.Menu,"更多分类")}

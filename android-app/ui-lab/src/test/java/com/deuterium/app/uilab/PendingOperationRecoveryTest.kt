@@ -11,6 +11,32 @@ class PendingOperationRecoveryTest {
         .put("request",JSONObject().put("clientRequestId","original-request").put("quoteId","original-quote").put("expectedQuoteVersion",7))
     private fun operation(status:String="PROCESSING")=JSONObject().put("operationId","original-operation").put("status",status)
 
+    @Test fun onlyInitialRejectionCanClearAnUnresolvedOrder() = runBlocking {
+        var clears = 0
+        for (status in listOf(401, 404, 409)) {
+            val result = runCatching {
+                submitOrderRequest({ operation() }, { clears++ })
+                throw ApiFailure("LOOKUP_FAILED", "query", status)
+            }
+            assertTrue(result.exceptionOrNull() is ApiFailure)
+        }
+        runCatching { submitOrderRequest({ throw ApiFailure("UNKNOWN", "timeout", 503) }, { clears++ }) }
+        assertEquals(0, clears)
+        runCatching { submitOrderRequest({ throw ApiFailure("QUOTE_EXPIRED", "expired", 409) }, { clears++ }) }
+        assertEquals(1, clears)
+    }
+
+    @Test fun legacyIntentRequiresVerifiedOwnerAndOrigin() {
+        assertTrue(matchingLegacyIntent(pending().toString(), scope))
+        assertFalse(matchingLegacyIntent(pending().put("owner", "someone").toString(), scope))
+        assertFalse(matchingLegacyIntent(pending().put("origin", "https://other.example").toString(), scope))
+        assertFalse(matchingLegacyIntent(JSONObject().put("owner", scope.owner).toString(), scope))
+        assertFalse(matchingLegacyIntent("invalid", scope))
+        assertTrue(matchingLegacyIntent(pending().toString(), scope, pending().toString()))
+        val different = pending().apply { getJSONObject("request").put("clientRequestId", "another-order") }
+        assertFalse(matchingLegacyIntent(pending().toString(), scope, different.toString()))
+    }
+
     @Test fun absentLookupRepeatsOnlyTheOriginalCommandForEachSupportedKind()=runBlocking {
         for((kind,path) in mapOf("STORE_PURCHASE" to "/store/orders","MARKET_PURCHASE" to "/market/orders","COMMISSION_PUBLISH" to "/commissions")) {
             val original=pending();val body=original.getJSONObject("request").toString();val calls=mutableListOf<Pair<String,String>>()
