@@ -1,5 +1,5 @@
 name: DeuteriumCore
-version: '1.0.10'
+version: '1.0.11'
 main: cafe.deuterium.core.DeuteriumCorePlugin
 api-version: '1.21'
 authors: [Deuterium]
