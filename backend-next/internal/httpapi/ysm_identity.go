@@ -30,7 +30,7 @@ func (s *Server) ysmIdentity(w http.ResponseWriter, r *http.Request) {
 	}
 	identity, err := s.Store.YSMIdentity(r.Context(), uuid)
 	if errors.Is(err, sql.ErrNoRows) {
-		failure(w, r, 403, "IDENTITY_NOT_ELIGIBLE", "没有对应的已验证有效账号。")
+		failure(w, r, 403, "IDENTITY_NOT_ELIGIBLE", "没有匹配该正版 UUID 的有效官网账号。")
 		return
 	}
 	if err != nil {

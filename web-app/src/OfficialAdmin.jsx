@@ -1,3 +1,4 @@
+import GameAdmission from "./GameAdmission.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { Plus, Upload, ArrowUp, ArrowDown, Trash2, Search, X, RefreshCw } from "lucide-react";
 import CoreAdmin from "./CoreAdmin.jsx";
@@ -15,6 +16,7 @@ import DesktopLauncherSettings from "./DesktopLauncherSettings.jsx";
 import AiSettings from "./AiSettings.jsx";
 import AccountManagement from "./AccountManagement.jsx";
 import WhitelistManagement from "./WhitelistManagement.jsx";
+import VehicleManagement from "./VehicleManagement.jsx";
 import KeybindingManagement from "./KeybindingManagement.jsx";
 import TitleManagement from "./TitleManagement.jsx";
 import SupplyManagement from "./SupplyManagement.jsx";
@@ -63,6 +65,7 @@ export default function OfficialAdmin({
           "小祥设置",
           "账号与权限",
           "白名单管理",
+          "进服与排队",
           "邮件系统",
           "应用图标",
           "优惠券",
@@ -70,6 +73,7 @@ export default function OfficialAdmin({
           "模型管理",
           "头衔管理",
           "玩家键位",
+          "车辆管理",
           "图片审核",
         ]
       : []),
@@ -96,6 +100,7 @@ export default function OfficialAdmin({
     shop: "采购中心",
     dungeons: "副本编辑器",
     keybindings: "玩家键位",
+    vehicles: "车辆管理",
     "image-review": "图片审核",
     titles: "头衔管理",
     support: "工单系统",
@@ -107,6 +112,7 @@ export default function OfficialAdmin({
     ai: "小祥设置",
     accounts: "账号与权限",
     whitelist: "白名单管理",
+    "game-admission": "进服与排队",
     core: "Core 管理",
     backups: "灾备与回档",
     coupons: "优惠券",
@@ -155,6 +161,8 @@ export default function OfficialAdmin({
         <ShopManagement client={client} user={user} />
       ) : tab === "副本编辑器" ? (
         <DungeonEditorManagement client={client} navigate={navigate} search={search} />
+      ) : tab === "车辆管理" ? (
+        <VehicleManagement client={client} />
       ) : tab === "玩家键位" ? (
         <KeybindingManagement client={client} />
       ) : tab === "图片审核" ? (
@@ -167,6 +175,8 @@ export default function OfficialAdmin({
         <YsmManagement client={client} />
       ) : tab === "白名单管理" ? (
         <WhitelistManagement client={client} />
+      ) : tab === "进服与排队" ? (
+        <GameAdmission client={client} />
       ) : tab === "启动器" ? (
         <DesktopLauncherSettings client={client} />
       ) : tab === "优惠券" ? (

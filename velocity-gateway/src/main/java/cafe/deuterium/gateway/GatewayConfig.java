@@ -8,7 +8,8 @@ final class GatewayConfig {
     String apiToken = "";
     String applicationUrl = "https://47.103.99.34/admission/";
     String defaultServer = "amiya";
-    List<String> fallbackServers = List.of("amiya", "login");
+    List<String> fallbackServers = List.of("amiya");
+    boolean queueEnabled = true;
     int requestTimeoutSeconds = 5;
 
     void validate() {

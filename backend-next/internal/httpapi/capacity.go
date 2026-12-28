@@ -54,6 +54,7 @@ func (c *requestCapacity) budget(r *http.Request) *requestBudget {
 	case "POST /api/v1/ai/chat/stream":
 		return c.ai
 	case "POST /bridge/v1/admission/check", "POST /bridge/v1/admission/poll",
+		"POST /bridge/v1/admission/session", "POST /bridge/v1/admission/node",
 		"GET /health/live", "GET /health/ready", "GET /api/v1/admin/runtime/capacity":
 		return c.control
 	default:

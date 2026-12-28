@@ -1,0 +1,20 @@
+.game-admission,.ga-form{color:var(--text);min-width:0}
+.ga-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;margin:18px 0 30px}
+.ga-metrics>div,.game-table{background:var(--surface);border:1px solid var(--border);border-radius:14px}
+.ga-metrics>div{padding:16px}
+.ga-metrics span,.ga-head span,.game-table small,.ga-form p{color:var(--muted);font-size:12px}
+.ga-metrics strong{display:block;font-variant-numeric:tabular-nums;font-size:23px;margin-top:8px;white-space:nowrap}
+.ga-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:24px 0 14px}
+.ga-head h2{margin:0;font-size:18px}
+.ga-head>input{margin-left:auto;max-width:100%;border:1px solid var(--border);background:var(--surface);color:inherit;border-radius:10px;padding:10px}
+.game-table{overflow:auto}
+.game-table table{min-width:760px;width:100%;font-size:13px;border-collapse:collapse;text-align:left}
+.game-table td,.game-table th{padding:13px;overflow-wrap:anywhere;min-width:82px;border-bottom:1px solid var(--border)}
+.game-table th{color:var(--muted);font-weight:500;white-space:nowrap}
+.game-table small{display:block;margin-top:5px;font-size:11px}
+.ga-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:14px}
+.ga-form{display:grid;gap:16px}
+.ga-form .ga-head{margin:0}
+.ga-form label>input[type=checkbox]{accent-color:var(--blue)}
+.ga-notice,.ga-form p[role=alert]{padding:12px;border:1px solid var(--border);border-radius:10px;color:var(--text);overflow-wrap:anywhere}
+.ga-form .ga-fields .field{margin:0;min-width:0}.ga-fields select{width:100%}.ga-form label:has(>input[type=checkbox]){font-size:14px}.ga-head>input{font-size:14px}

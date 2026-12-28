@@ -27,6 +27,26 @@ class GatewayTest {
     @TempDir Path directory;
     private static final UUID PLAYER=UUID.fromString("00000000-0000-4000-8000-000000000091");
 
+    @Test void shortBurstWaitsForIdentityCheckWithoutBlockingEventThread() throws Exception {
+        try(Fixture f=fixture()){
+            QueueGateway queue=mock(QueueGateway.class);
+            set(f.plugin,"queue",queue);
+            var permits=DeuteriumGateway.class.getDeclaredField("logins");
+            permits.setAccessible(true);
+            var slots=(java.util.concurrent.Semaphore)permits.get(f.plugin);
+            slots.acquire(48);
+            var done=mock(Continuation.class);
+            var event=new LoginEvent(f.player());
+            when(queue.login(eq(event),any())).thenReturn(CompletableFuture.completedFuture(null));
+            f.plugin.login(event,done);
+            verify(done,never()).resume();
+            slots.release(48);
+            verify(done,timeout(3000)).resume();
+            verify(queue).login(eq(event),any());
+            assertTrue(event.getResult().isAllowed());
+        }
+    }
+
     @Test void singleRecoveryDoesNotInterruptOtherWorlds() throws Exception {
         var proxy=mock(ProxyServer.class);
         var a=mock(RegisteredServer.class);

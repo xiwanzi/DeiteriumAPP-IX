@@ -31,14 +31,15 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-@Plugin(id="deuterium-gateway",name="Deuterium Gateway",version="1.0.0",authors={"Deuterium IX"},description="Unified admission and persistent last-server routing")
+@Plugin(id="deuterium-gateway",name="Deuterium Gateway",version="1.1.0",authors={"Deuterium IX"},description="Unified admission and persistent last-server routing")
 public final class DeuteriumGateway {
-    static final String VERSION="1.0.0";
+    static final String VERSION="1.1.0";
     private final ProxyServer proxy;
     private final Logger logger;
     private final Path directory;
     private final ScheduledExecutorService worker=Executors.newScheduledThreadPool(2,r->{Thread t=new Thread(r,"deuterium-gateway");t.setDaemon(true);return t;});
-    private final Semaphore logins=new Semaphore(48);
+    private final Semaphore logins=new Semaphore(48,true);
+    private final Semaphore pendingChecks=new Semaphore(192);
     private final ConcurrentHashMap<UUID,ReconnectSession> sessions=new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID,Player> latestLogins=new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String,GatewayClient.Ack> acknowledgements=new ConcurrentHashMap<>();
@@ -132,6 +133,33 @@ public final class DeuteriumGateway {
     private GatewayConfig config;
     private GatewayClient client;
     private LastServerStore history;
+    private volatile QueueGateway queue;
+
+    @Subscribe public void negotiate(com.velocitypowered.api.event.connection.PreLoginEvent e){
+        if(queue!=null&&ready&&e.getResult().isAllowed()&&!closedForBackup()
+            &&e.getConnection() instanceof com.velocitypowered.api.proxy.LoginPhaseConnection login)queue.negotiate(login);
+    }
+    @Subscribe public void quitting(com.velocitypowered.api.event.connection.PluginMessageEvent e){
+        if(!QueueGateway.LEAVE.equals(e.getIdentifier()))return;
+        e.setResult(com.velocitypowered.api.event.connection.PluginMessageEvent.ForwardResult.handled());
+        if(e.getSource() instanceof Player p&&e.getData().length==0){
+            var current=session(p);if(current!=null){current.quitUntil=System.currentTimeMillis()+8000;current.reason="quit";}
+        }
+    }
+    @Subscribe(priority=-120) public void authorize(com.velocitypowered.api.event.player.ServerPreConnectEvent e,Continuation cont){
+        var target=e.getResult().getServer().orElse(null);
+        if(queue==null||target==null){cont.resume();return;}
+        var current=session(e.getPlayer());
+        if(current!=null&&ready&&!blocked(target)){
+            try{
+                queue.authorize(e,current,target).whenComplete((v,error)->{
+                    if(error!=null||e.getResult().getServer().filter(this::blocked).isPresent())e.setResult(com.velocitypowered.api.event.player.ServerPreConnectEvent.ServerResult.denied());
+                    cont.resume();
+                });return;
+            }catch(RuntimeException failure){warn("Transfer guard unavailable");}
+        }
+        e.setResult(com.velocitypowered.api.event.player.ServerPreConnectEvent.ServerResult.denied());cont.resume();
+    }
 
     @Inject public DeuteriumGateway(ProxyServer proxy,Logger logger,@DataDirectory Path directory){this.proxy=proxy;this.logger=logger;this.directory=directory;}
     @Subscribe public void initialize(ProxyInitializeEvent ignored){
@@ -144,6 +172,12 @@ public final class DeuteriumGateway {
             if(proxy.getServer(config.defaultServer).isEmpty())throw new IllegalStateException("Default server is not registered");
             history=new LastServerStore(directory);client=new GatewayClient(config,worker);
             maintenance();
+            if(config.queueEnabled){
+                queue=new QueueGateway(instance,proxy,client,this::blocked,sessions,worker,logger);
+                proxy.getChannelRegistrar().register(QueueGateway.LEAVE);
+                worker.scheduleWithFixedDelay(queue::health,0,3,TimeUnit.SECONDS);
+                worker.scheduleWithFixedDelay(()->queue.sync(closedForBackup()),750,500,TimeUnit.MILLISECONDS);
+            }
             ready=true;
             worker.scheduleWithFixedDelay(this::maintenance,0,250,TimeUnit.MILLISECONDS);
             worker.scheduleWithFixedDelay(this::poll,0,5,TimeUnit.SECONDS);
@@ -158,7 +192,43 @@ public final class DeuteriumGateway {
 
     @Subscribe(priority=-100) public void login(LoginEvent event,Continuation continuation){
         if(!event.getResult().isAllowed()){continuation.resume();return;}
-        if(!ready||closedForBackup()||!logins.tryAcquire()){event.setResult(LoginEvent.ComponentResult.denied(Component.text("通行服务暂不可用，请稍后重试。")));continuation.resume();return;}
+        if(!ready||closedForBackup()){unavailable(event,continuation);return;}
+        if(!logins.hasQueuedThreads()&&logins.tryAcquire()){checkLogin(event,continuation);return;}
+        if(queue==null||!pendingChecks.tryAcquire()){unavailable(event,continuation);return;}
+        // A short burst must not block Netty or the gateway's HTTP executor.
+        Thread.startVirtualThread(()->{
+            boolean acquired=false;
+            try{acquired=logins.tryAcquire(6,TimeUnit.SECONDS);}
+            catch(InterruptedException stopped){Thread.currentThread().interrupt();}
+            finally{pendingChecks.release();}
+            if(!acquired||!ready||closedForBackup()||!event.getPlayer().isActive()||!event.getResult().isAllowed()){
+                if(acquired)logins.release();
+                unavailable(event,continuation);return;
+            }
+            checkLogin(event,continuation);
+        });
+    }
+    private static void unavailable(LoginEvent event,Continuation continuation){
+        if(event.getResult().isAllowed())event.setResult(LoginEvent.ComponentResult.denied(Component.text("通行服务暂不可用，请稍后重试。")));
+        continuation.resume();
+    }
+    private void checkLogin(LoginEvent event,Continuation continuation){
+        if(queue!=null){
+            try{
+                queue.login(event,history.get(event.getPlayer().getUniqueId())).whenComplete((unused,error)->{
+                    try{
+                        if(error!=null||!ready||closedForBackup()){
+                            event.setResult(LoginEvent.ComponentResult.denied(Component.text("通行服务暂不可用，请稍后重试。")));
+                            if(error!=null)warn("Admission decision unavailable");
+                        }
+                    }finally{logins.release();continuation.resume();}
+                });
+            }catch(RuntimeException failure){
+                event.setResult(LoginEvent.ComponentResult.denied(Component.text("服务器暂不可用，请稍后再试。")));
+                logins.release();continuation.resume();
+            }
+            return;
+        }
         latestLogins.put(event.getPlayer().getUniqueId(),event.getPlayer());
         try {
             client.check(event.getPlayer().getUniqueId()).whenComplete((access,error)->{
@@ -175,14 +245,14 @@ public final class DeuteriumGateway {
 
     @Subscribe(priority=-100) public void chooseInitial(PlayerChooseInitialServerEvent event){
         ReconnectSession session=session(event.getPlayer());if(!ready||closedForBackup()||session==null){event.setInitialServer(null);return;}
-        String remembered=history.get(event.getPlayer().getUniqueId());
+        String remembered=queue!=null?session.initial:history.get(event.getPlayer().getUniqueId());
         RegisteredServer target=remembered==null?null:proxy.getServer(remembered).orElse(null);
         if(target==null){target=proxy.getServer(config.defaultServer).orElse(null);if(target!=null&&remembered!=null)session.fallback(target.getServerInfo().getName());}
         if(target!=null && blocked(target)) {
             target=null;
-            for (String candidate:config.fallbackServers) {
+            for (String candidate:queue==null?config.fallbackServers:List.of(QueueGateway.HOME)) {
                 var other=proxy.getServer(candidate).orElse(null);
-                if(other!=null && !blocked(other)){target=other;break;}
+                if(other!=null && !blocked(other)){session.fallback(candidate);target=other;break;}
             }
         }
         if(target!=null)session.attempting(target.getServerInfo().getName());event.setInitialServer(target);
@@ -192,6 +262,7 @@ public final class DeuteriumGateway {
         ReconnectSession session=session(event.getPlayer());if(!ready||session==null)return;
         String server=event.getServer().getServerInfo().getName();
         if(session.connected(server))history.put(event.getPlayer().getUniqueId(),server);
+        if(queue!=null)queue.connected(event.getPlayer(),session,event.getServer());
     }
 
     @Subscribe(priority=-100) public void kicked(KickedFromServerEvent event){
@@ -200,19 +271,32 @@ public final class DeuteriumGateway {
         if(event.kickedDuringServerConnect()&&event.getPlayer().getCurrentServer().isPresent())return;
         // Respect explicit kicks while online. Only track a redirect that Velocity already chose.
         if(!event.kickedDuringServerConnect()){
+            if(!(event.getResult() instanceof KickedFromServerEvent.RedirectPlayer))session.reason="kick";
             if(event.getResult() instanceof KickedFromServerEvent.RedirectPlayer redirect)session.fallback(redirect.getServer().getServerInfo().getName());
             return;
         }
         String failed=event.getServer().getServerInfo().getName();session.attempting(failed);
-        for(String name:config.fallbackServers){
+        if(queue!=null && event.getServerKickReason().isPresent()){
+            var reason=event.getServerKickReason().get();
+            if(!(reason instanceof net.kyori.adventure.text.TranslatableComponent t
+                    &&t.key().equals("multiplayer.disconnect.server_full")))return;
+        }
+        for(String name:queue==null?config.fallbackServers:List.of(QueueGateway.HOME)){
             if(session.attempted(name))continue;
             RegisteredServer target=proxy.getServer(name).orElse(null);if(target==null||blocked(target))continue;
             session.fallback(name);
-            event.setResult(KickedFromServerEvent.RedirectPlayer.create(target,Component.text("上次游玩的服务器暂时不可用，已为你连接备用服务器。")));
+            if(queue!=null){
+                session.notice=QueueGateway.notice(failed.toLowerCase(java.util.Locale.ROOT)+(event.getServerKickReason().isPresent()?".FULL":".OFFLINE"));
+                event.setResult(KickedFromServerEvent.RedirectPlayer.create(target));
+            }else event.setResult(KickedFromServerEvent.RedirectPlayer.create(target,Component.text("上次游玩的服务器暂时不可用，已为你连接备用服务器。")));
             return;
         }
     }
-    @Subscribe public void disconnected(DisconnectEvent event){latestLogins.remove(event.getPlayer().getUniqueId(),event.getPlayer());ReconnectSession s=session(event.getPlayer());if(s!=null)sessions.remove(event.getPlayer().getUniqueId(),s);}
+    @Subscribe public void disconnected(DisconnectEvent event){
+        Player player=event.getPlayer();latestLogins.remove(player.getUniqueId(),player);
+        ReconnectSession s=session(player);
+        if(s!=null&&sessions.remove(player.getUniqueId(),s)&&queue!=null)queue.drop(player,s,s.reason);
+    }
 
     private void poll(){
         if(!ready||!polling.compareAndSet(false,true))return;
@@ -234,7 +318,10 @@ public final class DeuteriumGateway {
                 if(error!=null)return;
                 if(access.allowed()||access.version()!=command.version()){acknowledgements.put(command.commandId(),new GatewayClient.Ack(command.commandId(),"CANCELLED"));return;}
                 Player current=proxy.getPlayer(command.uuid()).orElse(null);
-                if(current!=null)current.disconnect(Component.text("你的通行许可已被移除。\n"+command.reason()+"\n如有疑问，请联系管理组。"));
+                if(current!=null){
+                    ReconnectSession kicking=session(current);if(kicking!=null)kicking.reason="revoked";
+                    current.disconnect(Component.text("你的通行许可已被移除。\n"+command.reason()+"\n如有疑问，请联系管理组。"));
+                }
                 acknowledgements.put(command.commandId(),new GatewayClient.Ack(command.commandId(),current==null?"NOT_ONLINE":"DISCONNECTED"));
             }finally{processing.remove(command.commandId());}
         });
