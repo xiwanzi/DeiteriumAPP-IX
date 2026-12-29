@@ -169,6 +169,15 @@ export interface EditorConnection {
 }
 
 export const api = {
+  dungeonEncounters(id:string, edit?:import('./encounters').EncounterEdit, signal?:AbortSignal) {
+    return request<import('./encounters').EncounterView>(edit?'PUT':'GET', `${API_ROOT}/dungeons/${encodeURIComponent(id)}/encounters`, edit, signal);
+  },
+  saveLootBase(id:string, version:string, base:import('./loot').LootView['base']) {
+    return request<import('./loot').LootView>('PUT', `${API_ROOT}/dungeons/${encodeURIComponent(id)}/loot/base`, {template:id,version,base});
+  },
+  dungeonLoot(id:string, edit?:import('./loot').LootEdit, signal?:AbortSignal) {
+    return request<import('./loot').LootView>(edit?'PUT':'GET', `${API_ROOT}/dungeons/${encodeURIComponent(id)}/loot`, edit, signal);
+  },
   dialogueLibrary(id: string, signal?: AbortSignal): Promise<import('./missionDialogue').DialogueLibrary> {
     return request('GET', `${API_ROOT}/dungeons/${encodeURIComponent(id)}/dialogue-library`, undefined, signal);
   },

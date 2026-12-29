@@ -25,12 +25,14 @@ export function TemplateInspector(props: Props) {
         <Readout label="行动人数上限" value={String(content.runPolicy?.maxPlayers ?? 1)} />
       </Section>
       <Section title="运行规则">
-        <NumberField label="挑战时限（秒）" value={content.timeLimitSeconds || 600}
+        <NumberField label="挑战时限（秒）" min={1} max={86400} value={content.timeLimitSeconds || 600}
           onChange={value => onChange(draft => { draft.timeLimitSeconds = Math.round(value); })} />
         <NumberField label="清理时限（秒）" value={content.cleanupSeconds || 120}
           onChange={value => onChange(draft => { draft.cleanupSeconds = Math.round(value); })} />
-        <NumberField label={content.orchestrationMode === 'OPEN_ZONE' ? '自救次数' : '复活次数'} min={0} max={content.orchestrationMode === 'OPEN_ZONE' ? 1 : 99} value={content.runPolicy?.reviveLimit ?? 0}
+        <NumberField label={content.orchestrationMode === 'OPEN_ZONE' ? '自救次数' : '复活次数'} min={0} max={99} value={content.runPolicy?.reviveLimit ?? 0}
           onChange={value => onChange(draft => { draft.runPolicy = { maxPlayers: 1, ...draft.runPolicy, reviveLimit: Math.round(value) }; })} />
+        {(content.orchestrationMode==='OPEN_ZONE'||content.orchestrationMode==='WAVE_ARENA')&&
+          <p className="hint">发布后作为地图默认值。已在「战斗配置 → 时限与复活」单独填写的难度优先使用该档设置。</p>}
         <Readout label="编排模式" value={content.orchestrationMode === 'WAVE_ARENA' ? '波次挑战' : content.orchestrationMode || 'STAGE_ROUTES'} />
         {content.orchestrationMode === 'WAVE_ARENA' && <>
           <Readout label="波次" value={String(content.taskGraph?.tasks.length ?? 0)} />

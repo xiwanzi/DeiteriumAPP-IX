@@ -62,6 +62,11 @@ func (r *Runtime) Register(mux *http.ServeMux, requireAdmin AuthFunc) {
 	mux.HandleFunc("GET "+base+"/{id}/scene", admin(r.withDungeon(r.handleScene)))
 	mux.HandleFunc("GET "+base+"/{id}/assets", admin(r.withDungeon(r.handleSceneAsset(false))))
 	mux.HandleFunc("GET "+base+"/{id}/assets/atlas", admin(r.withDungeon(r.handleSceneAsset(true))))
+	mux.HandleFunc("GET "+base+"/{id}/loot", admin(r.withDungeon(r.handleLoot)))
+	mux.HandleFunc("PUT "+base+"/{id}/loot", admin(r.withDungeon(r.handleLoot)))
+	mux.HandleFunc("PUT "+base+"/{id}/loot/base", admin(r.withDungeon(r.handleLiveTable("loot/base"))))
+	mux.HandleFunc("GET "+base+"/{id}/encounters", admin(r.withDungeon(r.handleLiveTable("encounters"))))
+	mux.HandleFunc("PUT "+base+"/{id}/encounters", admin(r.withDungeon(r.handleLiveTable("encounters"))))
 	mux.HandleFunc("GET "+base+"/{id}/dialogue-library", admin(r.withDungeon(r.handleDialogue)))
 }
 
@@ -371,6 +376,51 @@ func (r *Runtime) handleSceneAsset(image bool) func(http.ResponseWriter, *http.R
 		}
 		writeJSON(w, http.StatusOK, info)
 	}
+}
+
+// The published scene and independent drop file both belong to the game authority.
+// Never serialize live loot into a working draft or the publication queue.
+func (r *Runtime) handleLoot(w http.ResponseWriter, req *http.Request, actor, id string) {
+	if r.Authority == nil {
+		writeError(w, req, ErrUnavailable)
+		return
+	}
+	var body json.RawMessage
+	if req.Method == http.MethodPut {
+		if !readJSONBody(w, req, 64<<10, &body) {
+			return
+		}
+		var edit struct {
+			Version string `json:"version"`
+			Inherit *bool  `json:"inherit"`
+			Rule    struct {
+				Scope struct {
+					Template string `json:"template"`
+				} `json:"scope"`
+			} `json:"rule"`
+		}
+		if json.Unmarshal(body, &edit) != nil || !validSHA256Hex(edit.Version) || edit.Inherit == nil || edit.Rule.Scope.Template != id {
+			writeFail(w, http.StatusBadRequest, "BAD_REQUEST", "缺少掉落版本或副本不匹配")
+			return
+		}
+	}
+	data, err := r.Authority.request(req.Context(), req.Method, authorityDungeonPath(id)+"/loot", nil, body, 6<<20)
+	if errors.Is(err, ErrConflict) {
+		writeFail(w, http.StatusConflict, "VERSION_CONFLICT", "掉落已被修改或文件校验失败。未覆盖现有配置，请检查后重新读取。")
+		return
+	}
+	if errors.Is(err, ErrNotFound) {
+		writeFail(w, http.StatusNotFound, "NOT_FOUND", "游戏节点上未找到已发布的副本或独立掉落接口")
+		return
+	}
+	if err != nil {
+		writeError(w, req, err)
+		return
+	}
+	if req.Method == http.MethodPut {
+		slog.Info("dungeon loot saved", "actor", actor, "dungeon", id)
+	}
+	writeRawJSON(w, req, data)
 }
 
 func (r *Runtime) handleDialogue(w http.ResponseWriter, req *http.Request, _, id string) {

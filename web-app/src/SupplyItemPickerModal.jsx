@@ -883,7 +883,8 @@ export default function SupplyItemPickerModal({
         {mode === "manual" && (
           <div className="supply-scroll-pane">
             <p className="muted" style={{ marginBottom: 12 }}>
-              直接输入 Minecraft / 模组物品 ID 与可选完整 ItemStack SNBT，点击确认后由在线子服校验并写入物品库。
+              {rewardMode ? "输入物品 ID，可附完整 ItemStack SNBT。保存副本奖励时由游戏服校验样品。" :
+                "直接输入 Minecraft / 模组物品 ID 与可选完整 ItemStack SNBT，点击确认后由在线子服校验并写入物品库。"}
             </p>
             <div className="supply-form-grid">
               <Field label="物品 ID（必填）">

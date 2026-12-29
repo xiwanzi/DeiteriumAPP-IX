@@ -1,3 +1,5 @@
+import { LootEditor } from './LootEditor';
+import { EncounterEditor } from './EncounterEditor';
 import { ZoneOutline, ZoneWorkspace, type ZoneTarget } from './ZoneWorkspace';
 import { SelectMenu } from './SelectMenu';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -90,6 +92,8 @@ export function V2Shell(props: any) {
   const isEndless = content?.orchestrationMode === 'ENDLESS';
   const { readOnly } = props;
   const isZone = content?.orchestrationMode === 'OPEN_ZONE';
+  const [lootOpen,setLootOpen]=useState(false);
+  const [encounterOpen,setEncounterOpen]=useState<'groups'|'rewards'|null>(null);
   const [zoneTarget, selectZone] = useState<ZoneTarget>({kind:'base', id:''});
   useEffect(() => { selectZone({kind:'base', id:''}); }, [selectedId]);
   const [placingRoute, setPlacingRoute] = useState<string | null>(null);
@@ -329,6 +333,14 @@ export function V2Shell(props: any) {
           <button className="icon-button" title="重做 Ctrl+Shift+Z" aria-label="重做" disabled={!props.canRedo || busy} onClick={props.redo}><Icon name="redo" /></button>
         </div>
         <div className="command-actions">
+          {(isZone || content?.orchestrationMode==='WAVE_ARENA') && <button className="button quiet" disabled={!draft?.publishedRevision || busy || readOnly}
+            title="单独保存已发布副本的编组、战斗参数与首领配置" onClick={()=>setEncounterOpen('groups')}>战斗配置</button>}
+          {(isZone || content?.orchestrationMode==='WAVE_ARENA') && <button className="button quiet" disabled={!draft?.publishedRevision || busy || readOnly}
+            title="单独保存已发布副本的掉落，下一局生效" onClick={()=>setLootOpen(true)}>掉落配置</button>}
+          {lootOpen && <LootEditor key={selectedId} template={selectedId} name={displayName} target={zoneTarget}
+            baseRewards={()=>{setLootOpen(false);setEncounterOpen('rewards');}} close={()=>setLootOpen(false)}/>}
+          {encounterOpen && <EncounterEditor key={selectedId} template={selectedId} name={displayName} target={zoneTarget}
+            initial={encounterOpen} loot={()=>{setEncounterOpen(null);setLootOpen(true);}} close={()=>setEncounterOpen(null)}/>}
           <button className={'application-status'+(rejected ? ' error':'')} title={applicationStatus} disabled={!draft?.publishedRevision} onClick={props.showPublication}>
             {draft?.publishedRevision ? `发布 v${draft.publishedRevision} · ${rejected ? applied+' 已应用 / '+rejected+' 拒绝' : applied ? applied+' 节点已应用' : queued?.attempts ? '重试中' : receiptsKnown ? '等待游戏' : '回执待查'}` : '尚未发布'}
           </button>

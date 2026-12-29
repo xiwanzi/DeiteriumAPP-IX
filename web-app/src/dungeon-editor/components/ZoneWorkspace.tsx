@@ -123,9 +123,14 @@ export function ZoneWorkspace({ content, target, readOnly, change, select, draw,
       </section>
       <section><h3>候选位置</h3><ReferenceList label="位置" options={points} values={box.pointRefs} onChange={pointRefs => updateBox({pointRefs})}/></section>
       <section><h3>{box.kind === 'SUPPLY' ? '仅局内补给' : '待撤出 · 成功撤离后获得'}</h3>
-        {box.kind === 'EXPLORE' && <p>所有探索箱合计每人每局最多获得 2 枚通用模组碎片。其他物品和据点奖励单独计算。</p>}
-        {box.kind === 'SUPPLY' && <p>{box.rewards.length ? '请移除永久奖励后再发布。' : '按携带上限补充医疗包、电池和弹药。'}</p>}
-        {(box.kind !== 'SUPPLY' || box.rewards.length > 0) && <RewardList entries={box.rewards} onChange={rewards => updateBox({rewards})}/>}
+        <p>箱池 ID · {box.id}</p>
+        {box.kind === 'EXPLORE' && <p>通用模板的旧版实体碎片每人每局最多获得 2 枚。独立掉落由服务器配置。</p>}
+        <p>使用独立掉落的副本，请先发布箱位，再点顶部「掉落配置」按难度设置。下方模板奖励仅供通用副本使用。</p>
+        {box.kind === 'SUPPLY' && <p>{box.rewards.length ? '请移除永久奖励后再发布。' : '医疗包、电池与补弹仅在本局使用。'}</p>}
+        {(box.kind !== 'SUPPLY' || box.rewards.length > 0) && <details>
+          <summary>通用模板奖励 · {box.rewards.length} 项</summary>
+          <RewardList entries={box.rewards} onChange={rewards => updateBox({rewards})}/>
+        </details>}
       </section>
       <button className="button zone-remove" onClick={() => { edit(z => z.boxes.splice(bi,1)); select({kind:'base',id:''}); }}>删除箱池</button>
     </> : <>

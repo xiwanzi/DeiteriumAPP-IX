@@ -120,8 +120,8 @@ export function zoneProblems(content: TemplateContent): Problem[] {
   const graph = content.taskGraph;
   if (graph?.tasks.length || graph?.edges.length || Object.keys(graph?.rules ?? {}).length ||
       content.stageRoutes || content.stages?.length) fail('', '战区不能混用任务或阶段流程');
-  if (content.runPolicy?.maxPlayers !== 1 || !within(content.runPolicy?.reviveLimit, 0, 1))
-    fail('', '战区只允许单人，最多自救一次');
+  if (content.runPolicy?.maxPlayers !== 1 || !within(content.runPolicy?.reviveLimit, 0, 99))
+    fail('', '战区只允许单人，自救次数必须在 0 到 99 之间');
   if (!within(zone.extractionSeconds, 1, 60) || zone.extractionSeconds >= content.timeLimitSeconds)
     fail('/extractionSeconds', '读条须为 1 到 60 秒且短于行动时限');
   if (!within(zone.extractionRefs.length, 1, 16)) fail('/extractionRefs', '请选择 1 到 16 个撤离区');
@@ -221,7 +221,7 @@ export function zoneProblems(content: TemplateContent): Problem[] {
         fail(path, '每个据点最多绑定一个箱池，抽取一处位置');
       assigned.add(box.outpostId);
     } else if (box.outpostId) fail(path, '自由箱不能绑定据点');
-    if ((box.kind === 'SUPPLY') !== (box.rewards.length === 0)) fail(path, '补给箱只发临时补给，其他箱须配置奖励');
+    if (box.kind === 'SUPPLY' && box.rewards.length > 0) fail(path, '补给箱只发临时补给');
     if (box.pointRefs.length > 128 || !within(box.drawCount, 1, box.pointRefs.length)) fail(path, '抽取数或候选位置数无效');
     chests += box.drawCount;
     for (const ref of box.pointRefs) {

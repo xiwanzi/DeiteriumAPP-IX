@@ -58,8 +58,8 @@ func validateOpenZone(object map[string]any) []Issue {
 		return issues
 	}
 	policy, _ := object["runPolicy"].(map[string]any)
-	if _, ok := intRange(policy, "reviveLimit", 0, 1); !ok || intField(policy, "maxPlayers") != 1 {
-		fail("", "战区只允许单人，最多自救一次")
+	if _, ok := intRange(policy, "reviveLimit", 0, 99); !ok || intField(policy, "maxPlayers") != 1 {
+		fail("", "战区只允许单人，自救次数必须在 0 到 99 之间")
 	}
 	graph, _ := object["taskGraph"].(map[string]any)
 	tasks, _ := graph["tasks"].([]any)
@@ -236,8 +236,8 @@ func validateOpenZone(object map[string]any) []Issue {
 		default:
 			fail(path, "箱池类型无效")
 		}
-		if (box.Kind == "SUPPLY") != (len(box.Rewards) == 0) {
-			fail(path, "补给箱只发临时物资，其他箱必须配置战利品")
+		if box.Kind == "SUPPLY" && len(box.Rewards) != 0 {
+			fail(path, "补给箱只发临时物资")
 		}
 		rewards(box.Rewards, path+"/rewards")
 		if box.DrawCount < 1 || box.DrawCount > len(box.PointRefs) || len(box.PointRefs) > 128 {
