@@ -24,12 +24,15 @@ export function SiegeControls({data,edit,tier,update}:Props) {
       row={boss.plates} required change={(k,n)=>updateBoss(b=>setValue(b.plates,k,n))}/>
     <div className="ce-fields">
       <Numeric spec={['weakMultiplier','弱点倍率',.01,10,.01]} value={boss.weakMultiplier} change={n=>updateBoss(b=>b.weakMultiplier=n??NaN)}/>
+      <Numeric spec={['coreTransfer','暴露核心传导倍率',.01,10,.01]} value={boss.coreTransfer} base={1}
+        change={n=>updateBoss(b=>setValue(b,'coreTransfer',n))}/>
       <Numeric spec={['leg','单腿耐久占比 %',.01,100,.01,100]} value={boss.legHealthFraction} change={n=>updateBoss(b=>b.legHealthFraction=n??NaN)}/>
       <Numeric spec={['transfer','腿部伤害传导倍率',0,1/(6*boss.legHealthFraction),.0001]}
         value={boss.legTransfer} base={1/(6*boss.legHealthFraction)} change={n=>updateBoss(b=>setValue(b,'legTransfer',n))}/>
     </div>
     <p>腿部与核心护甲 {boss.plates.hull-1} 级。单腿耐久 {Number((target.health*boss.legHealthFraction).toFixed(2))}，传导 {Number(share.toFixed(2))}% 机体生命。
-      传导倍率留空时自动均分。六腿断裂即击杀，命中武器只扣机体生命。</p>
+      腿部传导留空时自动均分，拆完六腿即可击杀。命中武器只扣机体生命。
+      核心暴露时，在弱点结算后再乘 {boss.coreTransfer??1}，关闭时按主体结算。</p>
     <div className="ce-heading"><h4>射程、节奏与散布</h4><small>各难度共用</small></div>
     <Numbers specs={bossOrders} row={boss.orders} required change={(k,n)=>updateBoss(b=>setValue(b.orders,k,n))}/>
     <p>散布角越小越精准，设为 0 沿枪口方向开火。激光及带锁定预警的攻击仍沿预警方向释放。</p>

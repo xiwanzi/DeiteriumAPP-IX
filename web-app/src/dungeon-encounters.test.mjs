@@ -140,3 +140,22 @@ test('zone limits must cover all difficulties before checking the extraction hol
   edit.scenario.limits[3].timeLimitSeconds=11;
   assert.equal(encounterError(zone,edit),'');
 });
+
+test('exposed core transfer remains optional and does not change legs or the other weak spots',()=>{
+  const boss={plates:{hull:2,lens:0,radiator:0},legHealthFraction:.25,weakMultiplier:1.15,
+    orders:{range:112,overdriveAt:.5,recoveryScale:1,pursuitScale:1,rotarySpreadDegrees:2.25,
+      guardSpreadDegrees:1.5,flakSpreadDegrees:1.1},
+    tiers:map.tiers.map((t,i)=>({level:t.level,health:9600*(2**i),shield:0,attack:1}))};
+  const data={...map,scenario:{waves:[[row]]},boss};
+  const edit=copyEdit(data);
+  assert.equal(encounterError(data,edit),'');
+  edit.boss.coreTransfer=1.5;
+  assert.equal(encounterError(data,edit),'');
+  assert.equal(edit.boss.weakMultiplier,1.15);
+  assert.equal(edit.boss.legHealthFraction,.25);
+  for(const n of [0, -1, 10.1, NaN]){
+    edit.boss.coreTransfer=n;
+    assert.match(encounterError(data,edit),/核心/);
+  }
+  assert.equal(boss.coreTransfer,undefined);
+});

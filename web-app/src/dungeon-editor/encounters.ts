@@ -24,7 +24,7 @@ export type ChallengeSettings = {
 };
 export type Scenario = Roster & {limits?:Limits[];rewards?:Pay[];rosters?:Record<string,Roster>;
   loadouts?:Record<string,Loadout>;settings?:ChallengeSettings;guide?:string};
-export type Siege = {plates:Fields; legHealthFraction:number; legTransfer?:number;weakMultiplier:number;
+export type Siege = {plates:Fields; legHealthFraction:number; legTransfer?:number;weakMultiplier:number;coreTransfer?:number;
   defense?:number;reduction?:number;recovery?:Fields;
   orders:Fields;baseDamageByType:Fields;tiers:{level:number;health:number;shield:number;attack:number}[]};
 export type Area = {id:string;name:string;kind:'guards'|'reinforcements'|'patrols'|'waves';points:{id:string;name:string;x:number;y:number;z:number}[]};
@@ -213,6 +213,7 @@ export function encounterError(data:EncounterView,edit:EncounterEdit):string{
   if(boss) {
     if(s.waves?.length!==1||s.waves[0].length!==1||s.waves[0][0].count!==1)return '首领讨伐需要一个目标。';
     const err=fieldError(boss,protection)||shieldError(boss.recovery)||fieldError(boss.orders,missiles)||fieldError(boss.orders,bossOrders,true)||fieldError(boss.plates,[['hull','主体护甲',1,10],['lens','透镜',0,boss.plates.hull],['radiator','散热器',0,boss.plates.hull]],true)
+      ||fieldError(boss,[['coreTransfer','暴露核心传导倍率',.01,10,.01]])
       ||fieldError(boss,[['legHealthFraction','单腿耐久 %',.01,100,.01,100],['weakMultiplier','弱点倍率',.01,10,.01]],true);
     if(err)return err;
     if(boss.legTransfer!==undefined&&(!Number.isFinite(boss.legTransfer)||boss.legTransfer<0||boss.legTransfer*boss.legHealthFraction*6>1.000001))return '六条腿累计传导超过总血量，请减小倍率或清空以自动分配。';
