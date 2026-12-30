@@ -18,11 +18,38 @@ export type Loadout = {
   mode:'ALL'|'ALLOW'|'DENY'; guns:string[]; maxWeapons?:number;
   reserves?:Fields; rounds?:Fields; kit?:Fields;
 };
+export type LocalPoint = {x:number;y:number;z:number};
+type Station = {post:string;terminal:LocalPoint};
+export type SiteDamage={craterRadius:number;craterDepth:number;breachRadius:number;breaches:LocalPoint[]};
+export type FieldSecurity={
+  gates:{center:LocalPoint;outward:string;halfWidth:number}[];
+  doorHeight:number;unlockTicks:number;slideTicks:number;
+  launchers:{post:string;at:LocalPoint}[];air:Fields;
+  guns:{at:LocalPoint;center:LocalPoint;radius:number}[];sentry:Fields;
+};
+export type ReliefRoute={entry:LocalPoint;landing:LocalPoint;alternate:LocalPoint};
+export type ReliefFleet={minimumAircraft:number;troops?:number;routes:ReliefRoute[]};
+export type FieldOperations = {
+  airlifts?:Record<string,ReliefFleet>;
+  jammer:Station;launcher:Station;power:Station;archive:Station;
+  silos:LocalPoint[];impacts:LocalPoint[];courtyard?:LocalPoint[];reactor:LocalPoint;stairways:LocalPoint[][];
+  terminal?:{health:number[];repairSeconds:number};
+  damageSite?:SiteDamage;
+  fireMissions?:{post:string;observer:LocalPoint;impacts:LocalPoint[];courtyard:LocalPoint[];damage:SiteDamage;reduction:number}[];
+  security?:FieldSecurity;
+  gunSteps:number[];launchSeconds:number;defenseSeconds:number;downloadSeconds:number;
+  targetSeconds:number;defenseRadius:number;detectionScale:number;rangeScale:number;
+  doubledLoot:number;dryProtection:number;kits:number;batteries:number;cacheKits:number;
+  cacheBatteries:number;defenseInterval:number;reinforcementClearPercent?:number;reinforcementLimit?:number;squadSize:number;sceneTicks:number;salvoTicks:number;
+};
 export type ChallengeSettings = {
   graceSeconds?:number;cleanupSeconds?:number;failureMinimumSeconds?:number;
-  arrival?:Fields;endurance?:Fields;field?:Fields;
+  arrival?:Fields;endurance?:Fields;tempo?:Fields;
+  field?:{flightWarmupTicks:number;consoleDistance:number;explorationFragmentLimit:number;
+    extractionSeconds?:number;deathLoss?:number;capturedBatteries?:number;operations?:FieldOperations};
 };
-export type Scenario = Roster & {limits?:Limits[];rewards?:Pay[];rosters?:Record<string,Roster>;
+type ArenaCapacity = {initialCount:number;maximumCount:number};
+export type Scenario = Roster & {arena?:ArenaCapacity;limits?:Limits[];rewards?:Pay[];rosters?:Record<string,Roster>;
   loadouts?:Record<string,Loadout>;settings?:ChallengeSettings;guide?:string};
 export type Siege = {plates:Fields; legHealthFraction:number; legTransfer?:number;weakMultiplier:number;coreTransfer?:number;
   defense?:number;reduction?:number;recovery?:Fields;
@@ -36,7 +63,7 @@ export type Model = {name:string;role:string;entityType:string;health:number;shi
 export type EncounterEdit = {template:string;revision:number;version:string;scenario:Scenario;boss?:Siege};
 export type EncounterView = EncounterEdit & {endless:boolean;areas:Area[];models:Record<string,Model>;
   defaults:Required<Limits>;maxTime:number;maxRevives:number;extractionSeconds?:number;bossRecovery?:Fields;defaultOrders?:Fields;carrier?:Model;
-  guideDefault?:string;gunIds?:string[];reserves?:Fields;kit?:Fields;settingsDefaults?:ChallengeSettings;cleanupSeconds?:number;
+  arenaDefaults?:ArenaCapacity;guideDefault?:string;gunIds?:string[];reserves?:Fields;kit?:Fields;settingsDefaults?:ChallengeSettings;cleanupSeconds?:number;
   deathLoss?:number;capturedBatteries?:number;reinforcementDelays?:Fields;
   baseRewards?:Pay[];catalog?:Record<string,string[]>;tiers:{name:string;level:number}[]};
 export type FieldSpec = [string,string,number,number,number?,number?];
@@ -139,6 +166,133 @@ export const ammoFields:FieldSpec[]=[
 export const kitFields:FieldSpec[]=[
   ['medkits','医疗包',0,64],['batteries','护盾电池',0,64],['grenades','投掷物',0,64]
 ];
+export const tempoFields:FieldSpec[]=[
+  ['movement','玩家移速 %',25,200,.1,100],['bulletInterval','射击间隔 %',25,400,.1,100],
+  ['missileSpeed','导弹速度 %',25,300,.1,100],['suppression','压制时长 %',25,400,.1,100]
+];
+export const operationFields:FieldSpec[]=[
+  ['launchSeconds','连续接管（秒）',1,120],['targetSeconds','选择目标（秒）',1,120],
+  ['salvoTicks','齐射镜头（刻）',120,400],['doubledLoot','导弹营地奖励倍率',1,4],
+  ['defenseSeconds','入侵防守（秒）',1,3600],['defenseRadius','防守半径（格）',3,96,.1],
+  ['defenseInterval','增援间隔（秒）',5,3600],['reinforcementClearPercent','增援清理比例 %',0,100],
+  ['reinforcementLimit','坚守增援在场及待命上限',32,256],
+  ['squadSize','坚守每波增援人数',1,32],
+  ['sceneTicks','熔毁镜头（刻）',20,300],['downloadSeconds','二楼坚守下载（秒）',1,3600],
+  ['detectionScale','断联后索敌距离 %',1,100,.1,100],['rangeScale','断联后射程 %',1,100,.1,100],
+  ['kits','补给箱医疗包',0,64],['batteries','补给箱电池',0,64],
+  ['cacheKits','探索箱医疗包',0,64],['cacheBatteries','探索箱电池',0,64],
+  ['dryProtection','首次保底据点序号',1,4]
+];
+export const gateFields:FieldSpec[]=[
+  ['doorHeight','屏蔽门高度（格）',3,8],['unlockTicks','解锁时间（刻）',1,60],['slideTicks','滑开时间（刻）',12,150]
+];
+export const airFields:FieldSpec[]=[
+  ['health','发射台耐久',1,100000],['range','锁定距离（格）',8,160],['minAltitude','最低相对高度（格）',3,96],
+  ['lockTicks','锁定预警（刻）',8,200],['cooldownTicks','再锁定间隔（刻）',20,1200],
+  ['speed','弹速（格/刻）',.2,6,.01],['steer','修正比例 %',0,20,.1,100],
+  ['trackingTicks','追踪时长（刻）',0,240],['fuse','近炸半径（格）',.3,4,.01],
+  ['life','弹体寿命（刻）',8,240],['damage','命中伤害',1,1000]
+];
+export const sentryFields:FieldSpec[]=[
+  ['range','射程（格）',4,160],['warningTicks','开火预警（刻）',4,200],
+  ['interval','射击间隔（刻）',2,100],['damage','每发伤害',1,1000],['ceiling','距屋面最大高度（格）',2,64]
+];
+
+export function operationError(row:FieldOperations) {
+  const err=fieldError(row,operationFields.filter(([id])=>!id.startsWith('reinforcement')||row[id as keyof FieldOperations]!==undefined),true);
+  if(err)return err;
+  if(row.terminal!=null) {
+    const {health,repairSeconds}=row.terminal;
+    if(!Array.isArray(health)||health.length!==4||health.some(n=>!Number.isInteger(n)||n<1||n>100000000))
+      return '侵入终端生命值须按四个难度填写，每档为 1 至 100000000 的整数。';
+    if(!Number.isInteger(repairSeconds)||repairSeconds<1||repairSeconds>600)
+      return '终端修复时间须为 1 至 600 秒的整数。';
+  }
+  if(!Array.isArray(row.gunSteps)||row.gunSteps.length!==4||row.gunSteps[3]!==1||
+    row.gunSteps.some((v,i)=>!Number.isFinite(v)||v<0||v>1||(i>0&&v<row.gunSteps[i-1])))
+    return '据点出枪增幅必须逐步提高，第四点必须达到 100%。';
+  const point=(p:LocalPoint)=>p&&Number.isInteger(p.x)&&Number.isInteger(p.y)&&Number.isInteger(p.z);
+  const damageError=(site:SiteDamage)=>{
+    const {craterRadius,craterDepth,breachRadius,breaches}=site;
+    if(!Number.isInteger(craterRadius)||craterRadius<3||craterRadius>11||!Number.isInteger(craterDepth)||
+        craterDepth<1||craterDepth>6||craterDepth>=craterRadius) return '弹坑半径为 3 至 11，深度为 1 至 6 且必须小于半径。';
+    if(!Number.isInteger(breachRadius)||breachRadius<2||breachRadius>8||!Array.isArray(breaches)||breaches.length>24||
+        !breaches.every(point)||new Set(breaches.map(p=>[p.x,p.y,p.z].join(','))).size!==breaches.length)
+      return '破损半径为 2 至 8，建筑破损点最多 24 处且不能重复。';
+    return '';
+  };
+  if(row.damageSite!=null) {
+    const err=damageError(row.damageSite);
+    if(err)return err;
+  }
+  const stations=[row.jammer,row.launcher,row.power,row.archive];
+  if(!stations.every(s=>s&&s.post&&point(s.terminal))||new Set(stations.map(s=>s.post)).size!==4)
+    return '四座终端必须位于不同据点，坐标须为整数。';
+  const distinct=(list:LocalPoint[])=>list.every(point)&&new Set(list.map(p=>[p.x,p.y,p.z].join(','))).size===list.length;
+  if(row.airlifts!=null){
+    for(const [post,fleet] of Object.entries(row.airlifts)){
+      if(!fleet||!stations.some(s=>s.post===post))return '增援航线引用了未知据点。';
+      const {minimumAircraft,routes,troops}=fleet;
+      if(!Array.isArray(routes)||routes.length>8||!Number.isInteger(minimumAircraft)||minimumAircraft<1||
+          minimumAircraft>routes.length)return '增援运输机至少 1 架，不能超过本据点的航线数，最多 8 条航线。';
+      const holdout=post===row.power.post||post===row.archive.post;
+      if(!holdout&&troops!=null)return '普通增援人数请在据点编组中设置。';
+      const count=troops??row.squadSize;
+      if(holdout&&(!Number.isInteger(count)||count<minimumAircraft||count>32||count>routes.length*6))
+        return '每波增援人数不能小于架数，每架最多 6 人，每波最多 32 人。';
+      if(routes.some(r=>!r)||!distinct(routes.map(r=>r.entry))||!distinct(routes.flatMap(r=>[r.landing,r.alternate])))
+        return '增援航线需要独立的进场点、降落点和备用点，坐标须为整数。';
+      for(const {entry,landing,alternate} of routes){
+        const rise=entry.y-landing.y;
+        if((entry.x===landing.x)===(entry.z===landing.z)||Math.hypot(entry.x-landing.x,entry.z-landing.z)>160||
+           rise<8||rise>80||landing.y!==alternate.y||Math.hypot(landing.x-alternate.x,landing.z-alternate.z)>24)
+          return '增援航线沿 X 或 Z 轴直飞，长度不超过 160 格，高差 8 至 80 格。备用点和降落点须同高并相距 24 格以内。';
+      }
+    }
+  }
+  if(!point(row.reactor)||!Array.isArray(row.impacts)||row.impacts.length!==3||!distinct(row.impacts)||
+      !Array.isArray(row.silos)||![3,6].includes(row.silos.length)||!distinct(row.silos))
+    return '请核对堆芯、发射井和三个设施打击点。';
+  if(row.courtyard!=null&&(!Array.isArray(row.courtyard)||row.courtyard.length!==3||!distinct([...row.impacts,...row.courtyard])))
+    return '院内需三个地面打击点，不能与设施重合。';
+  if(row.fireMissions!=null) {
+    if(!Array.isArray(row.fireMissions)||row.fireMissions.length>2||
+        new Set(row.fireMissions.map(site=>site?.post)).size!==row.fireMissions.length)
+      return '压制目标最多两个且不能重复。';
+    for(const site of row.fireMissions) {
+      if(!site||![row.power.post,row.archive.post].includes(site.post)||!point(site.observer)||
+          !Number.isInteger(site.reduction)||site.reduction<1||site.reduction>90)
+        return '压制目标只能是能源中枢或核心营地，需要观察点及 1 至 90 的减员百分比。';
+      if(!Array.isArray(site.impacts)||site.impacts.length!==3||!Array.isArray(site.courtyard)||
+          site.courtyard.length!==3||!distinct([...site.impacts,...site.courtyard])||!site.damage)
+        return '每个压制目标需要六个不同落点及战损设置。';
+      const err=damageError(site.damage);
+      if(err)return err;
+    }
+  }
+  const security=row.security;
+  if(security!=null) {
+    const {air,sentry,gates,guns,launchers}=security;
+    const err=fieldError(security,gateFields,true)||fieldError(air,airFields,true)||fieldError(sentry,sentryFields,true);
+    if(err)return err;
+    if(air.trackingTicks>air.life)return '防空弹追踪时间不能超过弹体寿命。';
+    if(!Array.isArray(gates)||gates.length>4||!distinct(gates.map(g=>g?.center))||
+        gates.some(g=>!['north','south','east','west'].includes(g.outward)||
+          !Number.isInteger(g.halfWidth)||g.halfWidth<2||g.halfWidth>8))
+      return '最多四座屏蔽门，中心不能重复，半宽须为 2 至 8。';
+    if(!Array.isArray(launchers)||launchers.length>16||!distinct(launchers.map(p=>p?.at))||
+        launchers.some(p=>!stations.some(s=>s.post===p.post)))
+      return '防空阵地最多 16 处，须属于已知据点且不能重叠。';
+    if(!Array.isArray(guns)||guns.length>12||!distinct(guns.map(g=>g?.at))||
+        guns.some(g=>!point(g.center)||!Number.isInteger(g.radius)||g.radius<3||g.radius>96))
+      return '高点机枪最多 12 处，坐标不能重复，警戒半径须为 3 至 96。';
+    if(!distinct([...launchers.map(p=>p.at),...guns.map(g=>g.at)]))return '防空阵地与高点机枪不能重叠。';
+  }
+  if(!Array.isArray(row.stairways)||!row.stairways.length||row.stairways.length>8||row.stairways.some(path=>
+    !Array.isArray(path)||path.length<3||path.length>48||!path.every(point)||path[0].y>=path[path.length-1].y))
+    return '请核对通往二楼的楼梯路径。';
+  return '';
+}
 export const timingFields:FieldSpec[]=[
   ['graceSeconds','暂离保留（秒）',1,86400],['cleanupSeconds','结算倒计时（秒）',1,86400],
   ['failureMinimumSeconds','失败结算最短（秒）',0,86400]
@@ -180,6 +334,12 @@ function loadoutError(rule:Loadout){
 export function encounterError(data:EncounterView,edit:EncounterEdit):string{
   const {scenario:s,boss}=edit;
   if(edit.template!==data.template||edit.revision!==data.revision||edit.version!==data.version)return '地图或配置版本不一致，请重新读取。';
+  if(s.arena){
+    const {initialCount,maximumCount}=s.arena;
+    if(!Number.isInteger(initialCount)||initialCount<0||initialCount>256)return '地图预建数应为 0 至 256 的整数。';
+    if(maximumCount!==-1&&(!Number.isInteger(maximumCount)||maximumCount<1||maximumCount>256||maximumCount<initialCount))
+      return '地图槽位上限应为 1 至 256 的整数，且不能低于预建数。';
+  }
   for(const [scope,row] of Object.entries(s.loadouts??{})){
     if(scope!=='default'&&!data.tiers.some(t=>t.name===scope))return '未知的配装难度';
     const error=loadoutError(row);
@@ -188,7 +348,9 @@ export function encounterError(data:EncounterView,edit:EncounterEdit):string{
   if(s.guide!=null&&(!s.guide.trim()||s.guide.length>44||/[\u0000-\u001f\u007f-\u009f]/.test(s.guide)))return '玩法介绍应为 1 至 44 个字符的单行文字';
   if(s.settings){
     const settings=s.settings;
-    const err=fieldError(settings,timingFields);
+    const err=fieldError(settings,timingFields)
+      || (settings.tempo&&fieldError(settings.tempo,tempoFields,true))
+      || (settings.field?.operations&&operationError(settings.field.operations));
     if(err)return err;
     for(const key of ['arrival','endurance','field'] as const){
       const section=settings[key];

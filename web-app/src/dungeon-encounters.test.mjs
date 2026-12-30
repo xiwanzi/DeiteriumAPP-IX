@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loadout,acceptsGun,changeLoadout,copyEdit,editableRoster,encounterError,fieldError,line,lineup,missiles,occupied,patchStats,setLimit} from './dungeon-editor/encounters.ts';
+import {operationError,loadout,acceptsGun,changeLoadout,copyEdit,editableRoster,encounterError,fieldError,line,lineup,missiles,occupied,patchStats,setLimit} from './dungeon-editor/encounters.ts';
 import {inherited,lootError,selectLoot} from './dungeon-editor/loot.ts';
 
 const row = {enemy:'unit',count:1};
@@ -12,6 +12,20 @@ const map = {
   areas:[{kind:'waves',id:'arena',name:'场内',points:[{id:'one'},{id:'two'}]}],
   scenario:{waves:[[row],[{...row,enemy:'other'}]]}
 };
+test('map capacity can inherit, disable prebuilding or grow on demand',()=>{
+  const edit=copyEdit(map);
+  for(const [initialCount,maximumCount] of [[0,-1],[256,-1],[0,1],[3,3]]){
+    edit.scenario.arena={initialCount,maximumCount};
+    assert.equal(encounterError(map,edit),'');
+    assert.deepEqual(copyEdit(edit).scenario.arena,edit.scenario.arena);
+  }
+  for(const [initialCount,maximumCount] of [[-1,-1],[257,-1],[1.5,3],[2,1],[1,0],[1,-2],[1,257]]){
+    edit.scenario.arena={initialCount,maximumCount};
+    assert.match(encounterError(map,edit),/槽位|预建/);
+  }
+  delete edit.scenario.arena;
+  assert.equal(encounterError(map,edit),'');
+});
 test('per-difficulty zero revives stays explicit and clearing a time override resumes inheritance',()=>{
   const edit=copyEdit(map);
   setLimit(edit,4,0,'reviveLimit',0);
@@ -158,4 +172,82 @@ test('exposed core transfer remains optional and does not change legs or the oth
     assert.match(encounterError(data,edit),/核心/);
   }
   assert.equal(boss.coreTransfer,undefined);
+});
+
+test('tempo and field operations validate complete numeric settings without changing the map roster',()=>{
+  const edit=copyEdit(map);
+  const tempo={movement:1.2,bulletInterval:.75,missileSpeed:1.35,suppression:1.35};
+  edit.scenario.settings={tempo};
+  assert.equal(encounterError(map,edit),'');
+  tempo.missileSpeed=5;
+  assert.match(encounterError(map,edit),/导弹速度/);
+  const point=x=>({x,y:42,z:10});
+  const site=post=>({post,terminal:point(1)});
+  const rules={jammer:site('market'),launcher:site('basin'),archive:site('mill'),power:site('sun'),
+    reactor:point(22),impacts:[point(1),point(2),point(3)],silos:[point(4),point(5),point(6)],
+    stairways:[[{x:1,y:33,z:4},point(1),point(2)]],defenseSeconds:120,downloadSeconds:6,
+    launchSeconds:10,defenseRadius:20,targetSeconds:20,sceneTicks:100,salvoTicks:180,squadSize:6,
+    defenseInterval:35,detectionScale:.65,rangeScale:.75,gunSteps:[0,.25,.55,1],doubledLoot:2,
+    dryProtection:2,kits:2,batteries:2,cacheKits:1,cacheBatteries:1};
+  assert.equal(operationError(rules),'');
+  const terminal={health:[12000,19000,30000,45000],repairSeconds:10};
+  assert.equal(operationError({...rules,terminal}),'');
+  for(const health of [[1,2], [1,2,3,0], [1,2,3,4.2], [1,2,3,100000001], [1,2,3,NaN]]) {
+    assert.match(operationError({...rules,terminal:{...terminal,health}}),/终端生命值/);
+  }
+  for(const repairSeconds of [0,601,1.5,NaN])
+    assert.match(operationError({...rules,terminal:{...terminal,repairSeconds}}),/终端修复/);
+  assert.match(operationError({...rules,gunSteps:[0,.75,.5,1]}),/出枪/);
+  assert.match(operationError({...rules,gunSteps:[0,.25,.5,.75]}),/出枪/);
+  assert.match(operationError({...rules,impacts:[point(1),point(2),point(2)]}),/打击点/);
+  const six={...rules,silos:[4,5,6,7,8,9].map(n=>point(n)),courtyard:[10,11,12].map(n=>point(n)),
+    archiveRadius:12,archiveGraceSeconds:5,downloadSeconds:60};
+  assert.equal(operationError(six),'');
+  for(const reinforcementLimit of [32,128,256])assert.equal(operationError({...six,reinforcementLimit}),'');
+  for(const reinforcementLimit of [31,128.5,257])assert.match(operationError({...six,reinforcementLimit}),/上限/);
+  for(const reinforcementClearPercent of [0,1,50,100])assert.equal(operationError({...six,reinforcementClearPercent}),'');
+  for(const reinforcementClearPercent of [-1,50.5,101])assert.match(operationError({...six,reinforcementClearPercent}),/增援清理比例/);
+  const routes=[20,60,100].map(x=>({entry:{x,y:62,z:20},landing:{x,y:32,z:72},alternate:{x:x+6,y:32,z:72}}));
+  const fleet={minimumAircraft:3,routes};
+  const check=(patch={},id='mill')=>operationError({...six,squadSize:18,airlifts:{[id]:{...fleet,...patch}}});
+  assert.equal(check(),'');
+  assert.equal(check({troops:9},'sun'),'');
+  assert.match(check({troops:1}),/人数/);
+  assert.match(check({troops:19}),/人数/);
+  assert.match(check({minimumAircraft:4}),/架/);
+  assert.match(check({troops:9},'market'),/编组/);
+  assert.match(check({},'mistyped'),/未知据点/);
+  assert.match(check({routes:[routes[0],routes[1],routes[1]]}),/独立/);
+  assert.match(check({routes:routes.map(r=>({...r,landing:{...r.landing,y:62}}))}),/高差/);
+  const damageSite={craterRadius:8,craterDepth:4,breachRadius:6,breaches:[point(3),point(5)]};
+  assert.equal(operationError({...six,damageSite}),'');
+  const strike={post:'mill',reduction:50,impacts:six.impacts,courtyard:six.courtyard,observer:point(9),damage:damageSite};
+  const air={health:180,range:90,minAltitude:9,lockTicks:38,cooldownTicks:130,speed:1.55,steer:.038,
+    trackingTicks:15,fuse:1.18,life:80,damage:24};
+  const security={doorHeight:6,unlockTicks:9,slideTicks:47,gates:[{center:point(4),outward:'south',halfWidth:6}],
+    launchers:[{post:'sun',at:point(45)}],air,guns:[{at:point(20),center:point(15),radius:47}],
+    sentry:{range:86,warningTicks:20,interval:4,damage:36,ceiling:26}};
+  const complete={...six,security,fireMissions:[strike,{...strike,post:'sun'}],
+    damageSite:{...damageSite,breaches:Array.from({length:24},(_,i)=>point(i))}};
+  assert.equal(operationError(complete),'');
+  for(const custom of [{post:'market'},{post:'basin'},{reduction:0},{reduction:91},{observer:null},
+    {impacts:six.courtyard},{damage:{...damageSite,breaches:Array.from({length:25},(_,i)=>point(i))}}]){
+    assert.ok(operationError({...complete,fireMissions:[{...strike,...custom}]}));
+  }
+  assert.match(operationError({...complete,fireMissions:[strike,strike]}),/重复/);
+  for(const invalid of [{air:{...air,trackingTicks:81}},{air:{...air,steer:.4}},
+    {gates:[{...security.gates[0],outward:'up'}]},{slideTicks:0},
+    {launchers:[{post:'else',at:point(46)}]},{launchers:[{post:'sun',at:point(20)}]},
+    {guns:[{...security.guns[0],radius:97}]},{sentry:{...security.sentry,interval:0}}]){
+    assert.ok(operationError({...complete,security:{...security,...invalid}}));
+  }
+  assert.match(operationError({...six,damageSite:{...damageSite,craterRadius:4}}),/弹坑/);
+  assert.match(operationError({...six,damageSite:{...damageSite,breaches:[point(3),point(3)]}}),/建筑破损/);
+  assert.match(operationError({...six,silos:six.silos.slice(0,5)}),/发射井/);
+  assert.match(operationError({...six,courtyard:[point(1),point(10),point(11)]}),/地面打击点/);
+  assert.match(operationError({...six,defenseInterval:4}),/增援间隔/);
+  assert.ok(!operationError({...six,defenseInterval:5,archiveGraceSeconds:0,archiveRadius:0}));
+  assert.match(operationError({...rules,launcher:rules.power}),/不同据点/);
+  assert.match(operationError({...rules,defenseSeconds:0}),/入侵防守/);
+  assert.match(operationError({...rules,launchSeconds:121}),/连续接管/);
 });

@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { DamageArea, FieldDefenses, StrikeSites, AirliftRoutes } from './FieldDefenses';
 import { acceptsGun, ammoFields, changeLoadout, kitFields, loadout, mechanicFields, setValue, timingFields,
-  validGunId, type EncounterEdit, type EncounterView, type Fields, type Loadout } from '../encounters';
+  operationFields, tempoFields, validGunId, type FieldOperations, type EncounterEdit, type EncounterView, type Fields, type Loadout } from '../encounters';
 import { Numbers, Numeric } from './EnemyFields';
 
 type Props = { data: EncounterView; edit: EncounterEdit; update: (fn:(change:EncounterEdit)=>void)=>void };
@@ -101,13 +102,43 @@ export function TimingControls({data,edit,update}:Props) {
   const sections = edit.scenario.waves ? (data.endless ? ['arrival','endurance'] as const : ['arrival'] as const) : ['field'] as const;
   const change = (section:typeof sections[number],key:string,n?:number) => update(e=>{
     const row = e.scenario.settings??={};
-    const base = defaults[section]!;
-    const next:Fields = {...(row[section]??base)};
+    const base = defaults[section]! as Record<string,unknown>;
+    const next:Record<string,unknown> = {...(row[section]??base)};
     setValue(next,key,n??base[key]);
-    setValue(row,section,Object.keys(next).some(k=>next[k]!==base[k])?next:undefined);
+    setValue(row,section,Object.keys(next).some(k=>JSON.stringify(next[k])!==JSON.stringify(base[k]))?next:undefined);
     if (!Object.keys(row).length) delete e.scenario.settings;
   });
+  const arena=edit.scenario.arena;
+  const capacity=arena??data.arenaDefaults;
+  const ops=defaults.field?.operations;
+  const terminal=ops?.terminal;
+  const changeStation=(apply:(rules:FieldOperations)=>void)=>update(e=>{
+    if(!ops||!defaults.field)return;
+    const row=e.scenario.settings??={};
+    const field=row.field??={...defaults.field};
+    const rules=structuredClone(field.operations??ops);
+    apply(rules);
+    field.operations=rules;
+  });
   return <>
+    {capacity&&<>
+      <h4>地图槽位</h4>
+      <label><input type="checkbox" checked={!!arena} onChange={event=>{
+        const enabled=event.currentTarget.checked;
+        update(e=>setValue(e.scenario,'arena',enabled?{...capacity}:undefined));
+      }}/> 单独配置本地图</label>
+      {arena?<div className="ce-fields">
+        <Numeric spec={['initialCount','预建数量',0,256]} value={arena.initialCount}
+          change={n=>update(e=>{e.scenario.arena!.initialCount=n??NaN})}/>
+        <label><input type="checkbox" checked={arena.maximumCount===-1} onChange={event=>{
+          const unlimited=event.currentTarget.checked;
+          update(e=>{e.scenario.arena!.maximumCount=unlimited?-1:Math.max(1,arena.initialCount||1)});
+        }}/> 按需扩容，不限总数</label>
+        {arena.maximumCount!==-1&&<Numeric spec={['maximumCount','槽位总上限',1,256]} value={arena.maximumCount}
+          change={n=>update(e=>{e.scenario.arena!.maximumCount=n??NaN})}/>}
+      </div>:<p>当前继承世界配置。勾选后可以为本地图单独设置。</p>}
+      <p>保存后按目标逐个预建。填 0 时仅在入场时创建。调低数量保留现有槽位。</p>
+    </>}
     <h4>本地图通用设置</h4>
     <label className="ce-field"><span>玩法介绍 · 最多 44 字</span>
       <input value={edit.scenario.guide??''} maxLength={44} placeholder={data.guideDefault??'继承地图说明'}
@@ -120,11 +151,92 @@ export function TimingControls({data,edit,update}:Props) {
         setValue(row,k,n);
         if (!Object.keys(row).length) delete e.scenario.settings;
       })}/>
+    {defaults.tempo&&<>
+      <h4>移动和火力</h4>
+      <p>射击间隔越短，弹幕越密。单独指定的敌人开火间隔和弹速优先。</p>
+      <Numbers specs={tempoFields} row={settings?.tempo} defaults={defaults.tempo} change={(key,value)=>update(e=>{
+        const row=e.scenario.settings??={};
+        const next={...(row.tempo??defaults.tempo)};
+        setValue(next,key,value??defaults.tempo![key]);
+        setValue(row,'tempo',Object.keys(next).some(k=>next[k]!==defaults.tempo![k])?next:undefined);
+        if(!Object.keys(row).length)delete e.scenario.settings;
+      })}/>
+    </>}
     {sections.map(section=><div key={section}>
       <h4>{{arrival:'入场准备',endurance:'无尽挑战',field:'战区撤离与物资'}[section]}</h4>
       <Numbers specs={mechanicFields[section]} row={settings?.[section]} defaults={{...defaults[section],
         extractionSeconds:data.extractionSeconds,deathLoss:data.deathLoss,capturedBatteries:data.capturedBatteries}}
         change={(k,n)=>change(section,k,n)}/>
     </div>)}
+    {!edit.scenario.waves&&ops&&<>
+      <h4>据点行动与战利品</h4>
+      <Numbers specs={operationFields.filter(([key])=>!key.startsWith('reinforcement')||ops[key as keyof FieldOperations]!=null)} row={settings?.field?.operations} defaults={ops}
+        change={(key,value)=>changeStation(r=>setValue(r,key,value??ops[key as keyof FieldOperations]))}/>
+      <p>核心营地在二楼启动下载后可自由战斗。敌人追击玩家，数据终端没有生命值。离开二楼不会中断下载。</p>
+      {ops.reinforcementClearPercent!=null&&<p>能源中枢和核心营地共用此规则。填 0 只按间隔增援，填 100 需清完本波。填 50 时，18 人清掉 9 人或 9 人清掉 5 人后开始计时。其他波次的残兵不计入进度。驻军不占坚守增援名额。航线繁忙或增援满员时顺延，不累积补发。</p>}
+      {terminal&&<>
+        <h4>能源中枢 · 侵入终端</h4>
+        <p>侵入开始后，守军和反扑小队优先攻击终端。生命值归零后进度重置，修复完成后可重新启动。</p>
+        <div className="ce-fields">
+          {terminal.health.map((base,i)=><Numeric key={i} spec={['health',data.tiers[i].name+' · 终端生命值',1,100000000]}
+            value={settings?.field?.operations?.terminal?.health[i]} base={base}
+            change={n=>changeStation(r=>{(r.terminal??=structuredClone(terminal)).health[i]=n??base})}/>)}
+          <Numeric spec={['repairSeconds','终端修复（秒）',1,600]}
+            value={settings?.field?.operations?.terminal?.repairSeconds} base={terminal.repairSeconds}
+            change={n=>changeStation(r=>{(r.terminal??=structuredClone(terminal)).repairSeconds=n??terminal.repairSeconds})}/>
+        </div>
+      </>}
+      <h4>据点出枪率</h4>
+      <p>增幅按剩余未出枪概率计算。若之前没有出枪，从保底据点起补枪，第四点必出。被炸毁的干扰站不计入进度。</p>
+      <div className="ce-fields">{ops.gunSteps.map((base,i)=><Numeric key={i} spec={['gunSteps','第 '+(i+1)+' 点增幅 %',0,100,.1,100]}
+        value={settings?.field?.operations?.gunSteps[i]} base={base} disabled={i===3}
+        change={n=>changeStation(r=>{r.gunSteps[i]=n??base})}/>)}</div>
+      <details>
+        <summary>终端、发射井、堆芯与楼梯的地图局部坐标</summary>
+        <p>每行按 X、Y、Z 填写。六口井同时发射。设施打击点依次为西塔、东塔和雷达，地面打击点位于干扰站院内。</p>
+        <StationCoordinates initial={ops} current={settings?.field?.operations} change={changeStation}/>
+      </details>
+      <AirliftRoutes initial={ops} current={settings?.field?.operations} change={changeStation}/>
+      <StrikeSites initial={ops} current={settings?.field?.operations} change={changeStation}/>
+      <FieldDefenses initial={ops} current={settings?.field?.operations} change={changeStation}/>
+    </>}
+  </>;
+}
+
+function StationCoordinates({initial,current,change}:{initial:FieldOperations;current?:FieldOperations;
+    change:(apply:(rules:FieldOperations)=>void)=>void}) {
+  type Point=FieldOperations['reactor'];
+  const terrain=initial.damageSite;
+  const damage=current?.damageSite??terrain;
+  type Site=NonNullable<FieldOperations['damageSite']>;
+  const damageChange=(update:(d:Site)=>void)=>change(r=>{
+    if(terrain)update(r.damageSite??=structuredClone(terrain));
+  });
+  const fields=(title:string,get:(row:FieldOperations)=>Point)=><div key={title}>
+    <strong>{title}</strong>
+    <div className="ce-fields">{(['x','y','z'] as const).map(axis=>
+      <Numeric key={axis} spec={[axis,axis.toUpperCase(),-30000000,30000000]}
+        value={current&&get(current)?.[axis]} base={get(initial)?.[axis]}
+        change={v=>change(r=>{get(r)[axis]=v??get(initial)?.[axis]??get(r)[axis]})}/>)}</div>
+  </div>;
+  return <>
+    {fields('通信干扰站',r=>r.jammer.terminal)}
+    {fields('发射终端',r=>r.launcher.terminal)}
+    {fields('入侵电脑',r=>r.power.terminal)}
+    {fields('数据终端',r=>r.archive.terminal)}
+    {fields('反应堆',r=>r.reactor)}
+    {(current?.silos??initial.silos).map((_,i)=>fields('发射井 '+(i+1),r=>r.silos[i]))}
+    {initial.impacts.map((_,i)=>fields('设施打击点 '+(i+1),r=>r.impacts[i]))}
+    {initial.courtyard?.map((p,i)=><div key={'ground'+i}>
+      <strong>地面打击点 {i+1}</strong>
+      <div className="ce-fields">{(['x','y','z'] as const).map(axis=>
+        <Numeric key={axis} spec={[axis,axis.toUpperCase(),-30000000,30000000]}
+          value={current?.courtyard?.[i]?.[axis]} base={p[axis]}
+          change={v=>change(r=>{(r.courtyard??=structuredClone(initial.courtyard!))[i][axis]=v??p[axis]})}/>)}</div>
+    </div>)}
+    {terrain&&damage&&<DamageArea name="干扰站" value={damage} base={terrain}
+      origin={(current??initial).jammer.terminal} change={damageChange}/>}
+    {(current??initial).stairways.map((lane,i)=><details key={i}><summary>楼梯 {i+1}</summary>
+      {lane.map((_,j)=>fields('路径点 '+(j+1),r=>r.stairways[i]?.[j]))}</details>)}
   </>;
 }
