@@ -15,7 +15,7 @@ var (
 	shopOfferIDRe        = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,47}$`)
 	shopAssetKeyRe       = regexp.MustCompile(`^[a-z0-9_]{2,64}$`)
 	shopPermNodeRe       = regexp.MustCompile(`^[a-zA-Z0-9._-]{3,160}$`)
-	shopValidTabKeys     = []string{"featured", "gem", "package", "weapon", "quota", "credit"}
+	shopValidTabKeys     = []string{"featured", "gem", "package", "weapon", "quota", "credit", "warzone"}
 	shopValidCycles      = map[string]bool{"once": true, "day": true, "week": true, "month": true, "credit": true}
 	shopValidKinds       = map[string]bool{"ITEM_TEMPLATE": true, "VIRTUAL_ASSET": true, "CURRENCY": true, "PLAYER_XP": true, "PERMISSION": true}
 	shopValidDeliveries  = map[string]bool{"INVENTORY": true, "MAIL": true}
@@ -27,6 +27,7 @@ var (
 const (
 	ShopConfigSingletonID = "default"
 	ShopSchemaVersion     = 3
+	WarzonePoints         = "warzone_points"
 	DefaultQuotaAssetKey  = "weapon_chip_credit"
 	DefaultMonthlyMaxDays = 180
 	DefaultMonthlyLpNode  = "deuterium.shop.monthly_pass"
@@ -166,6 +167,7 @@ type ShopConfig struct {
 	TeamExchange  ShopTeamExchangeConfig `json:"teamExchange"`
 	Gems          ShopGemsConfig         `json:"gems"`
 	Packages      ShopPackagesConfig     `json:"packages"`
+	Warzone       ShopWeaponConfig       `json:"warzone"`
 	WeaponShop    ShopWeaponConfig       `json:"weaponShop"`
 }
 
@@ -207,6 +209,7 @@ type ShopCatalogTemplate struct {
 	DefaultQty   int    `json:"defaultQty"`
 	DefaultPrice int64  `json:"defaultPrice"`
 	ItemID       string `json:"itemId,omitempty"`
+	ItemRef      string `json:"itemRef,omitempty"`
 	AssetKey     string `json:"assetKey,omitempty"`
 	Currency     string `json:"currency,omitempty"`
 	AmountCents  int64  `json:"amountCents,omitempty"`
@@ -255,17 +258,17 @@ type ShopMonthlyGrant struct {
 }
 
 type ShopAdminState struct {
-	Draft             ShopConfig            `json:"draft"`
-	Published         ShopBundle            `json:"published"`
-	LatestHead        ShopRevisionHead      `json:"latestHead"`
-	HasUnpublished    bool                  `json:"hasUnpublished"`
-	UpdatedBy         string                `json:"updatedBy"`
-	UpdatedAt         time.Time             `json:"updatedAt"`
-	Revisions         []ShopRevisionRow     `json:"revisions"`
-	AuditLogs         []ShopAuditRow        `json:"auditLogs"`
-	RecentGrants      []ShopMonthlyGrant    `json:"recentGrants"`
-	OfficialCatalog   []ShopCatalogTemplate `json:"officialCatalog"`
-	LpPermissionNode  string                `json:"lpPermissionNode"`
+	Draft            ShopConfig            `json:"draft"`
+	Published        ShopBundle            `json:"published"`
+	LatestHead       ShopRevisionHead      `json:"latestHead"`
+	HasUnpublished   bool                  `json:"hasUnpublished"`
+	UpdatedBy        string                `json:"updatedBy"`
+	UpdatedAt        time.Time             `json:"updatedAt"`
+	Revisions        []ShopRevisionRow     `json:"revisions"`
+	AuditLogs        []ShopAuditRow        `json:"auditLogs"`
+	RecentGrants     []ShopMonthlyGrant    `json:"recentGrants"`
+	OfficialCatalog  []ShopCatalogTemplate `json:"officialCatalog"`
+	LpPermissionNode string                `json:"lpPermissionNode"`
 }
 
 func DefaultShopOfficialCatalog() []ShopCatalogTemplate {
@@ -361,7 +364,9 @@ func NewDefaultShopConfig() ShopConfig {
 			{Key: "weapon", Label: "武库交易所", Visible: false},
 			{Key: "quota", Label: "武库配额交易", Visible: true, HideSubTabs: true},
 			{Key: "credit", Label: "团队交易所", Visible: false, ShowClaimButton: false, ShowHelpButton: false},
+			{Key: "warzone", Label: "战区点数交易", HideSubTabs: true},
 		},
+		Warzone: ShopWeaponConfig{Offers: []ShopOffer{}},
 		FeaturedItems: []ShopFeaturedItem{
 			{Index: 0, Key: "package.0", Label: "宏愿兵装", Visible: false, OfferID: "package.0"},
 			{Index: 1, Key: "pass", Label: "协议通行证", Visible: false, Action: "pass"},
@@ -656,7 +661,7 @@ func validateShopRewardSpec(r ShopRewardSpec, label string) (ShopRewardSpec, err
 		r.PermissionDurationSeconds = 0
 	case "VIRTUAL_ASSET":
 		r.AssetKey = strings.ToLower(strings.TrimSpace(r.AssetKey))
-		if !shopAssetKeyRe.MatchString(r.AssetKey) {
+		if r.AssetKey == WarzonePoints || !shopAssetKeyRe.MatchString(r.AssetKey) {
 			return r, fmt.Errorf("%w: %s 请选择有效的虚拟资产（如限定武器补给券 supply_ticket_limited）", ErrShopInvalid, label)
 		}
 		r.ItemID = ""
@@ -837,6 +842,9 @@ func validateShopOffers(offers []ShopOffer, defaultChannel, defaultCurrency stri
 			o.PermissionDurationSeconds = cleanSpec.PermissionDurationSeconds
 			o.DeliveryMode = cleanSpec.DeliveryMode
 		}
+		if err := validateWarzoneOffer(o, defaultChannel); err != nil {
+			return nil, err
+		}
 		out = append(out, o)
 	}
 	return out, nil
@@ -846,7 +854,7 @@ func NormalizeAndValidateShopConfig(cfg ShopConfig) (ShopConfig, error) {
 	def := NewDefaultShopConfig()
 	cfg.SchemaVersion = ShopSchemaVersion
 
-	// Normalize tabs preserving all 6 canonical keys in order
+	// Normalize tabs preserving all canonical keys in order
 	tabByKey := map[string]ShopTabConfig{}
 	for _, t := range cfg.Tabs {
 		k := strings.ToLower(strings.TrimSpace(t.Key))
@@ -971,6 +979,9 @@ func NormalizeAndValidateShopConfig(cfg ShopConfig) (ShopConfig, error) {
 	m.Rules = cleanRules
 	cfg.Monthly = m
 
+	if strings.EqualFold(strings.TrimSpace(cfg.Quota.CurrencyKey), WarzonePoints) {
+		return cfg, fmt.Errorf("%w: 武库配额不能使用战区点数账户", ErrShopInvalid)
+	}
 	// Quota tab config
 	if strings.TrimSpace(cfg.Quota.CurrencyKey) == "" {
 		cfg.Quota.CurrencyKey = DefaultQuotaAssetKey
@@ -1017,6 +1028,9 @@ func NormalizeAndValidateShopConfig(cfg ShopConfig) (ShopConfig, error) {
 		return cfg, err
 	}
 	if cfg.Packages.Offers, err = validateShopOffers(cfg.Packages.Offers, "package", "credit", seen); err != nil {
+		return cfg, err
+	}
+	if cfg.Warzone.Offers, err = validateShopOffers(cfg.Warzone.Offers, "warzone", WarzonePoints, seen); err != nil {
 		return cfg, err
 	}
 	if cfg.WeaponShop.Offers, err = validateShopOffers(cfg.WeaponShop.Offers, "weapon", "credit", seen); err != nil {
@@ -1161,7 +1175,7 @@ func (s *Store) GetShopAdminState(ctx context.Context) (ShopAdminState, error) {
 		Revisions:        revs,
 		AuditLogs:        audits,
 		RecentGrants:     grants,
-		OfficialCatalog:  DefaultShopOfficialCatalog(),
+		OfficialCatalog:  append(append(DefaultShopOfficialCatalog(), warzoneModules...), warzoneAttachments...),
 		LpPermissionNode: draft.Monthly.LpPermissionNode,
 	}, nil
 }
@@ -1431,12 +1445,12 @@ func (s *Store) MutateQuota(ctx context.Context, entryID, playerUUID, assetKey s
 
 	// Idempotency check
 	var existingDelta, existingAfter int64
-	var existingPlayer string
+	var existingPlayer, existingAsset string
 	err = tx.QueryRowContext(ctx,
-		"SELECT player_uuid, delta, balance_after FROM liveops_quota_ledger WHERE entry_id=?",
-		entryID).Scan(&existingPlayer, &existingDelta, &existingAfter)
+		"SELECT player_uuid, asset_key, delta, balance_after FROM liveops_quota_ledger WHERE entry_id=?",
+		entryID).Scan(&existingPlayer, &existingAsset, &existingDelta, &existingAfter)
 	if err == nil {
-		if existingPlayer != playerUUID || existingDelta != delta {
+		if existingPlayer != playerUUID || existingAsset != assetKey || existingDelta != delta {
 			return QuotaAccount{}, false, fmt.Errorf("%w: 幂等流水号冲突 (%s)", ErrShopInvalid, entryID)
 		}
 		acct, readErr := readQuotaAccountTx(ctx, tx, playerUUID, assetKey)
