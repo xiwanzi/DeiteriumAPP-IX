@@ -261,6 +261,7 @@ func (s *Server) registerDesktopLauncher(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/launcher/updates/{file}", s.publicDesktopPackage)
 	mux.HandleFunc("GET /api/v1/admin/desktop-launcher", s.adminDesktopLauncher)
 	mux.HandleFunc("PUT /api/v1/admin/desktop-launcher", s.saveDesktopLauncher)
+	mux.HandleFunc("POST /api/v1/admin/desktop-launcher/news", s.publishDesktopNews)
 	mux.HandleFunc("POST /api/v1/admin/desktop-launcher/sync", s.syncDesktopLauncher)
 	mux.HandleFunc("POST /api/v1/admin/desktop-launcher/access", s.accessDesktopLauncher)
 	mux.HandleFunc("POST /api/v1/admin/desktop-launcher/media", s.uploadDesktopMedia)
@@ -408,6 +409,30 @@ func (s *Server) saveDesktopLauncher(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v2Success(w, r, result)
+}
+
+func (s *Server) publishDesktopNews(w http.ResponseWriter, r *http.Request) {
+	actor, err := s.admin(r, "platform.admin")
+	if err != nil {
+		failError(w, r, err)
+		return
+	}
+	var input store.DesktopNewsInput
+	if err = socialBodyV2(w, r, &input, 256<<10); err != nil {
+		socialFailureV2(w, r, err)
+		return
+	}
+	result, err := s.Store.PublishDesktopNews(r.Context(), actor.ID, input)
+	switch {
+	case errors.Is(err, store.ErrDesktopNewsFull):
+		failure(w, r, 409, "LAUNCHER_NEWS_FULL", "公告、新闻和资讯合计最多 60 条，请先整理并发布已有内容。")
+	case errors.Is(err, store.ErrSocialVersion):
+		failure(w, r, 409, "LAUNCHER_NEWS_STALE", "启动器内容有变化，请刷新状态后核对再发布。")
+	case err != nil:
+		socialFailureV2(w, r, err)
+	default:
+		v2Success(w, r, result)
+	}
 }
 
 func (s *Server) syncDesktopLauncher(w http.ResponseWriter, r *http.Request) {

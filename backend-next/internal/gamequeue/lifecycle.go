@@ -100,6 +100,12 @@ func (s *State) SyncGateway(q Request, now int64) Result {
 		if a.Node == "" {
 			continue
 		}
+		// Bind the optional sample while the authenticated presence is being
+		// reconciled. Only the request map is updated, never the queue record.
+		if sample, ok := q.Samples[a.Conn]; ok {
+			sample.ID, sample.Name = id, p.Name
+			q.Samples[a.Conn] = sample
+		}
 		if p.Phase == Joining || a.Node != p.Node {
 			p.Node = a.Node
 			p.InFlight = false
@@ -206,7 +212,16 @@ func (s *State) Edit(e Edit, actor string, now int64) error {
 	return nil
 }
 
+// Status is attached to admin replies only. No IPs or internal connection IDs.
+type NetworkStatus struct {
+	Ping  *int   `json:",omitempty"`
+	FPS   *int   `json:",omitempty"`
+	Route string `json:",omitempty"`
+	ISP   string `json:",omitempty"`
+}
 type Overview struct {
+	Network                                       map[string]NetworkStatus `json:",omitempty"`
+	Connections                                   map[string]string        `json:"-"`
 	Policy                                        Rules
 	Players                                       []Player
 	Grants                                        map[string]Grant
@@ -227,7 +242,11 @@ func (s *State) Overview(now int64) Overview {
 	for _, n := range Nodes {
 		v.Nodes[n] = NodeInfo{Pulse: s.Pulse[n], Status: s.available(n, now, false), Used: s.Used(n, now)}
 	}
+	v.Connections = make(map[string]string, len(s.Players))
 	for _, p := range s.List() {
+		if p.Phase == Online {
+			v.Connections[p.ID] = p.Conn
+		}
 		item := *p
 		item.Watch = ""
 		item.Conn = ""

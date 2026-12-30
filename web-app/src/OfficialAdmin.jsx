@@ -1,4 +1,6 @@
+import LoadingScenes from "./LoadingScenes.jsx";
 import GameAdmission from "./GameAdmission.jsx";
+import WorldTravel from "./WorldTravel.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { Plus, Upload, ArrowUp, ArrowDown, Trash2, Search, X, RefreshCw } from "lucide-react";
 import CoreAdmin from "./CoreAdmin.jsx";
@@ -69,6 +71,8 @@ export default function OfficialAdmin({
           "账号与权限",
           "白名单管理",
           "进服与排队",
+          "世界传送",
+          "加载过场",
           "邮件系统",
           "应用图标",
           "优惠券",
@@ -116,6 +120,8 @@ export default function OfficialAdmin({
     accounts: "账号与权限",
     whitelist: "白名单管理",
     "game-admission": "进服与排队",
+    "world-travel": "世界传送",
+    "loading-scenes": "加载过场",
     core: "Core 管理",
     backups: "灾备与回档",
     coupons: "优惠券",
@@ -180,6 +186,10 @@ export default function OfficialAdmin({
         <WhitelistManagement client={client} />
       ) : tab === "进服与排队" ? (
         <GameAdmission client={client} />
+      ) : tab === "加载过场" ? (
+        <LoadingScenes client={client} />
+      ) : tab === "世界传送" ? (
+        <WorldTravel client={client} />
       ) : tab === "启动器" ? (
         <DesktopLauncherSettings client={client} />
       ) : tab === "优惠券" ? (

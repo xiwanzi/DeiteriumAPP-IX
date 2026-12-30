@@ -136,6 +136,19 @@ func (s *Server) gameQueue(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		failure(w, r, 503, "ADMISSION_UNAVAILABLE", "通行服务暂不可用，请稍后重试。")
 	default:
+		if role == "gateway" && q.Op == "sync" {
+			if answer, ok := result.(gamequeue.Result); ok && answer.State == "OK" {
+				answer.NetworkEnabled = true
+				result = answer
+				if len(q.Samples) > 0 {
+					s.gatewayNetwork(q)
+				}
+			}
+		}
+		if view, ok := result.(gamequeue.Overview); ok {
+			s.network.decorate(&view)
+			result = view
+		}
 		v2Success(w, r, result)
 	}
 }

@@ -390,7 +390,7 @@ final class ChatTimelineRenderer {
             String suffixText = ChatPresentation.suffix(m.channel, m.server);
             if (!suffixText.isEmpty() && nextX + 24f < rightEdge) {
                 String disp = hud && m.channel.equals("world") ? "[" + suffixText + "]" : suffixText;
-                float sw = rt.drawText(c, disp, rt.uiFont(), metaSize, mulAlpha(0xFF95A09F, alpha), nextX, y + 2.5f);
+                float sw = rt.drawText(c, disp, rt.uiFont(), metaSize, mulAlpha(Modes.tint(suffixText, 0xFF95A09F), alpha), nextX, y + 2.5f);
                 nextX += sw + 8f;
             }
 

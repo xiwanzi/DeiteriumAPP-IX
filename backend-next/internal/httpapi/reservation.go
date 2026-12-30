@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
 	"net/http"
 	"strconv"
 	"sync"
@@ -52,23 +51,6 @@ func (c *reservationCache) allow(id string) bool {
 	c.requests[id]++
 	return c.requests[id] <= 90
 }
-func (s *Server) reservationClock() {
-	ticker := time.NewTicker(30 * time.Second)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-s.ctx.Done():
-			return
-		case <-ticker.C:
-		}
-		ctx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
-		err := s.Store.FreezeReservations(ctx)
-		cancel()
-		if err != nil && s.ctx.Err() == nil {
-			log.Print("reservation: unable to check campaign cutoff, will retry")
-		}
-	}
-}
 func (s *Server) registerReservation(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+reservationBase+"public", s.publicReservation)
 	mux.HandleFunc("GET "+reservationBase+"live", s.reservationEvents)
@@ -79,6 +61,7 @@ func (s *Server) registerReservation(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+reservationAdmin, s.adminReservation)
 	mux.HandleFunc("POST "+reservationAdmin+"/open", s.adminReservation)
 	mux.HandleFunc("POST "+reservationAdmin+"/pause", s.adminReservation)
+	mux.HandleFunc("POST "+reservationAdmin+"/boost10", s.adminReservation)
 }
 func (s *Server) reservationSnapshot(ctx context.Context) (store.ReservationPublic, <-chan struct{}, error) {
 	c := &s.reservation
@@ -202,7 +185,7 @@ func (s *Server) reservationWrite(w http.ResponseWriter, r *http.Request, u stor
 		return
 	}
 	result, err := s.Store.ApplyReservation(r.Context(), u.ID, op, in)
-	if err == nil && !result.Replay && (op == "book" || op == "create" || op == "cancel" || op == "accept" || op == "open" || op == "pause") {
+	if err == nil && !result.Replay && (op == "book" || op == "create" || op == "cancel" || op == "accept" || op == "open" || op == "pause" || op == "boost10") {
 		s.reservation.Lock()
 		s.reservation.expires = time.Time{}
 		if s.reservation.changed != nil {

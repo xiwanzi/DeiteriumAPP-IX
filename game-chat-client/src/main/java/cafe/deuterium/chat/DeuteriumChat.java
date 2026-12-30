@@ -21,6 +21,7 @@ import org.lwjgl.glfw.GLFW;
 
 @Mod(value = "deuterium_chat", dist = Dist.CLIENT)
 public final class DeuteriumChat {
+    private final ChatBubbleRenderer bubbles = new ChatBubbleRenderer();
     public static ResourceLocation id(String path) { return ResourceLocation.fromNamespaceAndPath("deuterium_chat", path); }
 
     private final KeyMapping fullChat = new KeyMapping("key.deuterium_chat.full", KeyConflictContext.IN_GAME,
@@ -32,6 +33,7 @@ public final class DeuteriumChat {
         bus.addListener((RegisterKeyMappingsEvent e) -> e.register(fullChat));
         NeoForge.EVENT_BUS.addListener(this::keyScreen);
         NeoForge.EVENT_BUS.addListener(this::chat);
+        NeoForge.EVENT_BUS.addListener(bubbles::project);
         NeoForge.EVENT_BUS.addListener(this::hideVanilla);
         NeoForge.EVENT_BUS.addListener(this::tick);
         NeoForge.EVENT_BUS.addListener(this::logout);
@@ -76,6 +78,7 @@ public final class DeuteriumChat {
             int saved = canvas.save();
             try {
                 canvas.scale(canvasScale, canvasScale);
+                bubbles.paint(canvas, logicalW, logicalH);
                 ChatTimelineRenderer.HUD.paint(canvas, hudX, hudY, hudW, hudH, -1f, -1f);
             } finally {
                 canvas.restoreToCount(saved);
@@ -93,7 +96,7 @@ public final class DeuteriumChat {
 
     private void chat(ClientChatReceivedEvent e) {
         if (Minecraft.getInstance().level == null) return;
-        ChatClient.INSTANCE.nativeMessage(e);
+        ModePresence.receive(ChatClient.INSTANCE, e);
     }
 
     private void hideVanilla(RenderGuiLayerEvent.Pre e) {
@@ -105,11 +108,12 @@ public final class DeuteriumChat {
         while (fullChat.consumeClick()) if (mc.level != null && mc.screen == null) mc.setScreen(new ChatScreenFull());
         ChatKeyBindings.migrate();
         MinimapPlacement.migrate();
-        ChatClient.INSTANCE.tick();
+        ModePresence.tick(ChatClient.INSTANCE);
         CloudKeybindings.INSTANCE.tick();
     }
 
     private void logout(ClientPlayerNetworkEvent.LoggingOut e) {
+        bubbles.clear();
         ChatClient.INSTANCE.reset();
         ChatAtomRuntime.releaseIfOpen();
     }

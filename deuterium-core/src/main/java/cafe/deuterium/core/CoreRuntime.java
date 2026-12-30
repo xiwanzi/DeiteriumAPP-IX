@@ -77,7 +77,13 @@ public final class CoreRuntime implements AutoCloseable, BridgeEndpoint, Listene
         Bukkit.getServicesManager().register(PassEventReporter.class, passBridge, plugin, ServicePriority.Normal);
         chat = new ChatAccess(settings::get, outbox, inbox, game);
         chatEvents = new ChatEvents(plugin, settings::get, chat, workers); chatEvents.register();
-        playerEvents = new PlayerEvents(sessions, players, workers); Bukkit.getPluginManager().registerEvents(playerEvents, plugin); playerEvents.initialize();
+        playerEvents = new PlayerEvents(sessions, players, workers);
+        if ("deuterium-production".equals(config.clusterId())) {
+            playerEvents.arrivals(new ReservationArrivals(outbox, workers, plugin.getLogger(),
+                    config.nodeId(), sessions, this::dataProvider,
+                    task -> Bukkit.getScheduler().runTaskLater(plugin, task, 5L)));
+        }
+        Bukkit.getPluginManager().registerEvents(playerEvents, plugin); playerEvents.initialize();
         Bukkit.getPluginManager().registerEvents(new SystemAccountGuard(economy),plugin);
         mailbox = attachMailbox();
         initialized.add(mailbox);

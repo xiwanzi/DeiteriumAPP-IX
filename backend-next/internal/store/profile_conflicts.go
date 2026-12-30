@@ -135,6 +135,9 @@ func (s *Store) ReleaseRegisteredProfile(ctx context.Context, target string, in 
 	if _, err = tx.ExecContext(ctx, `INSERT INTO identity_profile_reservations(profile_uuid,case_id,claimant_email) VALUES(?,?,?) ON DUPLICATE KEY UPDATE case_id=VALUES(case_id),claimant_email=VALUES(claimant_email),claimed_user_id=NULL,claimed_at=NULL`, uuid, caseID, in.ClaimantEmail); err != nil {
 		return nil, err
 	}
+	if err := preserveReservationCutoff(ctx, tx, target); err != nil {
+		return nil, err
+	}
 	if _, err = tx.ExecContext(ctx, `UPDATE identities SET display_name=COALESCE(display_name,game_id),game_id='',profile_uuid=NULL,profile_observed_at=NULL,admin_version=admin_version+1,updated_at=UTC_TIMESTAMP(6) WHERE id=?`, target); err != nil {
 		return nil, err
 	}
@@ -245,6 +248,9 @@ func (s *Store) RegisterReleasedProfile(ctx context.Context, session Session, ke
 			if duplicate(err) {
 				return nil, ErrNameConflict
 			}
+			return nil, err
+		}
+		if err := preserveReservationCutoff(ctx, tx, session.User.ID); err != nil {
 			return nil, err
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE identities SET game_id=?,profile_uuid=?,profile_observed_at=UTC_TIMESTAMP(6),admin_version=admin_version+1,updated_at=UTC_TIMESTAMP(6) WHERE id=?", p.Name, p.UUID, session.User.ID); err != nil {

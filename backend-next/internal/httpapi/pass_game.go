@@ -214,14 +214,22 @@ func (s *Server) passGrantSupplyTicket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reqID := "pass_tkt_" + store.Digest([]byte(deliveryKey))[:32]
-	rawAccount, err := s.Store.AdjustSupplyTickets(r.Context(), "pass:"+node.ID, store.SupplyAdjustment{
+	adjustment := store.SupplyAdjustment{
 		ClientRequestID: reqID,
 		PlayerUUID:      playerUUID,
 		Currency:        currency,
 		Action:          "add",
 		Amount:          in.Amount,
 		Reason:          reason,
-	}, false)
+	}
+	// A player may reconnect to a different node after the original credit commits.
+	// Preserve the issuing node's receipt and the existing ticket business key.
+	var rawAccount json.RawMessage
+	if strings.HasPrefix(deliveryKey, "shop/"+playerUUID+"/") {
+		rawAccount, err = s.Store.ApplyShopTicket(r.Context(), "pass:"+node.ID, adjustment)
+	} else {
+		rawAccount, err = s.Store.AdjustSupplyTickets(r.Context(), "pass:"+node.ID, adjustment, false)
+	}
 	if err != nil {
 		catalogFailV2(w, r, err)
 		return

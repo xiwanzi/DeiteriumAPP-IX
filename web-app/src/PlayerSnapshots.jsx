@@ -6,7 +6,7 @@ import {date} from './backup-api.js'
 const stages = {SYNC_COMMITTED:'已确认保存',QUEUED_FOR_NEXT_LOGIN:'等待下次登录',
   AWAITING_SYNC_PROOF:'等待跨服存档确认',FAILED:'恢复失败',RESULT_UNKNOWN:'等待核实'}
 const triggers={death:'死亡前',quit:'退出时',periodic:'定期',pre_rollback:'恢复前保护'}
-const ranges=[['普通背包',0,36],['装备',36,40],['副手',40,41],['末影箱',41,68]]
+const ranges=[['普通背包',0,36],['装备',36,40],['副手',40,41],['末影箱',41,95]]
 const label=id=>id==='#external'?'跳过':id.replace(/^minecraft:/,'').replaceAll('_',' ')
 const groups = id => ranges.find(([,a,b])=>id>=a&&id<b)
 const slotName = i => groups(i)[0]+' '+(i-groups(i)[1]+1)
@@ -66,7 +66,7 @@ export default function PlayerSnapshots({user,client,manage,canReadBack}) {
     try {
       const r=await call('players/inspect-in-game',{gmGameId:gm.trim(),snapshotId:snap.snapshotId})
       if(!r.pushed){say('请登录有权限的生存服管理员角色后重试。只读查看命令 '+(r.command||''));return}
-      if(r.slots?.length!==68){say('已在游戏内打开预览。当前节点未返回槽位，暂不开放网页确认。');return}
+      if(![68,95].includes(r.slots?.length)){say('已在游戏内打开预览。当前节点未返回槽位，暂不开放网页确认。');return}
       setPreview(r)
     } catch(e){say(e.message||'预览失败')}
     finally{working(false)}
@@ -105,9 +105,9 @@ export default function PlayerSnapshots({user,client,manage,canReadBack}) {
       <button onClick={inspect} disabled={!manage||!gm.trim()||!snap||busy}>预览背包</button>
     </div>
     {!data.canRestore && <p className="bk-reason"><LockKeyhole size={13}/> 当前仅开放只读预览，生存服背包回档尚未启用。</p>}
-    {slots.length===68&&<div className={'d9inventory'+(compact?' compact':'')}>
+    {[68,95].includes(slots.length)&&<div className={'d9inventory'+(compact?' compact':'')}>
       <div className="d9row">
-        <h3>背包预览 <small>{slots.filter(Boolean).length} / 68 格有内容</small></h3>
+        <h3>背包预览 <small>{slots.filter(Boolean).length} / {slots.length} 格有内容</small></h3>
         <label className="bk-pin"><input type="checkbox" checked={compact} onChange={e=>setCompact(e.target.checked)}/>隐藏空格</label>
       </div>
       {ranges.map(([name,a,b])=><div key={name}><b>{name}</b>

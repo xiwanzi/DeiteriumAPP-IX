@@ -428,6 +428,7 @@ public final class ChatScreenFull extends Screen {
         if ("world".equals(scope)) {
             title = "世界";
             String srv = ChatPresentation.suffix("world", ChatStore.INSTANCE.server);
+            metaCol = Modes.tint(srv, metaCol);
             meta = srv.isEmpty() ? "全服频道" : srv;
         } else if ("nearby".equals(scope)) {
             title = "附近";

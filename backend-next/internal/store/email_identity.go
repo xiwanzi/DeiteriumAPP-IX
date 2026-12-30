@@ -217,11 +217,17 @@ func (s *Store) BindGameIdentity(ctx context.Context, userID string, v GameVerif
 	if err = consumeVerification(ctx, tx, v); err != nil {
 		return err
 	}
+	if err := preserveReservationCutoff(ctx, tx, userID); err != nil {
+		return err
+	}
 	_, err = tx.ExecContext(ctx, "UPDATE identities SET profile_uuid=?,server_uuid=?,game_id=?,qq=?,game_verified=TRUE,updated_at=UTC_TIMESTAMP(6) WHERE id=?", v.PlayerUUID, v.PlayerUUID, v.GameID, v.QQ, userID)
 	if duplicate(err) {
 		return ErrConflict
 	}
 	if err != nil {
+		return err
+	}
+	if err = recordReservationVerification(ctx, tx, userID, v.PlayerUUID); err != nil {
 		return err
 	}
 	for _, alias := range []string{strings.ToLower(v.GameID), v.QQ} {

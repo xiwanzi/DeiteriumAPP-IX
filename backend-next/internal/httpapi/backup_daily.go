@@ -63,7 +63,7 @@ func offlineForSave(path, method string) bool {
 	if method == "GET" || method == "HEAD" || method == "OPTIONS" {
 		return false
 	}
-	if path == "/bridge/v1/admission/check" {
+	if path == "/bridge/v1/admission/check" || path == "/bridge/v1/travel/mark" {
 		return true
 	}
 	if path == "/api/v1/admin/backups/players/restore" {

@@ -2,6 +2,13 @@ package supply
 
 import "strings"
 
+// Only encoded bytes leave the editor. Existing published revisions keep their bindings.
+const (
+	MaxUploadBytes = 160 << 10
+	MaxRailBytes   = 20 << 10
+	MaxTitleBytes  = 64 << 10
+)
+
 var ModelKeys = []string{"printstream", "scarlet", "gilded-rain", "perfect-freeze", "tacz-ai_awp", "tacz-m249", "tacz-scar_h", "tacz-m1014", "tacz-ak47", "tacz-m4a1", "tacz-hk_mp5a5", "tacz-glock_17", "tacz-ump45", "tacz-sks_tactical"}
 
 // Bundled artwork names are capabilities, not arbitrary resource paths supplied by a browser.
@@ -30,7 +37,7 @@ func (d Definition) AllArtwork() []string {
 	seen := map[string]bool{}
 	out := []string{}
 	appendArt := func(a Artwork) {
-		for _, id := range []string{a.Hero, a.Rail, a.Detail, a.Fallback} {
+		for _, id := range []string{a.Hero, a.Rail, a.TitleImage, a.Detail, a.Fallback} {
 			if id != "" && !seen[id] {
 				out = append(out, id)
 				seen[id] = true

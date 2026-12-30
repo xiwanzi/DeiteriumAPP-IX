@@ -129,8 +129,14 @@ func (s *Store) ChangeAdminAccountV206(ctx context.Context, actor, target string
 		case "revoke-admin":
 			_, err = tx.ExecContext(ctx, "DELETE FROM identity_permissions WHERE user_id=? AND permission='platform.admin'", target)
 		case "ban":
+			if err := preserveReservationCutoff(ctx, tx, target); err != nil {
+				return nil, err
+			}
 			_, err = tx.ExecContext(ctx, "UPDATE identities SET status='disabled',ban_reason=? WHERE id=?", strings.TrimSpace(input.Reason), target)
 		case "unban":
+			if err := preserveReservationCutoff(ctx, tx, target); err != nil {
+				return nil, err
+			}
 			_, err = tx.ExecContext(ctx, "UPDATE identities SET status='active',ban_reason='' WHERE id=?", target)
 		}
 		if err != nil {

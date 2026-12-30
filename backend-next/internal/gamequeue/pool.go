@@ -85,7 +85,15 @@ type State struct {
 	Audit                                     []Audit
 }
 type Presence struct{ ID, Conn, Node string }
+
+// Samples are optional gateway observations, never part of the durable queue snapshot.
+type NetworkSample struct {
+	ID, Name string `json:"-"`
+	Ping     int
+	Peer     string
+}
 type Request struct {
+	Samples                                                   map[string]NetworkSample `json:",omitempty"`
 	Op, Instance, ID, Name, Conn, Watch, Target, Trip, Reason string
 	Epoch, Seq                                                int64
 	Healthy                                                   map[string]bool
@@ -95,6 +103,7 @@ type Request struct {
 	Matches                                                   map[string]int
 }
 type Result struct {
+	NetworkEnabled  bool `json:",omitempty"`
 	State           string
 	Target, Reason  string
 	Ahead           int

@@ -67,6 +67,26 @@ class QueueGatewayTest {
   state="ALLOW";var valid=new ServerPreConnectEvent(p,arena,home);
   queue.authorize(valid,s,arena).join();assertTrue(valid.getResult().isAllowed());
  }
+ @Test void networkSamplesAreNegotiatedThrottledAndIgnoreLoopback(){
+  var p=player(new Object());var s=new ReconnectSession(p);s.node="amiya";
+  sessions.put(id,s);
+  when(p.getPing()).thenReturn(42L);
+  when(p.getRemoteAddress()).thenReturn(new InetSocketAddress("127.0.0.1",43210));
+  doAnswer(call->{
+   input.set(call.getArgument(0));
+   return CompletableFuture.completedFuture(new GatewayClient.Decision("OK","","",true));
+  }).when(client).session(anyMap());
+  queue.sync(false);
+  assertFalse(input.get().containsKey("Samples"));
+  queue.sync(false);
+  assertEquals(Map.of(s.id,Map.of("Ping",42L,"Peer","")),input.get().get("Samples"));
+  queue.sync(false);
+  assertFalse(input.get().containsKey("Samples"));
+  s.nextSample=0;
+  when(p.getRemoteAddress()).thenReturn(new InetSocketAddress("203.0.113.9",43210));
+  queue.sync(false);
+  assertEquals(Map.of(s.id,Map.of("Ping",42L,"Peer","203.0.113.9")),input.get().get("Samples"));
+ }
  @Test void lateCallbacksDoNotAuthorizeOldPlayer(){
   var p=player(new Object());var s=new ReconnectSession(p);
   sessions.put(id,new ReconnectSession(player(new Object())));

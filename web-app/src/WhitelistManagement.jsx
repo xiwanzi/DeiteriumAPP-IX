@@ -4,6 +4,7 @@ import { Badge, Button, Empty, Field, Modal, PageHead, Tabs } from "./components
 import { id } from "./format.js";
 import { CopyButton } from "./AdminPrimitives.jsx";
 import "./whitelist.css";
+import PlayerNetwork from "./PlayerNetwork.jsx";
 
 const labels = {
   PENDING: "待审核",
@@ -39,6 +40,7 @@ export default function WhitelistManagement({ client }) {
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
   const [editor, setEditor] = useState(null);
+  const [network, inspect] = useState(null);
   const [history, setHistory] = useState(null);
   const [historyBusy, setHistoryBusy] = useState(false);
   const generation = useRef(0);
@@ -348,6 +350,7 @@ export default function WhitelistManagement({ client }) {
                             >
                               {item.status === "ACTIVE" ? "移除" : "重新添加"}
                             </Button>
+                            <Button secondary onClick={() => inspect({id:item.uuid,name:item.gameId})}>查看网络</Button>
                             <Button secondary onClick={() => openHistory(item)}>
                               <History size={14} />记录
                             </Button>
@@ -375,6 +378,7 @@ export default function WhitelistManagement({ client }) {
           </div>
         )
       )}
+      {network && <PlayerNetwork client={client} player={network} close={() => inspect(null)} />}
       {editor && (
         <WhitelistEditor
           key={`${editor.type}:${editor.item?.uuid || "new"}:${editor.item?.applicationId || ""}`}

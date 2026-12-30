@@ -800,7 +800,7 @@ final class ChatSubPages {
             String coords = mc.player == null ? "正在读取位置…" : "X " + mc.player.getBlockX() + "   Y " + mc.player.getBlockY() + "   Z " + mc.player.getBlockZ();
             ChatAtomRuntime.fillRRect(c, px + 16f, py + 48f, pw - 32f, 54f, 11f, 0x0EFFFFFF);
             ChatAtomRuntime.drawIconLocation(c, px + 38f, py + 75f, 10f, ChatAppearance.accentArgb());
-            rt.drawText(c, dim + (ChatStore.INSTANCE.server.isEmpty() ? "" : " · " + ChatPresentation.suffix("world", ChatStore.INSTANCE.server)), rt.uiFont(), 12.5f, ChatStyle.TEXT, px + 56f, py + 56f);
+            LocationText.draw(rt, c, dim + (ChatStore.INSTANCE.server.isEmpty() ? "" : " · " + ChatPresentation.suffix("world", ChatStore.INSTANCE.server)), rt.uiFont(), 12.5f, ChatStyle.TEXT, px + 56f, py + 56f);
             rt.drawText(c, coords, rt.monoFont(), 13f, ChatStyle.TEXT_SOFT, px + 56f, py + 76f);
             rt.drawText(c, "发送一次，以服务器确认的位置为准。", rt.uiFont(), 11f, ChatStyle.MUTED, px + 16f, py + 112f);
 

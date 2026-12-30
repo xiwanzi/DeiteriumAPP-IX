@@ -63,15 +63,21 @@ func (s *Store) PreviewReservationInvite(ctx context.Context, userID, token stri
 }
 
 type ReservationAdminRow struct {
-	GameID   string    `json:"gameId"`
-	BookedAt time.Time `json:"bookedAt"`
-	Verified bool      `json:"verified"`
-	Valid    bool      `json:"valid"`
-	Leader   string    `json:"leader"`
-	Size     int       `json:"size"`
-	Seat     int       `json:"seat"`
+	userID   string
+	Arrived  bool                `json:"arrived"`
+	Rewards  []ReservationReward `json:"rewards,omitempty"`
+	GameID   string              `json:"gameId"`
+	BookedAt time.Time           `json:"bookedAt"`
+	Verified bool                `json:"verified"`
+	Valid    bool                `json:"valid"`
+	Leader   string              `json:"leader"`
+	Size     int                 `json:"size"`
+	Seat     int                 `json:"seat"`
 }
 type ReservationReport struct {
+	Settlement ReservationSettlement `json:"settlement"`
+	Actual     int                   `json:"actual"`
+	Official   int                   `json:"official"`
 	ReservationPublic
 	Verified int                   `json:"verified"`
 	Squads   int                   `json:"squads"`
@@ -97,6 +103,8 @@ func (s *Store) ReservationReport(ctx context.Context, search string, page int) 
 	if err != nil {
 		return v, err
 	}
+	v.Official = v.officialCount
+	v.Actual = v.Count - v.Official
 	v.Players = []ReservationAdminRow{}
 	err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM reservation_players p JOIN identities i ON i.id=p.user_id
  WHERE p.campaign=? AND i.game_verified AND i.server_uuid=p.profile_uuid AND COALESCE(p.frozen_valid,`+eligibleReservation+`)`, BetaCampaign).Scan(&v.Verified)
@@ -117,7 +125,7 @@ func (s *Store) ReservationReport(ctx context.Context, search string, page int) 
 	if err = tx.QueryRowContext(ctx, "SELECT COUNT(*)"+filter, BetaCampaign, search, search).Scan(&v.Matches); err != nil {
 		return v, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT p.game_id,p.booked_at,i.game_verified AND COALESCE(i.server_uuid=p.profile_uuid,FALSE),
+	rows, err := tx.QueryContext(ctx, `SELECT p.user_id,p.game_id,p.booked_at,i.game_verified AND COALESCE(i.server_uuid=p.profile_uuid,FALSE),
  COALESCE(p.frozen_valid,IF(`+eligibleReservation+`,TRUE,FALSE)),COALESCE(c.game_id,''),
  (SELECT COUNT(*) FROM reservation_players t WHERE t.squad_id=p.squad_id),COALESCE(p.seat,0)`+filter+` ORDER BY p.booked_at DESC,p.user_id LIMIT 25 OFFSET ?`, BetaCampaign, search, search, (page-1)*25)
 	if err != nil {
@@ -126,10 +134,15 @@ func (s *Store) ReservationReport(ctx context.Context, search string, page int) 
 	defer rows.Close()
 	for rows.Next() {
 		var p ReservationAdminRow
-		if err = rows.Scan(&p.GameID, &p.BookedAt, &p.Verified, &p.Valid, &p.Leader, &p.Size, &p.Seat); err != nil {
+		if err = rows.Scan(&p.userID, &p.GameID, &p.BookedAt, &p.Verified, &p.Valid, &p.Leader, &p.Size, &p.Seat); err != nil {
 			return v, err
 		}
 		v.Players = append(v.Players, p)
 	}
-	return v, rows.Err()
+	if err = rows.Err(); err != nil {
+		return v, err
+	}
+	rows.Close()
+	err = reservationReconciliation(ctx, tx, &v)
+	return v, err
 }

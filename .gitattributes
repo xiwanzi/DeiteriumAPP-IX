@@ -17,3 +17,14 @@ gradlew text eol=lf
 /preregistration-preview-v7/source/mobile.css whitespace=-blank-at-eol
 /official-web/** text=auto eol=lf
 /official-web/assets/fonts/*.woff binary
+
+# IX235 source and applied SQL must retain their published bytes on every checkout.
+/backend-next/internal/httpapi/admin_backups.go -text whitespace=cr-at-eol
+/backend-next/internal/httpapi/backup_daily.go -text whitespace=cr-at-eol
+/backend-next/internal/httpapi/backup_restore_system.go -text whitespace=cr-at-eol
+/backend-next/internal/httpapi/vault_slots_test.go -text whitespace=cr-at-eol
+/backend-next/internal/httpapi/vehicles.go -text whitespace=cr-at-eol
+/backend-next/internal/httpapi/world_travel_game_integration_test.go -text whitespace=cr-at-eol
+/backend-next/internal/httpapi/zz_publish226.go -text whitespace=cr-at-eol
+/backend-next/internal/store/migrations/065_world_travel.sql -text whitespace=cr-at-eol
+/backend-next/internal/store/migrations/067_game_title_permission_checks.sql -text whitespace=cr-at-eol

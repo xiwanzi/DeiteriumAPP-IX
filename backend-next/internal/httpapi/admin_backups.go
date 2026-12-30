@@ -277,7 +277,7 @@ func (s *Server) backupInspectPlayer(w http.ResponseWriter, r *http.Request) {
 		pushed = callErr == nil && op.State == "COMPLETED"
 		if pushed {
 			audit.Stage = "PUSHED_TO_GM"
-			if json.Unmarshal(op.Result, &preview) != nil || len(preview.Data.Slots) != 68 {
+			if json.Unmarshal(op.Result, &preview) != nil || !validBackupSlotCount(len(preview.Data.Slots)) {
 				preview.Data.Slots = nil
 			}
 		}
@@ -288,6 +288,8 @@ func (s *Server) backupInspectPlayer(w http.ResponseWriter, r *http.Request) {
 	}
 	v2Success(w, r, map[string]any{"command": command, "pushed": pushed, "slots": preview.Data.Slots})
 }
+
+func validBackupSlotCount(n int) bool { return n == 68 || n == 95 }
 
 func (s *Server) backupRestorePlayer(w http.ResponseWriter, r *http.Request) {
 	actor, ok := s.backupPermission(w, r, "backup.rollback")

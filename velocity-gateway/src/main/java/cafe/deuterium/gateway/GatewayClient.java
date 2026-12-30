@@ -16,7 +16,9 @@ import java.util.concurrent.TimeUnit;
 
 final class GatewayClient {
     record Access(boolean allowed,String status,long version,String message) {}
-    record Decision(String State,String Target,String Reason){}
+    record Decision(String State,String Target,String Reason,boolean NetworkEnabled){
+        Decision(String state,String target,String reason){this(state,target,reason,false);}
+    }
     CompletableFuture<Decision> session(Map<String,Object> input){
         return post("/bridge/v1/admission/session",input).thenApply(data->{
             Decision d=GSON.fromJson(data,Decision.class);

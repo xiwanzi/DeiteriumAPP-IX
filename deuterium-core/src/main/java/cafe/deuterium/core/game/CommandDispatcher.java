@@ -24,7 +24,7 @@ import java.util.function.Supplier;
 public final class CommandDispatcher {
     private static final Set<String> EDITOR_ITEMS = Set.of("items.editor_import", "items.editor_archive");
     private static final Set<String> BACKUP = Set.of("core.snapshot.inspect_in_game", "core.player.restore_inventory");
-    private static final Set<String> TYPES = Set.of("player.resolve", "verification.deliver", "wallet.balance", "wallet.records", "wallet.transfer", "operation.query", "mailbox.create", "mailbox.query", "mailbox.revoke","wallet.escrow.reserve","wallet.escrow.bind","wallet.escrow.settle","wallet.escrow.refund","wallet.escrow.query", "items.inventory", "items.capture");
+    private static final Set<String> TYPES = Set.of(ReservationEntitlement.TYPE, "player.resolve", "verification.deliver", "wallet.balance", "wallet.records", "wallet.transfer", "operation.query", "mailbox.create", "mailbox.query", "mailbox.revoke","wallet.escrow.reserve","wallet.escrow.bind","wallet.escrow.settle","wallet.escrow.refund","wallet.escrow.query", "items.inventory", "items.capture");
     private static final Set<String> READS = Set.of("player.resolve", "wallet.balance", "wallet.records", "operation.query", "mailbox.query","wallet.escrow.query", "items.inventory");
     private final Supplier<CoreConfig> config;
     private final Supplier<CoreMailbox> mailbox;
@@ -80,7 +80,7 @@ public final class CommandDispatcher {
                 }
                 boolean committedEconomyReplay=type.startsWith("wallet.")&&config.get().economyEnabled()&&config.get().nodeId().equals(config.get().economyAuthority())&&economy.available();
                 RpcJournal.Entry entry = journal.begin(operation, type, fingerprint, type.startsWith("mailbox.")
-                        || committedEconomyReplay || type.equals("items.capture") || EDITOR_ITEMS.contains(type));
+                        || committedEconomyReplay || type.equals(ReservationEntitlement.TYPE) || type.equals("items.capture") || EDITOR_ITEMS.contains(type));
                 if (!entry.acquired()) {
                     if (entry.state().equals("COMPLETED") && type.startsWith("mailbox."))
                         return result(operation, "COMPLETED", invoke(operation, type, payload, expiry), null);
@@ -117,6 +117,7 @@ public final class CommandDispatcher {
             return type.equals("items.editor_import") ? editorItems.register(payload, deadline) : editorItems.archive(payload);
         }
         return switch (type) {
+            case ReservationEntitlement.TYPE -> ReservationEntitlement.execute(config.get().nodeId(), payload);
             case "operation.query" -> {
                 Json.fields(payload, "operationId");String id=Checks.operationId(Json.string(payload,"operationId"));RpcJournal.Entry entry=journal.find(id);
                 if (items != null && Set.of("UNKNOWN", "NOT_FOUND").contains(entry.state())) {

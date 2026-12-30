@@ -24,7 +24,8 @@ public final class ChatStore {
 
     private final LinkedHashMap<String, ChatMessage> messages = new LinkedHashMap<>();
     private final List<Runnable> listeners = new ArrayList<>();
-    private record PlayerName(long sequence, String name) {}
+    final ChatBubbles bubbles = new ChatBubbles();
+    private record PlayerName(long sequence, String name, String uuid) {}
     private final Map<String, PlayerName> playerNames = new HashMap<>();
 
     private String currentName(String ref, String fallback) {
@@ -42,7 +43,7 @@ public final class ChatStore {
                 if (ref.isBlank() || uuid.isBlank() || !name.matches("[A-Za-z0-9_]{1,32}") || sequence < 1) continue;
                 var previous = playerNames.get(ref);
                 if (previous != null && previous.sequence() >= sequence) continue;
-                var value = new PlayerName(sequence, name);
+                var value = new PlayerName(sequence, name, uuid);
                 playerNames.put(ref, value);
                 playerNames.put(uuid, value);
                 updated = true;
@@ -51,6 +52,7 @@ public final class ChatStore {
             }
         }
         if (!updated) return false;
+        bubbles.resolvePending(this::senderUuid);
         messages.replaceAll((id, m) -> m.withName(currentName(m.senderId, m.name)));
         contacts.replaceAll((id, c) -> new Contact(c.id(), currentName(c.ref(), c.name()), c.ref(), c.online(), c.unread()));
         friendsByRef.replaceAll((ref, c) -> new Contact(c.id(), currentName(c.ref(), c.name()), c.ref(), c.online(), c.unread()));
@@ -160,6 +162,11 @@ public final class ChatStore {
         return friendList().stream().mapToInt(Contact::unread).sum();
     }
 
+    private String senderUuid(String ref) {
+        var profile = playerNames.get(ref);
+        return profile == null ? ref : profile.uuid();
+    }
+
     public void add(ChatMessage m) {
         m = m.withName(currentName(m.senderId, m.name));
         if (expired(m) || messages.containsKey(m.id)) return;
@@ -167,6 +174,7 @@ public final class ChatStore {
         while (messages.size() > 1000) {
             messages.remove(Collections.min(messages.values(), Comparator.comparing(message -> message.sentAt)).id);
         }
+        bubbles.receive(m, senderUuid(m.senderId), clock.getAsLong());
         onReceived.accept(m);
         changed();
     }
@@ -221,6 +229,7 @@ public final class ChatStore {
     }
 
     public void clear() {
+        bubbles.clear();
         messages.clear();
         contacts.clear();
         friendsByRef.clear();

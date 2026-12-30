@@ -26,6 +26,8 @@ public final class CloudKeybindings {
     private Map<String, String> lastActual = Map.of();
     private Map<String, Change> sending = Map.of();
     private KeybindingApi api;
+    private boolean networkEnabled;
+    private long nextNetworkSample;
     private boolean supported,
             busy,
             syncRequested,
@@ -184,6 +186,7 @@ public final class CloudKeybindings {
     void session(JsonObject p) {
         if (!supported) return;
         api = KeybindingApi.from(p, accountId);
+        networkEnabled = false;
         syncRequested = true;
         nextAttempt = 0;
         retryMs = 2000;
@@ -198,6 +201,8 @@ public final class CloudKeybindings {
 
     void disconnect() {
         generation++;
+        networkEnabled = false;
+        nextNetworkSample = 0;
         api = null;
         supported = false;
         busy = syncRequested = seedRequired = applyRequested = false;
@@ -210,6 +215,16 @@ public final class CloudKeybindings {
 
     void tick() {
         if (accountId == null && mc().options != null) prepare();
+        if (networkEnabled && api != null && mc().getConnection() != null && mc().level != null
+                && System.currentTimeMillis() >= nextNetworkSample) {
+            nextNetworkSample = System.currentTimeMillis() + 30000;
+            try {
+                var remote = mc().getConnection().getConnection().getRemoteAddress();
+                api.sample(mc().getFps(), remote instanceof java.net.InetSocketAddress a ? a.getPort() : 0);
+            } catch (RuntimeException ignored) {
+                // Network display is optional and independent of cloud sync.
+            }
+        }
         if (!supported || busy || (api != null && !syncRequested && !applyRequested)) return;
         if (mc().getConnection() == null || mc().level == null) return;
         long now = System.currentTimeMillis();
@@ -273,6 +288,7 @@ public final class CloudKeybindings {
             return;
         }
         retryMs = 2000;
+        networkEnabled = reply.networkEnabled();
         if (reply.revision() == 0) {
             seedRequired = true;
             syncRequested = true;

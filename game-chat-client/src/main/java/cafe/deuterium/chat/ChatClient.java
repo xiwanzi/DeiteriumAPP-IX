@@ -30,6 +30,7 @@ final class ChatClient {
     private final ConcurrentMap<String, CompletableFuture<JsonObject>> mediaRequests = new ConcurrentHashMap<>();
 
     void tick() {
+        ChatStore.INSTANCE.bubbles.expire(System.nanoTime() / 1_000_000);
         ChatStore.INSTANCE.expireNearby();
         media.pump();
         var mc = Minecraft.getInstance();

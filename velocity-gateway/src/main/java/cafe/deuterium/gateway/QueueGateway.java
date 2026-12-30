@@ -35,6 +35,7 @@ final class QueueGateway {
     private volatile long lastOk;
     private volatile boolean dirty;
     private volatile boolean maintenance;
+    private volatile boolean networkEnabled;
     private final Map<UUID,Player> pending=new ConcurrentHashMap<>();
 
     QueueGateway(String instance,ProxyServer proxy,GatewayClient client,Predicate<RegisteredServer> blocked,
@@ -89,11 +90,25 @@ final class QueueGateway {
                 up.put(n,proxy.getServer(n).filter(s->!blocked.test(s)).isPresent()
                     &&System.currentTimeMillis()-healthy.getOrDefault(n,0L)<11000);
             List<Map<String,String>> live=new ArrayList<>();
+            Map<String,Object> samples=new HashMap<>();
+            long now=System.currentTimeMillis();
             sessions.forEach((id,s)->{
-                if(s.connection instanceof Player p&&p.isActive())live.add(Map.of("ID",id.toString(),"Conn",s.id,"Node",s.node));
+                if(!(s.connection instanceof Player p)||!p.isActive())return;
+                String node=s.node;
+                live.add(Map.of("ID",id.toString(),"Conn",s.id,"Node",node));
+                if(!networkEnabled||node.isEmpty()||now<s.nextSample||samples.size()>=128)return;
+                s.nextSample=now+10000;
+                try{
+                    var address=p.getRemoteAddress().getAddress();
+                    String peer=address==null||address.isLoopbackAddress()?"":address.getHostAddress();
+                    samples.put(s.id,Map.of("Ping",p.getPing(),"Peer",peer));
+                }catch(RuntimeException ignored){/* Optional samples cannot block admission. */}
             });
-            call("sync",Map.of("seq",sequence.incrementAndGet(),"epoch",epoch,"live",live,"maint",maintenance,"healthy",up))
+            Map<String,Object> heartbeat=new HashMap<>(Map.of("seq",sequence.incrementAndGet(),"epoch",epoch,"live",live,"maint",maintenance,"healthy",up));
+            if(!samples.isEmpty())heartbeat.put("Samples",samples);
+            call("sync",heartbeat)
              .whenComplete((d,e)->{
+                networkEnabled=e==null&&d!=null&&d.NetworkEnabled();
                 if(e==null&&"OK".equals(d.State())) {lastOk=System.currentTimeMillis();warned.set(false);}
                 else if(warned.compareAndSet(false,true))log.warn("Admission sync unavailable; new joins are guarded.");
                 syncing.set(false);

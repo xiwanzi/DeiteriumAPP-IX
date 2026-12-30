@@ -39,15 +39,10 @@ public final class ChatPresentation {
             case "nearby" -> "附近";
             case "private" -> "私聊";
             case "team" -> "团队";
-            default -> switch (server.toLowerCase(Locale.ROOT)) {
-                case "amiya", "aamiya" -> "Amiya";
-                case "login" -> "封锁区";
-                case "odyssey" -> "残像区域";
-                case "mek" -> "科研中心";
-                default -> "";
-            };
+            default -> Modes.label(server);
         };
     }
+    public static int color(String value,int original){return Modes.tint(value,original);}
     public static int hudAlpha(long ageMillis) {
         if (ageMillis <= 8000) return 255;
         return (int)Math.clamp((10000-ageMillis)*255/2000,0,255);
