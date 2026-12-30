@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "baselineDate": "2026-09-28",
+  "baselineDate": "2026-12-30",
   "repository": "https://github.com/xiwanzi/DeiteriumAPP-IX",
   "integrationContracts": {
     "ysmAdmin": {
@@ -15,41 +15,35 @@
     {
       "name": "android",
       "path": "android-app/ui-lab",
-      "version": "2.0.14",
-      "versionCode": 21400,
-      "sourceCommit": "4e95ae0df69b02c201f0748bbf9317aed53eeb7f",
-      "publishedSha256": "9d4d68e507ad7e84054d9ba3a833de6d9fdfb14504efdfb4fca088822072cb34",
-      "buildSourceCommit": "a24009cbf341f108d0b8fa3a93bb7cd46f38f5bd",
-      "publishedSourceCommit": "4e95ae0df69b02c201f0748bbf9317aed53eeb7f",
-      "releaseNotes": "docs/deployment/deuterium-2.0.14-live.md"
+      "version": "2.0.31",
+      "versionCode": 23100,
+      "sourceCommit": "3932ae982d3a87d5d5160a646e094f42ca38191c",
+      "publishedSha256": "d1e7f0505450f0c7679631e9ce18c4dfc25e268a23f62e4682b4fedee2f2899b",
+      "releaseNotes": "docs/deployment/ix235-source.md"
     },
     {
       "name": "web",
       "path": "web-app",
-      "version": "2.0.20",
-      "sourceCommit": "25931e2ce897459888cf8f05eb469172bd80fc47",
-      "publishedSourceCommit": "25931e2ce897459888cf8f05eb469172bd80fc47",
-      "buildSourceCommit": "928772f3d1ad36b5012c3ddd0a2621e7cc1edc2b",
-      "releaseNotes": "docs/deployment/model-management-live.md",
-      "publishedArchiveSha256": "618e7dea3790a10f4575a6aec2602d6b4dcabb4361b69ecba80bdb6e0a5651f7"
+      "version": "2.0.58",
+      "sourceCommit": "0aedb7b98c7cbd23d209bff61379cea5c67904df",
+      "releaseNotes": "docs/deployment/ix235-source.md",
+      "publishedArchiveSha256": "99c9b519ca5a72860b468f949f9bc50cc637f19de1808843fba9983e80307b87",
+      "publishedFileListSha256": "8771590eaee8042fe85d61e1efbc0aedc085ce7a809eb4b1ecfb1fd79a3f0a01"
     },
     {
       "name": "go-backend",
       "path": "backend-next",
-      "sourceCommit": "918584f72edf5b615b28daa112661a17cc42a0eb",
-      "publishedSourceCommit": "918584f72edf5b615b28daa112661a17cc42a0eb",
-      "publishedSha256": "0238c92ad316e3e300e0967eb0965fd373a4e45045dd207a0f01614bc9d9681d",
-      "buildSourceCommit": "918584f72edf5b615b28daa112661a17cc42a0eb",
-      "releaseNotes": "docs/deployment/model-management-live.md"
+      "sourceCommit": "0aedb7b98c7cbd23d209bff61379cea5c67904df",
+      "publishedSha256": "e1ea34c6cd8f6f55fee845d4f2c48e533a3d4447fbc630db7aa782ddc25a0fee",
+      "releaseNotes": "docs/deployment/ix235-source.md"
     },
     {
       "name": "core",
       "path": "deuterium-core",
-      "version": "1.0.2",
-      "sourceCommit": "e4e4c4b7791c6e1c9888bccbf52dcaeadc761106",
-      "developmentSourceCommit": "e4e4c4b7791c6e1c9888bccbf52dcaeadc761106",
-      "publishedSha256": "73f56b601f463f6ea32a7a635cf5c87be10662017fc3d6b8e1bc5935328811e6",
-      "buildSourceCommit": "3e09338eaa5fe19df64ef9e40cf7815337713a14"
+      "version": "1.0.11-night.1",
+      "sourceCommit": "0aedb7b98c7cbd23d209bff61379cea5c67904df",
+      "publishedSha256": "9d5309572e6d9ee326eaa928863a22cd47e8e455bbb233699d0de5836110ed7a",
+      "releaseNotes": "docs/deployment/ix235-source.md"
     },
     {
       "name": "xconomy-extension",
@@ -88,12 +82,12 @@
     {
       "name": "velocity-gateway",
       "path": "velocity-gateway",
-      "version": "1.0.0",
-      "sourceCommit": "df9b7dedb0bbca12e1168be6f918c0bca326f322",
-      "buildSourceCommit": "fb12a4d2ece73107a0d69029c86e83a1c82c7cb4",
-      "publishedSha256": "ec51139dcce4a98670b726f93ecfb1dbb15676592ec7f8cbf28095477137f293",
+      "version": "1.1.1",
+      "sourceCommit": "0aedb7b98c7cbd23d209bff61379cea5c67904df",
+      "publishedSha256": "294cccf92d255bd3509f8aa3cb4df6257e3324325ad66afa3d2ca8976bfd183e",
       "velocityRuntime": "4.1.1",
-      "defaultServer": "amiya"
+      "defaultServer": "amiya",
+      "releaseNotes": "docs/deployment/ix235-source.md"
     },
     {
       "name": "admission-web",
@@ -103,40 +97,33 @@
       "buildSourceCommit": "3541a73604f92a6c16226d2b332427c668176966",
       "publishedArchiveSha256": "f6928816f94b916d00eeb6d792f3034257f9d4f21d478ff600a5b53a89bb7d3c",
       "url": "https://47.103.99.34/admission/"
+    },
+    {
+      "name": "game-chat-client",
+      "path": "game-chat-client",
+      "sourceCommit": "0aedb7b98c7cbd23d209bff61379cea5c67904df",
+      "version": "0.2.5",
+      "publishedSha256": "95b7284a00c94adb5a2ab0ad05757381d43374142779aaf4f24ef3d53d497eb8",
+      "releaseNotes": "docs/deployment/ix235-source.md"
     }
   ],
   "currentRelease": {
-    "version": "2.0.14",
-    "androidVersionCode": 21400,
+    "version": "2.0.31",
+    "androidVersionCode": 23100,
     "status": "PUBLISHED",
-    "branch": "xiwanzi/release-v214-live",
-    "coreVersion": "1.0.2",
-    "xconomyVersion": "2.26.3-deuterium.3",
-    "mail": {
-      "repository": "https://github.com/Deuterium-IX/Deuterium-Mail",
-      "commit": "67db93749bf97527ec3072214777c87e68e3132f",
-      "version": "0.6.2",
-      "apiVersion": 3,
-      "bridgeVersion": "0.6.1",
-      "uiVersion": "0.6.0",
-      "pullRequest": 2,
-      "buildSourceCommit": "2d69462c9a2bf705abb430b88dcad0437c387b24"
-    },
-    "qa": "docs/qa/chat-online-back-fix.md",
-    "releaseNotes": "docs/deployment/deuterium-2.0.14-live.md",
-    "sourceCommit": "4e95ae0df69b02c201f0748bbf9317aed53eeb7f",
-    "buildManifest": "docs/deployment/artifacts/v214/manifest.json",
-    "migrations": [],
-    "publishedAt": "2026-09-26T12:00:39Z",
-    "webVersion": "2.0.20",
-    "gatewayVersion": "1.0.0",
-    "admissionURL": "https://47.103.99.34/admission/",
-    "backendPublishedAt": "2026-09-27T21:45:51Z",
-    "admissionVersion": "1.0.2",
-    "admissionPublishedAt": "2026-09-13T12:48:51.870884+00:00",
-    "admissionReleaseNotes": "docs/deployment/admission-1.0.2-live.md",
-    "backendReleaseNotes": "docs/deployment/model-management-live.md",
-    "webReleaseNotes": "docs/deployment/model-management-live.md",
-    "webPublishedAt": "2026-09-27T21:51:28Z"
+    "branch": "release/ix235-production-source",
+    "backendRelease": "ix235",
+    "webVersion": "2.0.58",
+    "coreVersion": "1.0.11-night.1",
+    "gatewayVersion": "1.1.1",
+    "chatVersion": "0.2.5",
+    "releaseNotes": "docs/deployment/ix235-source.md",
+    "sourceCommit": "0aedb7b98c7cbd23d209bff61379cea5c67904df",
+    "migrations": [
+      "064_player_network.sql",
+      "065_world_travel.sql",
+      "066_reservation_settlement.sql",
+      "067_game_title_permission_checks.sql"
+    ]
   }
 }

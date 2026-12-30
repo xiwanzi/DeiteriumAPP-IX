@@ -1,3 +1,5 @@
+2026-12-30 **[IX235 正式服源码核对](docs/deployment/ix235-source.md)**。Go 和 Web 可从 `0aedb7b` 复建，已核对线上 63 份迁移。Core 1.0.11-night.1、Gateway 1.1.1、Chat 0.2.5 已整合。游戏资源版本独立递增，发布前另查当前索引。本次只回收源码。以下为历史记录。
+
 2026-12-16：**[预约页模型展台](https://www.deuteriumix.com/reserve/#residents) 15:05 已移除「游戏留影」入口及相册**。现行预约静态版本 `20261216-03`，官网仍为 `reserve-link-20261216-02`。桌面、手机模拟及公网回归通过，见[上线与回退记录](docs/deployment/reservation-20261216.md)。
 
 2026-12-16：**官网与预约页已于 13:59 同步更新**。[官网](https://www.deuteriumix.com/) 首屏「前往预约」直达活动，预约页复用官网标题及账号弹窗，移除三处展示和下载入口。现行静态目录分别为 `reserve-link-20261216-02` 与 `20261216-02`，公网 13 个文件校验一致。预约持续开放，数据库、Go 及 OSS 未变，见[上线与回退记录](docs/deployment/reservation-20261216.md)。
