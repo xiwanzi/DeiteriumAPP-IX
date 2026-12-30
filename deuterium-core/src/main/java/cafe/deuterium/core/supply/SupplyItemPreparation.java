@@ -19,6 +19,9 @@ public final class SupplyItemPreparation {
 
     public Prepared prepare(String delivery, UUID recipient, ItemStack template) throws Exception {
         if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("Supply item preparation requires the game thread");
+        int units = template.getAmount();
+        if (units < 1 || units > Math.min(64, template.getMaxStackSize()))
+            throw new CoreFailure("SUPPLY_ITEMS_INVALID", "补给附件超出单组容量");
         Class<?> api = contract();
         Object processor = Bukkit.getServicesManager().load(api);
         if (processor == null) throw new CoreFailure("SUPPLY_ITEMS_UNAVAILABLE", "MMO 物品准备服务尚未就绪");
@@ -30,7 +33,7 @@ public final class SupplyItemPreparation {
             String message = (String) resultType.getMethod("message").invoke(result);
             List<?> items = (List<?>) resultType.getMethod("items").invoke(result);
             if (!ready) return new Prepared(false, null, message);
-            if (items.size() != 1 || !(items.getFirst() instanceof ItemStack item) || item.getType().isAir() || item.getAmount() != 1)
+            if (items.size() != 1 || !(items.getFirst() instanceof ItemStack item) || item.getType().isAir() || item.getAmount() != units || item.getMaxStackSize() < units)
                 throw new CoreFailure("SUPPLY_ITEMS_INVALID", "奖励准备结果不符合已发布物品数量");
             return new Prepared(true, item.clone(), "");
         } catch (InvocationTargetException error) {

@@ -95,12 +95,12 @@ func (s *Server) publicSupplyCatalogDelta(ctx context.Context, pools []store.Sup
 			if d.Labels != nil && strings.TrimSpace(d.Labels.Rail) != "" {
 				label = strings.TrimSpace(d.Labels.Rail)
 			}
-			if d.Kind == "LIMITED" {
+			if d.Kind == "LIMITED" && d.LimitedScheme == "" {
 				label += " · " + scheme
 			}
 			page := map[string]any{
 				"title": title, "label": label, "badge": badge,
-				"tag": fmt.Sprintf("6 星概率 %s%%", strconv.FormatFloat(float64(rule.GoldPPM)/10000, 'f', -1, 64)),
+				"tag":  fmt.Sprintf("6 星概率 %s%%", strconv.FormatFloat(float64(rule.GoldPPM)/10000, 'f', -1, 64)),
 				"time": when, "code": scheme, "featured": featured, "entries": entries,
 				"poolId": pool.ID, "revision": pool.PublishedRevision, "scheme": scheme,
 				"kind": d.Kind, "currency": currency, "ticketIcon": d.TicketArt, "deliveryMode": d.EffectiveDeliveryMode(),

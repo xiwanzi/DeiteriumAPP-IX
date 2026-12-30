@@ -14,8 +14,15 @@ type SupplyMail struct {
 	Servers []string
 }
 
+// grouped_mail is an existing TINYINT. Never regroup a legacy receipt after a lost reply.
+const (
+	mailIndividual  = 0
+	mailSingleUnits = 1
+	mailAllUnits    = 2
+)
+
 func (s *Store) SupplyOrderMail(ctx context.Context, order string) ([]SupplyMail, error) {
-	var grouped bool
+	var grouped int
 	var count int
 	if err := s.DB.QueryRowContext(ctx, "SELECT grouped_mail,quantity FROM supply_orders WHERE id=?", order).Scan(&grouped, &count); err != nil {
 		return nil, err
@@ -24,12 +31,12 @@ func (s *Store) SupplyOrderMail(ctx context.Context, order string) ([]SupplyMail
 	if err != nil {
 		return nil, err
 	}
-	if len(rows) != count || count < 1 || count > 10 {
+	if len(rows) != count || count < 1 || count > 10 || grouped < mailIndividual || grouped > mailAllUnits || (grouped == mailAllUnits && count != 10) {
 		return nil, ErrConflict
 	}
 	var out []SupplyMail
 	for _, d := range rows {
-		if !grouped {
+		if grouped == mailIndividual || (grouped == mailSingleUnits && d.Reward.Units() > 1) {
 			// Older workers may already have created this mail and lost the receipt.
 			if d.State == "MAIL_PENDING" {
 				out = append(out, SupplyMail{d.ID, []SupplyDelivery{d}, d.Reward.Servers})
@@ -37,7 +44,7 @@ func (s *Store) SupplyOrderMail(ctx context.Context, order string) ([]SupplyMail
 			continue
 		}
 		switch d.State {
-		case "INVENTORY":
+		case "INVENTORY", "QUOTA":
 			continue
 		case "MAIL_PENDING", "MAIL":
 		default:
@@ -46,6 +53,9 @@ func (s *Store) SupplyOrderMail(ctx context.Context, order string) ([]SupplyMail
 		placed := false
 		for i := range out {
 			group := &out[i]
+			if grouped == mailSingleUnits && group.Items[0].Reward.Units() > 1 {
+				continue
+			}
 			if group.Items[0].Reward.InventoryDomain != d.Reward.InventoryDomain {
 				continue
 			}

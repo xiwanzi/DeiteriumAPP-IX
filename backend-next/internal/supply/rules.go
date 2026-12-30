@@ -53,7 +53,7 @@ func (d Definition) Rule(scheme string) (Rule, string, string, error) {
 			return d.frozenRule(scheme, Rule{5000, 80, 80}), "standard", d.Currency(), nil
 		}
 	case "LIMITED":
-		if scheme == "80" {
+		if scheme == "80" && d.LimitedScheme == "" {
 			return d.frozenRule(scheme, Rule{5000, 80, 80}), "limited:80", d.Currency(), nil
 		}
 		if scheme == "120" {

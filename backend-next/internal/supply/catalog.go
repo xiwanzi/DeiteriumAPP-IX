@@ -21,6 +21,8 @@ type Artwork struct {
 
 // Item identity and revision are frozen at publication. The client only receives display fields.
 type Reward struct {
+	QuotaAmount     int64    `json:"quotaAmount,omitempty"`
+	Quantity        int      `json:"quantity,omitempty"`
 	Key             string   `json:"key"`
 	Name            string   `json:"name"`
 	GunID           string   `json:"gunId"`
@@ -38,26 +40,27 @@ type Reward struct {
 }
 
 type Definition struct {
-	Name         string          `json:"name"`
-	Title        string          `json:"title"`
-	Subtitle     string          `json:"subtitle"`
-	Description  string          `json:"description"`
-	Kind         string          `json:"kind"`
-	SeriesID     string          `json:"seriesId"`
-	StartsAt     *time.Time      `json:"startsAt"`
-	EndsAt       *time.Time      `json:"endsAt"`
-	VisibleAt    *time.Time      `json:"visibleAt"`
-	Sort         int             `json:"sort"`
-	Art          Artwork         `json:"art"`
-	TicketID     string          `json:"ticketId,omitempty"`
-	TicketArt    string          `json:"ticketArt,omitempty"`
-	DeliveryMode string          `json:"deliveryMode,omitempty"`
-	EventGoldPPM int             `json:"eventGoldPpm"`
-	EventPity    int             `json:"eventPity"`
-	Labels       *PoolLabels     `json:"labels,omitempty"`
-	Sections     []PoolSection   `json:"sections,omitempty"`
-	Rewards      []Reward        `json:"rewards"`
-	Rules        map[string]Rule `json:"rules,omitempty"`
+	LimitedScheme string          `json:"limitedScheme,omitempty"`
+	Name          string          `json:"name"`
+	Title         string          `json:"title"`
+	Subtitle      string          `json:"subtitle"`
+	Description   string          `json:"description"`
+	Kind          string          `json:"kind"`
+	SeriesID      string          `json:"seriesId"`
+	StartsAt      *time.Time      `json:"startsAt"`
+	EndsAt        *time.Time      `json:"endsAt"`
+	VisibleAt     *time.Time      `json:"visibleAt"`
+	Sort          int             `json:"sort"`
+	Art           Artwork         `json:"art"`
+	TicketID      string          `json:"ticketId,omitempty"`
+	TicketArt     string          `json:"ticketArt,omitempty"`
+	DeliveryMode  string          `json:"deliveryMode,omitempty"`
+	EventGoldPPM  int             `json:"eventGoldPpm"`
+	EventPity     int             `json:"eventPity"`
+	Labels        *PoolLabels     `json:"labels,omitempty"`
+	Sections      []PoolSection   `json:"sections,omitempty"`
+	Rewards       []Reward        `json:"rewards"`
+	Rules         map[string]Rule `json:"rules,omitempty"`
 }
 
 type PoolLabels struct {
@@ -94,7 +97,28 @@ func LegacyCurrency(value string) bool { return value == "STANDARD" || value == 
 
 func SamplePoolID(id string) bool { return strings.HasPrefix(id, "sp_sample_") }
 
+// A zero quantity is the legacy representation of one physical item.
+func (r Reward) Units() int {
+	if r.Quantity == 0 {
+		return 1
+	}
+	return r.Quantity
+}
+
+func (r Reward) QuotaBound() bool {
+	return r.QuotaAmount > 0 && r.QuotaAmount <= 10000 && r.Quantity == 0 &&
+		r.Stars >= 3 && r.Stars < 6 && !r.UP && r.GunID == "" && r.DisplayID == "" &&
+		r.ItemRef == "" && r.ItemRevision == 0 && r.PayloadSHA256 == "" &&
+		r.InventoryDomain == "" && len(r.Servers) == 0
+}
+
 func (r Reward) ItemBound() bool {
+	if r.QuotaAmount != 0 {
+		return r.QuotaBound()
+	}
+	if r.Units() < 1 || r.Units() > 64 || (r.GunID != "" && r.Units() != 1) {
+		return false
+	}
 	return namespaced.MatchString(r.ItemRef) && r.ItemRevision >= 1 && hash.MatchString(r.PayloadSHA256) &&
 		r.InventoryDomain != "" && len(r.Servers) > 0 && len(r.Servers) <= 32
 }
@@ -142,6 +166,9 @@ func (d Definition) Visible(at time.Time) bool {
 
 func (d Definition) Schemes() []string {
 	if d.Kind == "LIMITED" {
+		if d.LimitedScheme == "120" {
+			return []string{"120"}
+		}
 		return []string{"80", "120"}
 	}
 	if d.Kind == "EVENT" {
@@ -187,6 +214,9 @@ func (d Definition) ValidateForPool(poolID string, publishing bool) error {
 }
 
 func (d Definition) validate(publishing, allowUnboundSample bool) error {
+	if d.LimitedScheme != "" && (d.Kind != "LIMITED" || d.LimitedScheme != "120") {
+		return errors.New("仅限定池可选择只开放 120 抽档位")
+	}
 	if !validText(d.Name, 1, 64) || !validText(d.Title, 1, 12) || !validText(d.Subtitle, 0, 120) || !validText(d.Description, 0, 4000) {
 		return errors.New("请填写名称和标题，并检查文案长度")
 	}
@@ -246,7 +276,10 @@ func (d Definition) validate(publishing, allowUnboundSample bool) error {
 	seen := map[string]bool{}
 	top, other := 0, 0
 	for _, r := range d.Rewards {
-		if !ValidID(r.Key) || seen[r.Key] || !validText(r.Name, 1, 128) || r.Stars < 4 || r.Stars > 6 || r.Weight < 1 || r.Weight > Million {
+		if r.QuotaAmount != 0 && !r.QuotaBound() || r.Units() < 1 || r.Units() > 64 || r.GunID != "" && r.Units() != 1 {
+			return errors.New("武库配额必须独立发放，实物数量须为 1～64，枪械限 1 件")
+		}
+		if !ValidID(r.Key) || seen[r.Key] || !validText(r.Name, 1, 128) || r.Stars < 3 || r.Stars > 6 || r.Weight < 1 || r.Weight > Million {
 			return errors.New("奖品名称、品质、权重或重复编号不正确")
 		}
 		seen[r.Key] = true

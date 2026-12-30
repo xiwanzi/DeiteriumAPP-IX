@@ -326,6 +326,12 @@ func (s *Server) adminListMonthlyGrants(w http.ResponseWriter, r *http.Request) 
 	v2Success(w, r, map[string]any{"items": grants})
 }
 
+func shopLedgerAsset(key string) string {
+	if strings.EqualFold(strings.TrimSpace(key), store.WarzonePoints) {
+		return store.WarzonePoints
+	}
+	return store.DefaultQuotaAssetKey
+}
 func (s *Server) adminListQuotaAccounts(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.admin(r, "platform.admin"); err != nil {
 		failError(w, r, err)
@@ -340,7 +346,7 @@ func (s *Server) adminListQuotaAccounts(w http.ResponseWriter, r *http.Request) 
 			playerUUID = uid
 		}
 	}
-	items, err := s.Store.ListQuotaAccounts(r.Context(), store.DefaultQuotaAssetKey, playerUUID, 50)
+	items, err := s.Store.ListQuotaAccounts(r.Context(), shopLedgerAsset(r.URL.Query().Get("assetKey")), playerUUID, 50)
 	if err != nil {
 		shopAdminFail(w, r, err)
 		return
@@ -356,6 +362,7 @@ func (s *Server) adminAdjustQuota(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		Player          string `json:"player"`
+		AssetKey        string `json:"assetKey"`
 		Action          string `json:"action"` // add | deduct
 		Amount          int64  `json:"amount"`
 		Reason          string `json:"reason"`
@@ -384,10 +391,14 @@ func (s *Server) adminAdjustQuota(w http.ResponseWriter, r *http.Request) {
 	}
 	reason := strings.TrimSpace(in.Reason)
 	if reason == "" {
-		reason = "后台手动调整武库配额"
+		if shopLedgerAsset(in.AssetKey) == store.WarzonePoints {
+			reason = "后台手动调整战区点数"
+		} else {
+			reason = "后台手动调整武库配额"
+		}
 	}
 	acct, replay, err := s.Store.MutateQuota(r.Context(), "adm_q_"+store.Digest([]byte(reqID))[:36],
-		playerUUID, store.DefaultQuotaAssetKey, delta, "ADMIN_ADJUST", reason, actor.ID, "web-admin")
+		playerUUID, shopLedgerAsset(in.AssetKey), delta, "ADMIN_ADJUST", reason, actor.ID, "web-admin")
 	if err != nil {
 		shopAdminFail(w, r, err)
 		return

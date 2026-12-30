@@ -83,7 +83,7 @@ func (s *Server) supplyEditorArtworkImage(w http.ResponseWriter, r *http.Request
 		failError(w, r, err)
 		return
 	}
-	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Content-Type", http.DetectContentType(picture))
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	w.Header().Set("ETag", `"`+hash+`"`)
 	http.ServeContent(w, r, hash+".png", time.Time{}, bytes.NewReader(picture))

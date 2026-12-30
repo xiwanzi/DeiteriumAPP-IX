@@ -130,10 +130,11 @@ public final class MailboxAdapter implements CoreMailbox {
             String ref = Checks.itemRef(Json.string(attachment, "itemRef"), config.get().namespace());
             long revision = Json.integer(attachment, "revision"), quantity = Json.integer(attachment, "quantity");
             if (revision < 1 || revision > Integer.MAX_VALUE || quantity < 1 || quantity > 99999
-                    || (supplyRolls ? quantity != 1 : !seen.add(ref + "@" + revision)))
+                    || (supplyRolls ? quantity > 64 : !seen.add(ref + "@" + revision)))
                 throw CoreFailure.invalid("附件版本、数量或重复项不正确。");
             ItemVersion item = catalog.find(ref, revision);
             if (!item.payloadSha256().equals(hash(Json.string(attachment, "payloadSha256"))) || quantity > item.maxQuantity()
+                    || (supplyRolls && quantity > 1 && "tacz:modern_kinetic_gun".equals(item.itemId()))
                     || !item.inventoryDomain().equals(domain) || !item.compatibleServerIds().containsAll(servers))
                 throw new CoreFailure("ITEM_SNAPSHOT_MISMATCH", "物品库快照不满足该订单的内容、数量或服务器范围。");
             CoreConfig.servers(servers, config.get().nodes(), domain, item.compatibilityProfile(), true);

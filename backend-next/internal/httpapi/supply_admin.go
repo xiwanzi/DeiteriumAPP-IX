@@ -20,7 +20,13 @@ func (s *Server) registerSupplyAdmin(mux *http.ServeMux) {
 			catalogFailV2(w, r, err)
 			return
 		}
-		v2Success(w, r, map[string]any{"items": items})
+		draftArt, err := s.supplyDraftArt(r.Context(), items)
+		if err != nil {
+			failError(w, r, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "private, no-store")
+		v2Success(w, r, map[string]any{"items": items, "draftArt": draftArt})
 	})
 	change := func(w http.ResponseWriter, r *http.Request) {
 		actor, err := s.admin(r, "platform.admin")

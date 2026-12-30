@@ -13,6 +13,10 @@ func newSupplyToken() string {
 }
 
 func (s *Store) ClaimSupplyDelivery(ctx context.Context, id, node, uuid, epoch string) (SupplyDelivery, error) {
+	return s.ClaimSupplyDeliveryForNode(ctx, id, node, uuid, epoch, false)
+}
+
+func (s *Store) ClaimSupplyDeliveryForNode(ctx context.Context, id, node, uuid, epoch string, stacks bool) (SupplyDelivery, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return SupplyDelivery{}, err
@@ -21,6 +25,10 @@ func (s *Store) ClaimSupplyDelivery(ctx context.Context, id, node, uuid, epoch s
 	d, err := scanSupplyDelivery(tx.QueryRowContext(ctx, "SELECT "+supplyDeliveryColumns+" FROM supply_deliveries WHERE id=? AND player_uuid=? AND reveal_until IS NULL FOR UPDATE", id, uuid))
 	if err != nil {
 		return d, socialMissing(err)
+	}
+	// Never let a pre-upgrade bridge acknowledge one unit for a multi-unit award.
+	if d.Reward.Units() > 1 && !stacks {
+		return SupplyDelivery{}, ErrConflict
 	}
 	allowed := false
 	for _, server := range d.Reward.Servers {
@@ -175,7 +183,7 @@ func (s *Store) SupplyDeliveryError(ctx context.Context, id, message string) err
 	if len(message) > 500 {
 		message = "DELIVERY_PENDING"
 	}
-	_, err := s.DB.ExecContext(ctx, "UPDATE supply_deliveries SET last_error=?,updated_at=UTC_TIMESTAMP(6) WHERE id=? AND state NOT IN ('INVENTORY','MAIL')", message, id)
+	_, err := s.DB.ExecContext(ctx, "UPDATE supply_deliveries SET last_error=?,updated_at=UTC_TIMESTAMP(6) WHERE id=? AND state NOT IN ('INVENTORY','MAIL','QUOTA')", message, id)
 	return err
 }
 
@@ -194,7 +202,7 @@ func (s *Store) RetrySupplyDelivery(ctx context.Context, actor, key, id, reason 
 		if d.State == "ISSUING" || d.State == "REVIEW" {
 			return nil, supplyFailure("DELIVERY_REQUIRES_PROOF", "背包写入结果未确认；只能由原保存回执核对，不能直接补寄")
 		}
-		if d.State == "INVENTORY" || d.State == "MAIL" {
+		if d.State == "INVENTORY" || d.State == "MAIL" || d.State == "QUOTA" {
 			return nil, ErrConflict
 		}
 		if _, err = tx.ExecContext(ctx, "UPDATE supply_deliveries SET last_error='',updated_at=? WHERE id=?", time.Unix(0, 0), id); err != nil {

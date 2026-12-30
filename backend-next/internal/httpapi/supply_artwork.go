@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 	"strconv"
 	"strings"
@@ -9,6 +10,48 @@ import (
 	"github.com/xiwanzi/DeuteriumAPP/backend-next/internal/store"
 	"github.com/xiwanzi/DeuteriumAPP/backend-next/internal/supply"
 )
+
+// Only used by the authenticated management API. Editor pictures stay private
+// until an explicit publication changes their visibility.
+func (s *Server) supplyDraftArt(ctx context.Context, pools []store.SupplyPool) (map[string]any, error) {
+	out := map[string]any{}
+	for _, p := range pools {
+		for _, id := range p.Definition.AllArtwork() {
+			digest := supply.EditorArtworkHash(id)
+			if digest == "" || out[id] != nil {
+				continue
+			}
+			var picture []byte
+			var published bool
+			var width, height int
+			err := s.Store.DB.QueryRowContext(ctx, "SELECT published,width,height,picture FROM supply_editor_artwork WHERE sha256=?", digest).Scan(&published, &width, &height, &picture)
+			if err != nil {
+				return nil, err
+			}
+			kind := http.DetectContentType(picture)
+			if kind != "image/webp" && kind != "image/png" {
+				continue
+			}
+			url := s.Config.PublicOrigin + publicSupplyEditorArtworkPath + digest
+			if !published {
+				url = "data:" + kind + ";base64," + base64.StdEncoding.EncodeToString(picture)
+			}
+			label := p.Definition.Name
+			switch id {
+			case p.Definition.Art.Hero:
+				label += " · 主视觉"
+			case p.Definition.Art.TitleImage:
+				label += " · 艺术字"
+			case p.Definition.Art.Rail:
+				label += " · 侧栏"
+			default:
+				label += " · " + digest[:8]
+			}
+			out[id] = map[string]any{"assetId": id, "altText": label, "sha256": digest, "contentType": kind, "url": url, "width": width, "height": height, "sizeBytes": len(picture)}
+		}
+	}
+	return out, nil
+}
 
 func builtinSupplyArt() map[string]any {
 	out := map[string]any{}
@@ -21,13 +64,23 @@ func builtinSupplyArt() map[string]any {
 func (s *Server) supplyArtwork(ctx context.Context, pool store.SupplyPool, published bool) (map[string]any, error) {
 	out := map[string]any{}
 	builtin := builtinSupplyArt()
+	if !published {
+		var err error
+		out, err = s.supplyDraftArt(ctx, []store.SupplyPool{pool})
+		if err != nil {
+			return nil, err
+		}
+	}
 	for _, id := range pool.Definition.AllArtwork() {
+		if out[id] != nil {
+			continue
+		}
 		if digest := supply.EditorArtworkHash(id); digest != "" {
 			image, err := s.Store.SupplyEditorArtworkInfo(ctx, digest, published)
 			if err != nil {
 				return nil, err
 			}
-			out[id] = map[string]any{"assetId": id, "sha256": digest, "contentType": "image/png",
+			out[id] = map[string]any{"assetId": id, "sha256": digest, "contentType": image.ContentType,
 				"url":   s.Config.PublicOrigin + publicSupplyEditorArtworkPath + digest,
 				"width": image.Width, "height": image.Height, "sizeBytes": image.SizeBytes}
 			continue
