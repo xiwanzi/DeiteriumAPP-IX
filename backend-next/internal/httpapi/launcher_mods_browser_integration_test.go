@@ -30,7 +30,7 @@ func TestDesktopLauncherModBrowser(t *testing.T) {
 	if err := f.store.Grant(ctx, f.users["Alice"].ID, "platform.admin"); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.store.SeedDesktopLauncher(ctx, desktopDocument(t)); err != nil {
+	if _, err := f.store.SaveDesktopLauncher(ctx, f.users["Alice"].ID, "initial", 1, desktopDocument(t), true); err != nil {
 		t.Fatal(err)
 	}
 	token := identity.Secret()
@@ -71,6 +71,13 @@ func TestDesktopLauncherModBrowser(t *testing.T) {
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("%s: %s", err, output)
+	}
+	content := socialDataV2(f.request(t, "", "GET", "/api/v1/launcher/content", nil, 200))["content"].(map[string]any)
+	entries := content["entries"].([]any)
+	list := entries[1].(map[string]any)["news"].([]any)
+	first := list[0].(map[string]any)
+	if len(list) != 2 || first["title"] != "今晚集合" || first["body"] != "请提前更新。\n码头见！" || first["tab"] != "公告" {
+		t.Fatal("unexpected public news after quick publish")
 	}
 	p, err := f.store.ModPolicy(ctx)
 	if err != nil || p.Revision != 3 || len(p.Rules) != 0 {

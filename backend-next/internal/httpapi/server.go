@@ -31,7 +31,9 @@ var ErrForbidden = errors.New("forbidden")
 
 type Server struct {
 	gamePool             gamequeue.Engine
+	network              playerNetwork
 	reservation          reservationCache
+	reservationDone      chan struct{}
 	backupAgents         backupAgentHub
 	keySecret            []byte
 	OfficialUUIDResolver func(context.Context, string) (store.AdmissionProfile, error)
@@ -104,12 +106,18 @@ func New(s *store.Store, c config.Config) *Server {
 	go server.supplyWorker()
 	server.initDungeonEditor()
 	if s != nil && s.DB != nil {
+		server.reservationDone = make(chan struct{})
 		go server.reservationClock()
+		server.startNetwork()
 	}
 	return server
 }
 func (s *Server) Close() {
 	s.cancel()
+	if s.reservationDone != nil {
+		<-s.reservationDone
+	}
+	s.network.workers.Wait()
 	if s.dungeons != nil {
 		s.dungeons.Close()
 	}
@@ -167,6 +175,9 @@ func (s *Server) Handler() http.Handler {
 	s.registerDesktopLauncher(mux)
 	s.registerAdmission(mux)
 	s.registerGameQueue(mux)
+	mux.HandleFunc("GET /api/v1/admin/player-network/{uuid}", s.networkHistory)
+	mux.HandleFunc("POST /api/v1/admin/player-network/{uuid}/shared", s.networkShared)
+	mux.HandleFunc("POST /api/v1/game/network", s.networkSample)
 	s.registerYSM(mux)
 	mux.HandleFunc("GET /internal/v1/ysm/identities/{uuid}", s.ysmIdentity)
 	mux.HandleFunc("GET /api/v1/admin/runtime/capacity", s.runtimeCapacity)
@@ -194,6 +205,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/admin/core/items", s.items)
 	mux.HandleFunc("GET /api/v1/admin/core/items/{itemRef}/versions/{revision}", s.itemVersionV209)
 	s.coreRoutes(mux)
+	s.registerTravel(mux)
+	s.registerLoading(mux)
 	s.accountRoutes(mux)
 	s.walletRoutes(mux)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

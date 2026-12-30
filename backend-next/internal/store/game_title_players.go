@@ -5,16 +5,20 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"time"
 )
 
 type GameTitleAccess struct {
-	PlayerUUID      string   `json:"playerUuid"`
-	SessionEpoch    string   `json:"sessionEpoch"`
-	CatalogRevision int64    `json:"catalogRevision"`
-	AllowedIDs      []string `json:"allowedIds"`
-	TitleID         string   `json:"titleId,omitempty"`
-	ClientRequestID string   `json:"clientRequestId,omitempty"`
-	ExpectedVersion int64    `json:"expectedVersion,omitempty"`
+	Permissions     *GameTitlePermissionSnapshot `json:"permissions,omitempty"`
+	SourceNode      string                       `json:"-"`
+	StillCurrent    func() bool                  `json:"-"`
+	PlayerUUID      string                       `json:"playerUuid"`
+	SessionEpoch    string                       `json:"sessionEpoch"`
+	CatalogRevision int64                        `json:"catalogRevision"`
+	AllowedIDs      []string                     `json:"allowedIds"`
+	TitleID         string                       `json:"titleId,omitempty"`
+	ClientRequestID string                       `json:"clientRequestId,omitempty"`
+	ExpectedVersion int64                        `json:"expectedVersion,omitempty"`
 }
 type GameTitlePlayer struct {
 	PlayerUUID  string `json:"playerUuid"`
@@ -27,6 +31,10 @@ type GameTitlePlayer struct {
 // Access is supplied only by authenticated Core, never by the player client.
 func (s *Store) ReconcileGameTitle(ctx context.Context, name string, in GameTitleAccess) (GameTitlePlayer, error) {
 	out := GameTitlePlayer{PlayerUUID: in.PlayerUUID, GameID: name}
+	permissions, err := readTitlePermissions(in)
+	if err != nil {
+		return out, err
+	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return out, err
@@ -46,13 +54,12 @@ func (s *Store) ReconcileGameTitle(ctx context.Context, name string, in GameTitl
 		return out, err
 	}
 	var cursor int64
-	if err = tx.QueryRowContext(ctx, "SELECT title_id,history_cursor,version FROM game_title_players WHERE player_uuid=? FOR UPDATE", in.PlayerUUID).Scan(&out.TitleID, &cursor, &out.Version); err != nil {
+	var now time.Time
+	if err = tx.QueryRowContext(ctx, "SELECT title_id,history_cursor,version,UTC_TIMESTAMP(6) FROM game_title_players WHERE player_uuid=? FOR UPDATE", in.PlayerUUID).Scan(&out.TitleID, &cursor, &out.Version, &now); err != nil {
 		return out, err
 	}
-	allowed := map[string]bool{DefaultTitleID: true}
-	for _, id := range in.AllowedIDs {
-		allowed[id] = true
-	}
+	allowed := permissions.granted
+	var currentDisplay string
 	definitions := map[string]string{}
 	rows, err := tx.QueryContext(ctx, "SELECT id,display_name FROM game_title_catalog WHERE status='PUBLISHED'")
 	if err != nil {
@@ -64,6 +71,9 @@ func (s *Store) ReconcileGameTitle(ctx context.Context, name string, in GameTitl
 			rows.Close()
 			return out, err
 		}
+		if id == out.TitleID {
+			currentDisplay = display
+		}
 		if allowed[id] {
 			definitions[id] = display
 		}
@@ -74,7 +84,22 @@ func (s *Store) ReconcileGameTitle(ctx context.Context, name string, in GameTitl
 		return out, err
 	}
 	original := out.TitleID
-	if _, ok := definitions[out.TitleID]; !ok {
+	if in.TitleID == "" {
+		pending, checkErr := checkTitleReport(ctx, tx, in, permissions, out, currentDisplay != "", now)
+		if checkErr != nil {
+			return out, checkErr
+		}
+		if pending {
+			if !in.StillCurrent() {
+				return out, ErrUnauthorized
+			}
+			if err = tx.Commit(); err != nil {
+				return out, err
+			}
+			return out, ErrTitlePermissionsPending
+		}
+	}
+	if _, ok := definitions[out.TitleID]; !ok && in.TitleID == "" {
 		out.TitleID = DefaultTitleID
 		rows, err = tx.QueryContext(ctx, "SELECT sequence_id,title_id FROM game_title_history WHERE player_uuid=? AND sequence_id<? ORDER BY sequence_id DESC", in.PlayerUUID, cursor)
 		if err != nil {
@@ -117,6 +142,15 @@ func (s *Store) ReconcileGameTitle(ctx context.Context, name string, in GameTitl
 			if old != fingerprint {
 				return out, ErrConflict
 			}
+			// An idempotent replay is read-only. It must not deselect a newer choice.
+			if in.StillCurrent != nil && !in.StillCurrent() {
+				return out, ErrUnauthorized
+			}
+			out.DisplayName = currentDisplay
+			if currentDisplay == "" {
+				out.DisplayName = definitions[DefaultTitleID]
+			}
+			return out, tx.Commit()
 		} else if !errors.Is(e, sql.ErrNoRows) {
 			return out, e
 		} else {
@@ -125,6 +159,9 @@ func (s *Store) ReconcileGameTitle(ctx context.Context, name string, in GameTitl
 			}
 			if _, ok := definitions[in.TitleID]; !ok {
 				return out, ErrUnauthorized
+			}
+			if _, e = checkTitleReport(ctx, tx, in, permissions, out, currentDisplay != "", now); e != nil {
+				return out, e
 			}
 			result, e := tx.ExecContext(ctx, "INSERT INTO game_title_history(player_uuid,title_id) VALUES(?,?)", in.PlayerUUID, in.TitleID)
 			if e != nil {
@@ -146,6 +183,9 @@ func (s *Store) ReconcileGameTitle(ctx context.Context, name string, in GameTitl
 	}
 	if _, err = tx.ExecContext(ctx, "UPDATE game_title_players SET game_id=?,title_id=?,history_cursor=?,version=? WHERE player_uuid=?", name, out.TitleID, cursor, out.Version, in.PlayerUUID); err != nil {
 		return out, err
+	}
+	if in.StillCurrent != nil && !in.StillCurrent() {
+		return out, ErrUnauthorized
 	}
 	out.DisplayName = definitions[out.TitleID]
 	return out, tx.Commit()

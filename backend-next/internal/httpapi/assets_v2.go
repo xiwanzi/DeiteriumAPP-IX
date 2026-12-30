@@ -12,6 +12,7 @@ import (
 
 	"github.com/xiwanzi/DeuteriumAPP/backend-next/internal/objectstorage"
 	"github.com/xiwanzi/DeuteriumAPP/backend-next/internal/store"
+	"github.com/xiwanzi/DeuteriumAPP/backend-next/internal/supply"
 )
 
 type assetUploadInputV2 struct {
@@ -35,7 +36,7 @@ func validateAssetInputV2(in assetUploadInputV2) bool {
 		return false
 	}
 	expected := map[string]string{"AVATAR": "PROFILE", "STORE_MEDIA": "STORE", "MARKET_PHOTO": "MARKET_LISTING", "COMMISSION_COVER": "COMMISSION", "ANNOUNCEMENT_MEDIA": "ANNOUNCEMENT", "SUPPLY_ART": "SUPPLY"}
-	if in.Purpose == "SUPPLY_ART" && (in.SizeBytes > 8<<20 || in.ContentType == "image/webp") {
+	if in.Purpose == "SUPPLY_ART" && in.SizeBytes > supply.MaxUploadBytes {
 		return false
 	}
 	if value, ok := expected[in.Purpose]; ok {

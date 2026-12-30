@@ -34,6 +34,8 @@ public final class GameTitles implements AutoCloseable, org.bukkit.plugin.messag
     private boolean polling;
     private volatile boolean closed;
     private long refreshed;
+    // One producer on the game thread. A new plugin process creates new session epochs.
+    private long permissionSequence;
     public GameTitles(JavaPlugin plugin,Supplier<CoreConfig> config,Sessions sessions,BiConsumer<Player,JsonObject> deliver){
         this.plugin=plugin;this.config=config;this.sessions=sessions;this.deliver=deliver;
         Bukkit.getMessenger().registerIncomingPluginChannel(plugin,CHANNEL,this);
@@ -63,11 +65,7 @@ public final class GameTitles implements AutoCloseable, org.bukkit.plugin.messag
         });}catch(Exception e){main(()->{polling=false;if(System.currentTimeMillis()-refreshed>15000){catalog=null;for(Player player:Bukkit.getOnlinePlayers())fallback(player);}});}});
     }
     private JsonArray allowed(Player player){
-        var ids=new JsonArray();
-        boolean lp=Bukkit.getPluginManager().isPluginEnabled("LuckPerms");
-        for(var raw:catalog.getAsJsonArray("items")){var t=raw.getAsJsonObject();String id=Json.string(t,"id");
-            if(id.equals("title_default")||lp&&TitlePermissions.allowed(player,Json.string(t,"internalId")))ids.add(id);
-        }return ids;
+        return TitlePermissions.snapshot(player, catalog, ++permissionSequence).getAsJsonArray("granted");
     }
     public void request(Player player,JsonObject packet){
         if(catalog==null||System.currentTimeMillis()-refreshed>15000){notice(player,"头衔服务暂不可用，请稍后重试");return;}
@@ -81,7 +79,12 @@ public final class GameTitles implements AutoCloseable, org.bukkit.plugin.messag
         UUID uuid=player.getUniqueId();var session=sessions.get(uuid);if(session==null)return;
         if(pending.contains(uuid)){if(selection!=null)notice(player,"头衔状态正在同步，请稍后选择");return;}
         var request=new JsonObject();request.addProperty("playerUuid",uuid.toString());request.addProperty("sessionEpoch",session.sessionEpoch());
-        request.add("catalogRevision",catalog.get("revision"));var allowed=allowed(player);request.add("allowedIds",allowed);
+        request.add("catalogRevision",catalog.get("revision"));
+        var permissions=TitlePermissions.snapshot(player,catalog,++permissionSequence);
+        request.add("permissions",permissions);
+        var allowed=permissions.getAsJsonArray("granted");
+        var known=profiles.get(uuid);
+        if (selection==null && known!=null && known.has("version")) request.add("expectedVersion",known.get("version"));
         if(selection!=null){
             String id=Json.string(selection,"titleId"),requestId=Json.string(selection,"requestId");
             if(!requestId.matches("[A-Za-z0-9_-]{1,100}")||!id.matches("[A-Za-z0-9_-]{1,100}"))throw new IllegalArgumentException("头衔请求不正确");
@@ -95,8 +98,11 @@ public final class GameTitles implements AutoCloseable, org.bukkit.plugin.messag
         });}catch(Exception e){main(()->{pending.remove(uuid);if(sessions.current(uuid,session.sessionEpoch())&&selection!=null)notice(player,"选择未确认，请刷新后使用原请求重试");});}});
     }
     private void publish(JsonObject state){
-        UUID id=UUID.fromString(Json.string(state,"playerUuid"));JsonObject previous=profiles.put(id,state.deepCopy());
+        UUID id=UUID.fromString(Json.string(state,"playerUuid"));
+        JsonObject previous=profiles.get(id);
+        if (previous!=null && previous.get("version").getAsLong()>state.get("version").getAsLong()) return;
         if(state.equals(previous))return;
+        profiles.put(id,state.deepCopy());
         var packet=state.deepCopy();packet.addProperty("type","player-title");for(Player p:Bukkit.getOnlinePlayers()){deliver.accept(p,packet);if(p.getUniqueId().equals(id))reply(p,packet);}
     }
     public void hello(Player player){for(var state:profiles.values()){var packet=state.deepCopy();packet.addProperty("type","player-title");deliver.accept(player,packet);}}

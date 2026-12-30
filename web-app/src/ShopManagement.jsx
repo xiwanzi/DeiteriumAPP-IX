@@ -733,7 +733,7 @@ export default function ShopManagement({ client, user }) {
   const addMonthlyReward = (bucket, reward) => {
     const field = bucket === "instant" ? "instantRewards" : "dailyRewards";
     const limit = bucket === "instant" ? 12 : 6;
-    const listLabel = bucket === "instant" ? "立得一次性奖励" : "每日自动发放奖励";
+    const listLabel = bucket === "instant" ? "立得一次性奖励" : "每日手动领取奖励";
     if (!draft) return;
     if ((draft.monthly[field] || []).length >= limit) {
       setError(`月卡「${listLabel}」最多支持配置 ${limit} 项，请先删除不需要的条目后再添加。`);
@@ -1350,7 +1350,7 @@ export default function ShopManagement({ client, user }) {
                           onChange={(e) => mutateDraft((d) => { d.monthly.lpPermissionNode = e.target.value; })}
                         />
                       </Field>
-                      <Field label="每日刷新时间（东八区小时）">
+                      <Field label="商城库存刷新时间（北京时间，不影响月卡配给）">
                         <input
                           type="number"
                           min={0}
@@ -1374,7 +1374,7 @@ export default function ShopManagement({ client, user }) {
                       </span>
                     </div>
                     <div>
-                      <strong>每日 {String(draft.monthly.dailyResetHour).padStart(2, "0")}:00 自动发放：</strong>
+                      <strong>每日 04:00 刷新，前往月卡页手动领取</strong>
                       <span>
                         {draft.monthly.dailyRewards.map((r) => `${r.name || "未命名"} ×${r.count}`).join("、")}
                       </span>
@@ -1387,7 +1387,7 @@ export default function ShopManagement({ client, user }) {
 
                   {/* Daily & Instant rewards (full-width spacious editors) */}
                   <MonthlyRewardEditor
-                    title={`每日自动发放奖励（连续 ${draft.monthly.durationDays} 天）`}
+                    title={`每日手动领取奖励（连续 ${draft.monthly.durationDays} 天）`}
                     subtitle="支持虚拟资产（限定/常驻武器补给券、武库配额）、官方材料、信用点、玩家经验、LP 权限及右侧背包抓物；前 3 项直接展示在月卡界面上。"
                     bucket="daily"
                     rewards={draft.monthly.dailyRewards}
@@ -1837,7 +1837,7 @@ export default function ShopManagement({ client, user }) {
                       <button
                         type="button"
                         className="shop-lo-btn-sm is-active"
-                        title="加入月卡每日自动发放奖励"
+                        title="加入月卡每日手动领取奖励"
                         onClick={() => addMonthlyReward("daily", makeRewardFromTemplate(tpl, tpl.kind === "VIRTUAL_ASSET" && tpl.assetKey?.startsWith("supply_ticket") ? 1 : tpl.defaultQty))}
                       >
                         <Plus size={11} />每日

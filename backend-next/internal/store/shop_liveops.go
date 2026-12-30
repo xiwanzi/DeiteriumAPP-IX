@@ -80,6 +80,8 @@ type ShopMonthlyConfig struct {
 	LpSyncOnGrant     bool             `json:"lpSyncOnGrant"`
 	AllowOfflineGrant bool             `json:"allowOfflineGrant"`
 	DailyResetHour    int              `json:"dailyResetHour"`
+	ClaimResetHour    int              `json:"claimResetHour,omitempty"`
+	ClaimMode         string           `json:"claimMode,omitempty"`
 	InstantRewards    []ShopRewardSpec `json:"instantRewards"`
 	DailyRewards      []ShopRewardSpec `json:"dailyRewards"`
 	Rules             []string         `json:"rules"`
@@ -255,17 +257,17 @@ type ShopMonthlyGrant struct {
 }
 
 type ShopAdminState struct {
-	Draft             ShopConfig            `json:"draft"`
-	Published         ShopBundle            `json:"published"`
-	LatestHead        ShopRevisionHead      `json:"latestHead"`
-	HasUnpublished    bool                  `json:"hasUnpublished"`
-	UpdatedBy         string                `json:"updatedBy"`
-	UpdatedAt         time.Time             `json:"updatedAt"`
-	Revisions         []ShopRevisionRow     `json:"revisions"`
-	AuditLogs         []ShopAuditRow        `json:"auditLogs"`
-	RecentGrants      []ShopMonthlyGrant    `json:"recentGrants"`
-	OfficialCatalog   []ShopCatalogTemplate `json:"officialCatalog"`
-	LpPermissionNode  string                `json:"lpPermissionNode"`
+	Draft            ShopConfig            `json:"draft"`
+	Published        ShopBundle            `json:"published"`
+	LatestHead       ShopRevisionHead      `json:"latestHead"`
+	HasUnpublished   bool                  `json:"hasUnpublished"`
+	UpdatedBy        string                `json:"updatedBy"`
+	UpdatedAt        time.Time             `json:"updatedAt"`
+	Revisions        []ShopRevisionRow     `json:"revisions"`
+	AuditLogs        []ShopAuditRow        `json:"auditLogs"`
+	RecentGrants     []ShopMonthlyGrant    `json:"recentGrants"`
+	OfficialCatalog  []ShopCatalogTemplate `json:"officialCatalog"`
+	LpPermissionNode string                `json:"lpPermissionNode"`
 }
 
 func DefaultShopOfficialCatalog() []ShopCatalogTemplate {
@@ -384,7 +386,9 @@ func NewDefaultShopConfig() ShopConfig {
 			LpPermissionNode:  DefaultMonthlyLpNode,
 			LpSyncOnGrant:     true,
 			AllowOfflineGrant: true,
-			DailyResetHour:    4,
+			DailyResetHour:    7,
+			ClaimResetHour:    4,
+			ClaimMode:         "MANUAL",
 			InstantRewards: []ShopRewardSpec{
 				{
 					Kind: "VIRTUAL_ASSET", AssetKey: DefaultQuotaAssetKey,
@@ -410,10 +414,10 @@ func NewDefaultShopConfig() ShopConfig {
 				},
 			},
 			Rules: []string{
-				"购买或受赠后立即生效并同步 LuckPerms 权限节点 deuterium.shop.monthly_pass，同时发放一次性立得奖励。",
-				"有效期内每日 04:00 刷新当日配给，登录进入游戏后自动发放（背包满或信用点类型走游戏邮箱）。",
-				"支持重复购买及通过活动/指令叠加天数，最高叠加 180 天；达到或超出上限时禁止继续购买。",
-				"若当日未登录，当日配给不跨日补发；管理员/活动通道发放同样遵循 180 天上限校验并记录审计。",
+				"购买或受赠后立即生效，购买立得奖励按原规则发放。",
+				"北京时间每日 04:00 刷新，在月卡页点击「领取」或奖励图标领取当日全部配给。",
+				"月卡可续购，叠加后剩余时长不能超过 180 天。",
+				"当日未领取的配给不跨日补发，已登记的领取订单仍会继续处理。",
 			},
 		},
 		Quota: ShopQuotaConfig{
@@ -935,8 +939,14 @@ func NormalizeAndValidateShopConfig(cfg ShopConfig) (ShopConfig, error) {
 		return cfg, fmt.Errorf("%w: 月卡 LuckPerms 权限节点格式无效", ErrShopInvalid)
 	}
 	if m.DailyResetHour < 0 || m.DailyResetHour > 23 {
-		m.DailyResetHour = 4
+		m.DailyResetHour = 7
 	}
+	// The original dailyResetHour continues to control shop inventory.
+	// Older drafts omit the two independent monthly fields.
+	if (m.ClaimMode != "" && m.ClaimMode != "MANUAL") || (m.ClaimResetHour != 0 && m.ClaimResetHour != 4) {
+		return cfg, ErrShopInvalid
+	}
+	m.ClaimMode, m.ClaimResetHour = "MANUAL", 4
 	if len(m.InstantRewards) > 12 || len(m.DailyRewards) == 0 || len(m.DailyRewards) > 6 {
 		return cfg, fmt.Errorf("%w: 月卡每日奖励需配置 1~6 项，立得奖励不超过 12 项", ErrShopInvalid)
 	}

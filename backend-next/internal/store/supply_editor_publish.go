@@ -42,6 +42,7 @@ type editorPool struct {
 	Description      string               `json:"description"`
 	Cover            string               `json:"cover"`
 	Thumbnail        string               `json:"thumbnail"`
+	TitleImage       string               `json:"titleImage,omitempty"`
 	Currency         string               `json:"currency"`
 	Enabled          bool                 `json:"enabled"`
 	StartsAt         *time.Time           `json:"startsAt"`
@@ -210,7 +211,10 @@ func editorSupplyDefinition(ctx context.Context, tx *sql.Tx, node, itemPrefix st
 	d := supply.Definition{Name: p.Name, Title: title, Subtitle: p.Subtitle, Description: p.Description,
 		Kind: p.Rules.Mode, StartsAt: p.StartsAt, EndsAt: p.EndsAt, VisibleAt: p.VisibleAt, Sort: sort,
 		Labels: p.Labels, Sections: p.Sections, TicketID: ticket.ID, TicketArt: editorArtworkID(ticket.Icon),
-		Art: supply.Artwork{Hero: editorArtworkID(p.Cover), Rail: editorArtworkID(p.Thumbnail)}}
+		Art: supply.Artwork{Hero: editorArtworkID(p.Cover), Rail: editorArtworkID(p.Thumbnail), TitleImage: editorArtworkID(p.TitleImage)}}
+	if p.TitleImage != "" && d.Art.TitleImage == "" {
+		return d, editorPoolError(p, "标题艺术字格式不受支持")
+	}
 	switch p.Rules.Mode {
 	case "STANDARD":
 		if len(p.FeaturedPrizeIDs) > 0 {

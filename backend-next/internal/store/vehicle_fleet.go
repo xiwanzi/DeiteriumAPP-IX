@@ -81,11 +81,15 @@ type VehicleExchange struct {
 	Receipts []VehicleReceipt `json:"receipts"`
 }
 type VehicleOperation struct {
-	ID      string             `json:"id"`
-	Version string             `json:"version"`
-	Action  string             `json:"action"`
-	Reason  string             `json:"reason"`
-	Changes map[string]float64 `json:"changes"`
+	Recipient    string             `json:"recipient,omitempty"`
+	ConfirmOwner string             `json:"confirmOwner,omitempty"`
+	ConfirmPlate string             `json:"confirmPlate,omitempty"`
+	Verified     bool               `json:"verified,omitempty"`
+	ID           string             `json:"id"`
+	Version      string             `json:"version"`
+	Action       string             `json:"action"`
+	Reason       string             `json:"reason"`
+	Changes      map[string]float64 `json:"changes"`
 }
 type VehicleJob struct {
 	VehicleOperation
@@ -115,7 +119,7 @@ func validCarString(s string, n int) bool {
 }
 func validCarState(s string) bool {
 	switch s {
-	case "parked", "busy", "stored", "unloaded", "missing", "unknown":
+	case "parked", "busy", "stored", "unloaded", "missing", "unknown", "retired":
 		return true
 	}
 	return false
@@ -127,7 +131,18 @@ func (e VehicleExchange) valid() bool {
 	if !vehicleUUID.MatchString(e.World) || len(e.Cars) > 48 || len(e.Events) > 80 || len(e.Receipts) > 12 || len(e.Catalogs) > 8 {
 		return false
 	}
+	retired := map[string]string{}
+	for _, ev := range e.Events {
+		if ev.Kind == "retired" && ev.Note != "" {
+			retired[ev.Vehicle] = ev.ID
+		}
+	}
+	seen := map[string]bool{}
 	for _, v := range e.Cars {
+		if seen[v.ID] || v.State == "retired" && retired[v.ID] != v.Version {
+			return false
+		}
+		seen[v.ID] = true
 		if !vehicleUUID.MatchString(v.ID) || !vehicleUUID.MatchString(v.Version) || v.Owner != "" && !vehicleUUID.MatchString(v.Owner) || !validCarString(v.Player, 80) || !validCarString(v.Plate, 48) || !validCarString(v.Label, 100) || len(v.Model) > 160 || !vehicleModel.MatchString(v.Model) || !validCarState(v.State) || len(v.Dimension) > 180 || v.Located < 0 || v.Health < 0 || v.Health > 100 || v.Catalog != "" && !vehicleCatalogID.MatchString(v.Catalog) || len(v.Values) > 128 {
 			return false
 		}
@@ -154,7 +169,7 @@ func (e VehicleExchange) valid() bool {
 			return false
 		}
 		switch v.Kind {
-		case "registered", "issued", "delivered", "packed", "returned", "repair", "plate", "wreck", "missing", "changed", "recovered":
+		case "retired", "claim", "transfer", "service", "registered", "issued", "delivered", "packed", "returned", "repair", "plate", "wreck", "missing", "changed", "recovered":
 		default:
 			return false
 		}
@@ -190,18 +205,41 @@ func (s *Store) ExchangeVehicles(ctx context.Context, node string, in VehicleExc
 			return nil, err
 		}
 	}
-	for _, v := range in.Cars {
-		data, _ := json.Marshal(v)
+	// Batch the hot path. The identity (node, world, vehicle) is stable.
+	// Keep status last: MySQL evaluates single-row assignments left-to-right.
+	// A replay, even from a restored older world, cannot resurrect a tombstone.
+	if len(in.Cars) > 0 {
+		args := make([]any, 0, len(in.Cars)*15)
+		for _, v := range in.Cars {
+			data, _ := json.Marshal(v)
+			args = append(args, vehicleScope(node, in.World, v.ID), node, in.World, v.ID, v.Owner, v.Player, v.Plate, plateKey(v.Plate), v.Model, v.Label, v.State, v.Version, v.Catalog, data, now)
+		}
+		rows := strings.TrimSuffix(strings.Repeat("(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?),", len(in.Cars)), ",")
 		_, err = tx.ExecContext(ctx, `INSERT INTO vehicle_fleet(scope_id,node_id,world_id,vehicle_id,owner_id,owner_name,plate,plate_key,model,label,status,version_id,catalog_id,state_json,updated_ms)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE
- owner_id=VALUES(owner_id),owner_name=VALUES(owner_name),plate=VALUES(plate),plate_key=VALUES(plate_key),model=VALUES(model),label=VALUES(label),status=VALUES(status),version_id=VALUES(version_id),catalog_id=VALUES(catalog_id),state_json=VALUES(state_json),updated_ms=VALUES(updated_ms)`, vehicleScope(node, in.World, v.ID), node, in.World, v.ID, v.Owner, v.Player, v.Plate, plateKey(v.Plate), v.Model, v.Label, v.State, v.Version, v.Catalog, data, now)
+ VALUES `+rows+` ON DUPLICATE KEY UPDATE
+ owner_id=IF(status='retired',owner_id,VALUES(owner_id)),
+ owner_name=IF(status='retired',owner_name,VALUES(owner_name)),
+ plate=IF(status='retired',plate,VALUES(plate)),
+ plate_key=IF(status='retired',plate_key,VALUES(plate_key)),
+ model=IF(status='retired',model,VALUES(model)),
+ label=IF(status='retired',label,VALUES(label)),
+ version_id=IF(status='retired',version_id,VALUES(version_id)),
+ catalog_id=IF(status='retired',catalog_id,VALUES(catalog_id)),
+ state_json=IF(status='retired',state_json,VALUES(state_json)),
+ updated_ms=IF(status='retired',updated_ms,VALUES(updated_ms)),
+ status=IF(status='retired',status,VALUES(status))`, args...)
 		if err != nil {
 			return nil, err
 		}
 	}
-	for _, v := range in.Events {
+	if len(in.Events) > 0 {
+		args := make([]any, 0, len(in.Events)*9)
+		for _, v := range in.Events {
+			args = append(args, v.ID, vehicleScope(node, in.World, v.Vehicle), node, in.World, v.Actor, v.Kind, v.Note, v.At, now)
+		}
+		rows := strings.TrimSuffix(strings.Repeat("(?,?,?,?,?,?,'','{}','EVENT',?,?,?),", len(in.Events)), ",")
 		_, err = tx.ExecContext(ctx, `INSERT INTO vehicle_activity(request_id,scope_id,node_id,world_id,actor_id,kind,reason,payload,stage,message,created_ms,changed_ms)
- VALUES(?,?,?,?,?,?,'','{}','EVENT',?,?,?) ON DUPLICATE KEY UPDATE request_id=request_id`, v.ID, vehicleScope(node, in.World, v.Vehicle), node, in.World, v.Actor, v.Kind, v.Note, v.At, now)
+ VALUES `+rows+` ON DUPLICATE KEY UPDATE request_id=request_id`, args...)
 		if err != nil {
 			return nil, err
 		}
@@ -272,12 +310,19 @@ func scanCar(row interface{ Scan(...any) error }) (VehicleItem, error) {
 }
 
 func (s *Store) Vehicles(ctx context.Context, q, state string, offset int) ([]VehicleItem, error) {
-	if !validCarString(q, 100) || state != "" && !validCarState(state) || offset < 0 || offset > 100000 {
+	if !validCarString(q, 100) || state != "" && state != "unowned" && state != "review" && !validCarState(state) || offset < 0 || offset > 100000 {
 		return nil, ErrSocialInvalid
 	}
 	where := " WHERE 1=1 "
 	args := []any{}
-	if state != "" {
+	switch state {
+	case "":
+		where += " AND f.status<>'retired'"
+	case "unowned":
+		where += " AND f.owner_id='' AND f.status<>'retired'"
+	case "review":
+		where += " AND (f.status='missing' OR (f.owner_id='' AND f.status='unloaded'))"
+	default:
 		where += " AND f.status=?"
 		args = append(args, state)
 	}
@@ -302,6 +347,17 @@ func (s *Store) Vehicles(ctx context.Context, q, state string, offset int) ([]Ve
 	}
 	return items, rows.Err()
 }
+
+// VehicleLocation is the observed node snapshot, with no parameter catalog or activity query.
+func (s *Store) VehicleLocation(ctx context.Context, node, world, id string) (VehicleItem, error) {
+	if !vehicleUUID.MatchString(world) || !vehicleUUID.MatchString(id) {
+		return VehicleItem{}, ErrSocialInvalid
+	}
+	item, err := scanCar(s.DB.QueryRowContext(ctx, carColumns+" WHERE f.scope_id=?", vehicleScope(node, world, id)))
+	item.Values = nil
+	return item, err
+}
+
 func vehicleDefs(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, v VehicleItem) ([]VehicleControl, error) {
@@ -365,7 +421,17 @@ func (s *Store) QueueVehicle(ctx context.Context, actor, node, world, id string,
 	if !vehicleUUID.MatchString(world) || !vehicleUUID.MatchString(id) || !vehicleUUID.MatchString(cmd.ID) || !vehicleUUID.MatchString(cmd.Version) || cmd.Reason == "" || !validCarString(cmd.Reason, 300) || len(cmd.Changes) > 128 {
 		return "", ErrSocialInvalid
 	}
-	if cmd.Action != "pack" && cmd.Action != "key" && cmd.Action != "tune" || (cmd.Action == "tune") != (len(cmd.Changes) > 0) {
+	assignment := cmd.Action == "claim" || cmd.Action == "transfer"
+	disposal := cmd.Action == "dispose"
+	storedRemoval := cmd.Action == "retire_stored"
+	retirement := storedRemoval || cmd.Action == "archive" || cmd.Action == "remove" || disposal
+	if assignment != (cmd.Recipient != "") || assignment && !vehicleUUID.MatchString(cmd.Recipient) ||
+		(retirement || cmd.Action == "transfer") != (cmd.ConfirmPlate != "") ||
+		disposal != (cmd.ConfirmOwner != "") || disposal && !vehicleUUID.MatchString(cmd.ConfirmOwner) ||
+		!validCarString(cmd.ConfirmPlate, 48) || cmd.Verified != (cmd.Action == "archive" || disposal || storedRemoval) {
+		return "", ErrSocialInvalid
+	}
+	if (!assignment && !retirement && cmd.Action != "pack" && cmd.Action != "key" && cmd.Action != "tune") || (cmd.Action == "tune") != (len(cmd.Changes) > 0) {
 		return "", ErrSocialInvalid
 	}
 	scope := vehicleScope(node, world, id)
@@ -406,7 +472,23 @@ func (s *Store) QueueVehicle(ctx context.Context, actor, node, world, id string,
 	now := time.Now().UnixMilli()
 	deferPack := cmd.Action == "pack" && item.State == "unloaded"
 	ready := item.State == "parked" || item.State == "stored" && cmd.Action != "pack" || deferPack
-	if now-seen > 30000 || item.Version != cmd.Version || item.Owner == "" || !ready || cmd.Action == "key" && item.NoKey {
+	switch cmd.Action {
+	case "dispose":
+		ready = item.Owner != "" && item.Owner == cmd.ConfirmOwner && (item.State == "parked" || item.State == "stored") && item.Plate == cmd.ConfirmPlate
+	case "archive":
+		ready = item.Owner == "" && item.State == "unloaded" && item.Plate == cmd.ConfirmPlate
+	case "retire_stored":
+		ready = item.Owner == "" && item.State == "stored" && item.Plate == cmd.ConfirmPlate
+	case "remove":
+		ready = item.Owner == "" && item.State == "parked" && item.Plate == cmd.ConfirmPlate
+	case "claim":
+		ready = item.Owner == "" && item.State == "parked"
+	case "transfer":
+		ready = item.Owner != "" && item.Owner != cmd.Recipient && item.State == "parked" && item.Plate == cmd.ConfirmPlate
+	default:
+		ready = ready && item.Owner != ""
+	}
+	if now-seen > 30000 || item.Version != cmd.Version || !ready || cmd.Action == "key" && item.NoKey {
 		return "", ErrConflict
 	}
 	if cmd.Action == "tune" {

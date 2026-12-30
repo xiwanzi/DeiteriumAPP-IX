@@ -453,7 +453,7 @@ func (s *Server) backupAudits(w http.ResponseWriter, r *http.Request) {
 }
 
 func validBackupPlayerReceipt(r store.BackupPlayerReceipt) bool {
-	if !identity.ValidUUID(r.Operation) || !identity.ValidUUID(r.Player) || r.Skipped < 0 || r.Skipped > 68 || len(r.Error) > 512 {
+	if !identity.ValidUUID(r.Operation) || !identity.ValidUUID(r.Player) || r.Skipped < 0 || r.Skipped > 95 || len(r.Error) > 512 {
 		return false
 	}
 	if r.Stage == "FAILED" {

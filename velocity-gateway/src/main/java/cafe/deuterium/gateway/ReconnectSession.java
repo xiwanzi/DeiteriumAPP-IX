@@ -7,7 +7,7 @@ import java.util.Set;
 final class ReconnectSession {
     final Object connection;
     final String id=java.util.UUID.randomUUID().toString();
-    volatile long quitUntil;
+    volatile long quitUntil, nextSample;
     volatile String initial, node="", notice="", reason="lost";
     private String fallbackTarget;
     private boolean fallbackStay;

@@ -104,6 +104,8 @@ export class DeuteriumClient {
       headers["Idempotency-Key"] = idempotencyKey;
     }
     if (body !== undefined) headers["Content-Type"] = "application/json";
+    const travelImage = method === "PUT" && (path === "/api/v1/admin/travel/loading/image" || /^\/api\/v1\/admin\/travel\/(?:[a-z0-9][a-z0-9_.-]{0,47}|system\/resource)\/image\?revision=\d+$/.test(path)) && body instanceof Blob;
+    if (travelImage) headers["Content-Type"] = body.type;
     if (ysmUpload) {
       if (path !== "/api/v1/admin/ysm/models/stage" || method !== "POST" || !(body instanceof Blob)) throw new ApiError("模型上传请求不正确。");
       Object.assign(headers, {
@@ -139,7 +141,7 @@ export class DeuteriumClient {
     try {
       response = await this.fetch(path, {
         method,
-        body: ysmUpload || ysmCloudUpload ? body : body === undefined ? undefined : JSON.stringify(body),
+        body: travelImage || ysmUpload || ysmCloudUpload ? body : body === undefined ? undefined : JSON.stringify(body),
         headers,
         credentials: "same-origin",
         cache: "no-store",

@@ -19,7 +19,7 @@ record KeybindingApi(URI endpoint, String token, UUID player) {
             long revision,
             boolean full,
             boolean seeded,
-            Map<String, KeybindingProfile.Row> rows) {}
+            Map<String, KeybindingProfile.Row> rows, boolean networkEnabled) {}
 
     static KeybindingApi from(JsonObject message, UUID player) {
         if (!player.toString().equals(ChatMessage.str(message, "playerUuid")))
@@ -86,11 +86,35 @@ record KeybindingApi(URI endpoint, String token, UUID player) {
                                         || reply.rows() == null
                                         || reply.rows().size() > 2048)
                                     throw new IOException("键位响应无效");
-                                return reply;
+                                return new Reply(reply.playerUuid(),reply.revision(),reply.full(),reply.seeded(),reply.rows(),
+                                        response.headers().firstValue("X-Deuterium-Network").orElse("").equals("1"));
                             } catch (IOException e) {
                                 throw new java.util.concurrent.CompletionException(e);
                             }
                         });
+    }
+
+    // Only send the measured frame rate and a known route label. No client-supplied IP.
+    static String route(int port) {
+        return switch (port) {
+            case 25565 -> "direct";
+            case 16707 -> "suqian";
+            case 34165 -> "ningbo";
+            default -> "";
+        };
+    }
+
+    void sample(int fps, int port) {
+        var data = new JsonObject();
+        data.addProperty("fps", Math.clamp(fps, 0, 10000));
+        data.addProperty("route", route(port));
+        var request = HttpRequest.newBuilder(endpoint.resolve("/api/v1/game/network"))
+                .timeout(Duration.ofSeconds(5))
+                .header("Content-Type", "application/json")
+                .header("X-Deuterium-Player", player.toString())
+                .header("Authorization", "Bearer " + token)
+                .POST(HttpRequest.BodyPublishers.ofString(data.toString())).build();
+        ChatApi.HTTP.sendAsync(request, HttpResponse.BodyHandlers.discarding()).exceptionally(e -> null);
     }
 
     static final class Expired extends RuntimeException {}

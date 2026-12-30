@@ -32,12 +32,13 @@ const (
 )
 
 type ReservationPublic struct {
-	Phase        string          `json:"phase"`
-	Cutoff       time.Time       `json:"cutoff"`
-	FrozenAt     *time.Time      `json:"frozenAt,omitempty"`
-	Count        int             `json:"count"`
-	RulesVersion string          `json:"rulesVersion"`
-	Rules        json.RawMessage `json:"rules"`
+	officialCount int
+	Phase         string          `json:"phase"`
+	Cutoff        time.Time       `json:"cutoff"`
+	FrozenAt      *time.Time      `json:"frozenAt,omitempty"`
+	Count         int             `json:"count"`
+	RulesVersion  string          `json:"rulesVersion"`
+	Rules         json.RawMessage `json:"rules"`
 }
 type ReservationPerson struct {
 	GameID   string `json:"gameId"`
@@ -97,22 +98,23 @@ const eligibleReservation = `i.status='active' AND i.profile_uuid=p.profile_uuid
 // No eligibility/award is inferred from a browser or an in-game last-seen value.
 func (s *Store) FreezeReservations(ctx context.Context) error {
 	var due bool
-	if err := s.DB.QueryRowContext(ctx, `SELECT phase<>'frozen' AND cutoff<=UTC_TIMESTAMP(6) FROM reservation_campaign WHERE id=?`, BetaCampaign).Scan(&due); err != nil || !due {
+	if err := s.DB.QueryRowContext(ctx, `SELECT cutoff<=UTC_TIMESTAMP(6) AND NOT EXISTS(SELECT 1 FROM reservation_snapshot WHERE campaign=?) FROM reservation_campaign WHERE id=?`, BetaCampaign, BetaCampaign).Scan(&due); err != nil || !due {
 		return err
 	}
-	tx, err := s.DB.BeginTx(ctx, nil)
+	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	phase, now, until, err := lockReservation(ctx, tx)
-	if err != nil || phase == "frozen" || now.Before(until) {
+	if err != nil || now.Before(until) {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE reservation_players p JOIN identities i ON i.id=p.user_id SET p.frozen_valid=IF(`+eligibleReservation+`,1,0) WHERE p.campaign=?`, BetaCampaign); err != nil {
+	var frozen bool
+	if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM reservation_snapshot WHERE campaign=?)", BetaCampaign).Scan(&frozen); err != nil || frozen {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE reservation_campaign SET phase='frozen',frozen_at=?,frozen_count=(SELECT COUNT(*) FROM reservation_players WHERE campaign=? AND frozen_valid=TRUE) WHERE id=?`, now, BetaCampaign, BetaCampaign); err != nil {
+	if err = freezeReservationSnapshot(ctx, tx, phase, now, until); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -124,9 +126,11 @@ type reservationReader interface {
 
 func reservationPublic(ctx context.Context, q reservationReader) (v ReservationPublic, err error) {
 	var raw []byte
-	err = q.QueryRowContext(ctx, `SELECT IF(cutoff<=UTC_TIMESTAMP(6),'frozen',phase),cutoff,frozen_at,rules_version,rules_json,
- COALESCE(frozen_count,(SELECT COUNT(*) FROM reservation_players p JOIN identities i ON i.id=p.user_id WHERE p.campaign=c.id AND `+eligibleReservation+`))
- FROM reservation_campaign c WHERE c.id=?`, BetaCampaign).Scan(&v.Phase, &v.Cutoff, &v.FrozenAt, &v.RulesVersion, &raw, &v.Count)
+	err = q.QueryRowContext(ctx, `SELECT IF(x.campaign IS NOT NULL OR c.cutoff<=UTC_TIMESTAMP(6),'frozen',c.phase),COALESCE(x.cutoff,c.cutoff),c.frozen_at,COALESCE(x.rules_version,c.rules_version),COALESCE(x.rules_json,c.rules_json),
+ COALESCE(x.actual_count,c.frozen_count,(SELECT COUNT(*) FROM reservation_players p JOIN identities i ON i.id=p.user_id WHERE p.campaign=c.id AND `+eligibleReservation+`))
+ ,COALESCE(x.official_count,(SELECT COUNT(*) * 10 FROM reservation_actions a WHERE a.campaign=c.id AND a.action='boost10'))
+ FROM reservation_campaign c LEFT JOIN reservation_snapshot x ON x.campaign=c.id WHERE c.id=?`, BetaCampaign).Scan(&v.Phase, &v.Cutoff, &v.FrozenAt, &v.RulesVersion, &raw, &v.Count, &v.officialCount)
+	v.Count += v.officialCount
 	v.Rules = raw
 	return
 }
@@ -207,7 +211,7 @@ func (s *Store) ApplyReservation(ctx context.Context, actor, action string, in R
 		return res, ErrRateLimited
 	}
 	object := BetaCampaign
-	if action == "open" || action == "pause" {
+	if action == "open" || action == "pause" || action == "boost10" {
 		var ok int
 		if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM identity_permissions WHERE user_id=? AND permission='platform.admin'`, actor).Scan(&ok); err != nil {
 			return res, err
@@ -215,12 +219,18 @@ func (s *Store) ApplyReservation(ctx context.Context, actor, action string, in R
 		if ok != 1 {
 			return res, ErrUnauthorized
 		}
-		next := "open"
-		if action == "pause" {
-			next = "paused"
-		}
-		if _, err = tx.ExecContext(ctx, `UPDATE reservation_campaign SET phase=? WHERE id=?`, next, BetaCampaign); err != nil {
-			return res, err
+		if action == "boost10" {
+			if phase != "open" {
+				return res, ErrReservationClosed
+			}
+		} else {
+			next := "open"
+			if action == "pause" {
+				next = "paused"
+			}
+			if _, err = tx.ExecContext(ctx, `UPDATE reservation_campaign SET phase=? WHERE id=?`, next, BetaCampaign); err != nil {
+				return res, err
+			}
 		}
 		if _, err = tx.ExecContext(ctx, `INSERT INTO audit_events_next(actor_id,action,resource_id,created_at) VALUES(?,?,?,?)`, actor, "reservation."+action, BetaCampaign, now); err != nil {
 			return res, err

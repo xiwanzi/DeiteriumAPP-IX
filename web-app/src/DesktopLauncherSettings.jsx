@@ -21,8 +21,11 @@ import { useUnsavedChanges } from "./unsaved-changes.js";
 import "./desktop-launcher.css";
 import LauncherModPolicy from "./LauncherModPolicy.jsx";
 import LauncherApplicationRelease from "./LauncherApplicationRelease.jsx";
+import LauncherNewsComposer from "./LauncherNewsComposer.jsx";
+import { launcherDate, withLauncherNews } from "./launcher-news.js";
 
 const copy = (value) => JSON.parse(JSON.stringify(value));
+const emptyNews = { text: "", title: "", tab: "" };
 const formatDate = (value) => (value ? new Date(value).toLocaleString("zh-CN") : "尚未发布");
 
 async function sendMedia(client, file, progress) {
@@ -96,6 +99,7 @@ export default function DesktopLauncherSettings({ client }) {
   const [entryIndex, setEntryIndex] = useState(1);
   const [tab, setTab] = useState("内容与素材");
   const [newsQuery, setNewsQuery] = useState("");
+  const [composer, setComposer] = useState(emptyNews);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -104,15 +108,19 @@ export default function DesktopLauncherSettings({ client }) {
 
   const mounted = useRef(false);
   const saveRequest = useRef(null);
+  const newsRequest = useRef(null);
+  const newsEditor = useRef(null);
   const syncRequest = useRef(null);
   const modDirty = useRef(false);
   const changes = useUnsavedChanges(draft, busy);
+  useUnsavedChanges([composer.text, composer.title]);
 
   async function load(keepDraft = false) {
     try {
       const result = (await client.request("/api/v1/admin/desktop-launcher")).data;
       if (!mounted.current) return;
-      setData(result);
+      // Sync polling must not attach a newer version to a stale document.
+      setData((old) => keepDraft && old ? { ...result, settings: old.settings } : result);
       if (!keepDraft) {
         const next = copy(result.settings.draft);
         setDraft(next);
@@ -144,6 +152,7 @@ export default function DesktopLauncherSettings({ client }) {
       return next;
     });
   const entry = draft?.content?.entries?.[entryIndex];
+  const published = data?.settings.published?.content.entries.find((item) => item.key === "deuterium_ix");
   const setEntry = (patch) => mutate((next) => Object.assign(next.content.entries[entryIndex], patch));
   const moveNews = (index, delta) =>
     mutate((next) => {
@@ -154,6 +163,59 @@ export default function DesktopLauncherSettings({ client }) {
     });
   const previewURL = (path) =>
     !path ? "" : /^(https:|data:)/.test(path) ? path : `${data?.mcpatch?.assetBaseUrl || ""}${path}`;
+
+  function showNewsEditor(article) {
+    setNewsQuery("");
+    if (article) {
+      setDraft(withLauncherNews(draft, { ...article, date: launcherDate(), images: [] }));
+      setComposer(emptyNews);
+    }
+    requestAnimationFrame(() => {
+      const first = newsEditor.current?.querySelector("details");
+      if (article && first) first.open = true;
+      newsEditor.current?.scrollIntoView({ block: "start" });
+    });
+  }
+
+  async function publishNews(article) {
+    if (busy || !published || newsRequest.current?.sending) return;
+    const settings = data.settings;
+    const input = { ...article, expectedVersion: settings.version };
+    const fingerprint = JSON.stringify(input);
+    if (newsRequest.current?.fingerprint !== fingerprint)
+      newsRequest.current = { fingerprint, body: { ...input, clientRequestId: id() } };
+    const request = newsRequest.current;
+    request.sending = true;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const { data: result } = await client.request("/api/v1/admin/desktop-launcher/news", {
+        method: "POST", body: request.body,
+      });
+      if (!mounted.current) return;
+      const item = { ...article, date: result.date, images: [] };
+      const next = {
+        ...settings, version: result.version, publishedVersion: result.version,
+        publishedAt: result.publishedAt, updatedAt: result.publishedAt,
+        draft: withLauncherNews(settings.draft, item),
+        published: withLauncherNews(settings.published, item),
+      };
+      setData((old) => ({ ...old, settings: next }));
+      // Retain local, unsaved edits separately from the server's draft.
+      changes.markSaved(next.draft);
+      setDraft((old) => withLauncherNews(old, item));
+      setComposer(emptyNews);
+      newsRequest.current = null;
+      setNewsQuery("");
+      setMessage(`${article.tab}《${article.title}》已发布，玩家启动或刷新后可见。`);
+    } catch (e) {
+      if (mounted.current) setError(e.message);
+    } finally {
+      request.sending = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
 
   async function uploadFile(file, apply) {
     if (!file || busy) return;
@@ -267,7 +329,13 @@ export default function DesktopLauncherSettings({ client }) {
         title="启动器"
         subtitle="管理程序版本、游戏资源同步和启动器宣传内容。"
       >
-        <Button secondary disabled={busy} onClick={() => load(true)}>
+        <Button secondary disabled={busy} onClick={async () => {
+          if (changes.dirty && !window.confirm("刷新会放弃未保存的素材和图文修改。快速发布框中的文字会保留。继续刷新？")) return;
+          setBusy(true);
+          setError("");
+          await load();
+          if (mounted.current) setBusy(false);
+        }}>
           <RefreshCw size={15} />刷新状态
         </Button>
       </PageHead>
@@ -300,6 +368,13 @@ export default function DesktopLauncherSettings({ client }) {
         <LauncherApplicationRelease client={client} onBusyChange={setBusy} />
       ) : (
         <>
+          {tab === "内容与素材" && entry?.key === "deuterium_ix" && (
+            <LauncherNewsComposer
+              draft={entry} published={published} value={composer} change={setComposer}
+              busy={busy} onPublish={publishNews} onEdit={showNewsEditor}
+              onHistory={() => showNewsEditor(null)}
+            />
+          )}
           <div className="adm-sync-strip">
             <div className="adm-sync-meta">
               <Badge
@@ -516,7 +591,7 @@ export default function DesktopLauncherSettings({ client }) {
                           ))}
                         </div>
 
-                        <div className="panel dl-form-card">
+                        <div ref={newsEditor} className="panel dl-form-card dl-news-history">
                           <div className="dl-card-heading">
                             <h3>公告、新闻与资讯 ({(entry.news || []).length})</h3>
                             <div className="adm-compact-row-actions">
@@ -544,20 +619,13 @@ export default function DesktopLauncherSettings({ client }) {
                                 disabled={(entry.news || []).length >= 60}
                                 onClick={() => {
                                   setNewsQuery("");
-                                  setEntry({
-                                    news: [
-                                      {
-                                        title: "",
-                                        tab: entry.tabs[0],
-                                        date: new Date().toLocaleDateString("zh-CN", {
-                                          month: "2-digit",
-                                          day: "2-digit",
-                                        }),
-                                        body: "",
-                                        images: [],
-                                      },
-                                      ...(entry.news || []),
-                                    ],
+                                  setEntry({ news: [
+                                    { title: "", tab: entry.tabs[0], date: launcherDate(), body: "", images: [] },
+                                    ...(entry.news || []),
+                                  ] });
+                                  requestAnimationFrame(() => {
+                                    const first = newsEditor.current?.querySelector("details");
+                                    if (first) first.open = true;
                                   });
                                 }}
                               >

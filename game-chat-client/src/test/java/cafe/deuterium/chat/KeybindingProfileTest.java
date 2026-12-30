@@ -11,6 +11,15 @@ import java.util.*;
 
 class KeybindingProfileTest {
     @Test
+    void unknownRoutesAreNeverAssumedDirect() {
+        assertEquals("direct", KeybindingApi.route(25565));
+        assertEquals("ningbo", KeybindingApi.route(34165));
+        assertEquals("suqian", KeybindingApi.route(16707));
+        assertEquals("", KeybindingApi.route(0));
+        assertEquals("", KeybindingApi.route(25564));
+    }
+
+    @Test
     void offlineEditsPersistAndRebaseAfterInflightDelivery(@TempDir Path dir) throws Exception {
         var p = new KeybindingProfile();
         p.edit("chat", "key.keyboard.t", "key.keyboard.g");

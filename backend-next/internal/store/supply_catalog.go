@@ -204,7 +204,7 @@ func (s *Store) changeSupplyPoolTx(ctx context.Context, tx *sql.Tx, actor, id, e
 		if err := d.Validate(false); err != nil {
 			return SupplyPool{}, supplyFailure("SUPPLY_INVALID", err.Error())
 		}
-		if err := s.bindSupplyAssets(ctx, tx, actor, p.ID, d); err != nil {
+		if err := s.bindSupplyAssets(ctx, tx, actor, p.ID, d, p.Definition.Art); err != nil {
 			return SupplyPool{}, err
 		}
 		p.Definition = d
@@ -334,7 +334,7 @@ func SupplyAssetIDs(d supply.Definition) []string {
 		arts = append(arts, r.Art)
 	}
 	for _, a := range arts {
-		for _, id := range []string{a.Hero, a.Rail, a.Detail, a.Fallback} {
+		for _, id := range []string{a.Hero, a.Rail, a.TitleImage, a.Detail, a.Fallback} {
 			if id != "" && !strings.HasPrefix(id, "builtin-") && supply.EditorArtworkHash(id) == "" {
 				seen[id] = true
 			}
@@ -348,7 +348,19 @@ func SupplyAssetIDs(d supply.Definition) []string {
 	return ids
 }
 
-func (s *Store) bindSupplyAssets(ctx context.Context, tx *sql.Tx, actor, pool string, d supply.Definition) error {
+func checkPoolArtSize(next, old supply.Artwork, id string, size int64) error {
+	switch {
+	case id == next.Rail && id != old.Rail && size > supply.MaxRailBytes:
+		return supplyFailure("SUPPLY_INVALID", "侧栏封面超过 20 KiB，请重新上传并压缩")
+	case id == next.TitleImage && id != old.TitleImage && size > supply.MaxTitleBytes:
+		return supplyFailure("SUPPLY_INVALID", "标题艺术字超过 64 KiB，请重新上传并压缩")
+	case id == next.Hero && id != old.Hero && size > supply.MaxUploadBytes:
+		return supplyFailure("SUPPLY_INVALID", "首页宣传图超过 160 KiB，请重新上传并压缩")
+	}
+	return nil
+}
+
+func (s *Store) bindSupplyAssets(ctx context.Context, tx *sql.Tx, actor, pool string, d supply.Definition, old supply.Artwork) error {
 	for _, id := range d.AllArtwork() {
 		if hash := supply.EditorArtworkHash(id); hash != "" {
 			var published bool
@@ -371,8 +383,12 @@ func (s *Store) bindSupplyAssets(ctx context.Context, tx *sql.Tx, actor, pool st
 		if purpose != "SUPPLY_ART" {
 			return ErrAssetForbidden
 		}
-		if !catalogEnum(contentType, "image/png", "image/jpeg") || size < 1 || size > 8<<20 || !width.Valid || !height.Valid || width.Int64 < 1 || height.Int64 < 1 || width.Int64 > 4096 || height.Int64 > 4096 || width.Int64*height.Int64 > 8388608 {
+		if !catalogEnum(contentType, "image/png", "image/jpeg", "image/webp") || size < 1 || size > 8<<20 || !width.Valid || !height.Valid || width.Int64 < 1 || height.Int64 < 1 || width.Int64 > 4096 || height.Int64 > 4096 || width.Int64*height.Int64 > 8388608 {
 			return ErrAssetUnavailable
+		}
+		// A library selection can bypass the browser encoder. Do not block unrelated edits to legacy pools.
+		if err := checkPoolArtSize(d.Art, old, id, size); err != nil {
+			return err
 		}
 		if owner != actor {
 			var sourceType, sourceRef string

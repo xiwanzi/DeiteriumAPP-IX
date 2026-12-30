@@ -334,7 +334,7 @@ export default function SupplyPoolEditor({
                     ))}
                   </select>
                 </Field>
-                <Field label="页面主标题（≤12 字）">
+                <Field label="页面主标题（≤12 字，艺术字不可用时显示）">
                   <input
                     required
                     maxLength={12}
@@ -959,6 +959,14 @@ export default function SupplyPoolEditor({
                     onChange={(rail) => patch({ art: { ...d.art, rail } })}
                   />
                 </div>
+                <SupplyArtField
+                  client={client}
+                  role="titleImage"
+                  value={d.art.titleImage}
+                  assets={assets}
+                  onAsset={onAsset}
+                  onChange={(titleImage) => patch({ art: { ...d.art, titleImage } })}
+                />
               </section>
 
               <section className="supply-card">

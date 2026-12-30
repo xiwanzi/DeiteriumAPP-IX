@@ -31,9 +31,9 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-@Plugin(id="deuterium-gateway",name="Deuterium Gateway",version="1.1.0",authors={"Deuterium IX"},description="Unified admission and persistent last-server routing")
+@Plugin(id="deuterium-gateway",name="Deuterium Gateway",version="1.1.1",authors={"Deuterium IX"},description="Unified admission and persistent last-server routing")
 public final class DeuteriumGateway {
-    static final String VERSION="1.1.0";
+    static final String VERSION="1.1.1";
     private final ProxyServer proxy;
     private final Logger logger;
     private final Path directory;

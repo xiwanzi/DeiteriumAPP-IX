@@ -614,6 +614,18 @@
   color: #a6b0c0;
   font-size: 12.5px;
 }
+.supply-art-size {
+  display: block;
+  margin-top: 6px;
+  color: var(--adm-muted, #686e7a);
+}
+.supply-art-thumb.titleImage {
+  aspect-ratio: 4 / 1;
+  max-height: 138px;
+}
+.supply-art-field button + button {
+  margin-left: 8px;
+}
 .supply-art-thumb.detail {
   max-height: 92px;
 }
@@ -695,6 +707,18 @@
 }
 .supply-preview aside > small:last-child {
   margin-top: auto;
+}
+.supply-preview-title {
+  position: absolute;
+  top: 9.26%;
+  right: 2.865%;
+  width: 31.667%;
+  height: 14.074%;
+  object-fit: contain;
+  object-position: right center;
+}
+.supply-preview-title + .supply-preview-copy {
+  top: 24.44%;
 }
 .supply-preview-copy {
   position: absolute;

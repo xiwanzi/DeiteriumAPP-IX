@@ -19,6 +19,18 @@ type Engine struct {
 	revision int64
 }
 
+// Connection binds observations to a single authenticated login across server transfers.
+func (e *Engine) Connection(id string) (conn, name string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.current != nil && e.current.fresh(time.Now().UnixMilli()) {
+		if p := e.current.Players[id]; p != nil && (p.Phase == Online || p.Phase == Joining) {
+			return p.Conn, p.Name
+		}
+	}
+	return "", ""
+}
+
 func (e *Engine) load(ctx context.Context, db *sql.DB) error {
 	if e.current != nil {
 		return nil

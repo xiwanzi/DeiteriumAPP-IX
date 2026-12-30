@@ -16,6 +16,7 @@ import (
 func (s *Server) registerVehicles(mux *http.ServeMux) {
 	const base = "/api/v1/admin/vehicles"
 	mux.HandleFunc("GET "+base, s.vehicleAdmin)
+	mux.HandleFunc("GET "+base+"/{node}/{world}/{id}/location", s.vehicleAdmin)
 	mux.HandleFunc("GET "+base+"/{node}/{world}/{id}", s.vehicleAdmin)
 	mux.HandleFunc("POST "+base+"/{node}/{world}/{id}/operations", s.vehicleAdmin)
 	mux.HandleFunc("POST "+base+"/{node}/{world}/{id}/review/{request}", s.vehicleAdmin)
@@ -103,6 +104,15 @@ func (s *Server) vehicleAdmin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		success(w, r, map[string]string{"id": input.ID, "stage": stage})
+		return
+	}
+	if strings.HasSuffix(r.URL.Path, "/location") {
+		item, err := s.Store.VehicleLocation(ctx, node, world, id)
+		if err != nil {
+			vehicleError(w, r, err)
+			return
+		}
+		success(w, r, map[string]any{"item": item, "now": time.Now().UnixMilli()})
 		return
 	}
 	query := r.URL.Query()

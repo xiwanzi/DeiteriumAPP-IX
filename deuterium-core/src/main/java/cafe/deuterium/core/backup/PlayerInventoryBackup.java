@@ -138,7 +138,7 @@ public final class PlayerInventoryBackup implements Listener, CommandExecutor, A
 
     private void scheduleCapture(Player player, String trigger) {
         PlayerDataService sync = runtime.dataProvider();
-        if (sync == null || !ready() || !sync.inventorySnapshotReady(player)) return;
+        if (sync == null || !ready() || !sync.inventorySnapshotReady(player) || PlayerInventoryImage.isolated(player)) return;
         try {
             Capture capture = capture(player, trigger);
             files.submit(() -> persist(capture, null)).exceptionally(error -> {
@@ -151,6 +151,7 @@ public final class PlayerInventoryBackup implements Listener, CommandExecutor, A
     }
 
     private static Capture capture(Player player, String trigger) {
+        PlayerInventoryImage.requireOriginal(player);
         var at = player.getLocation();
         String location = at.getWorld().getName() + " " + at.getBlockX() + " " + at.getBlockY() + " " + at.getBlockZ();
         if (location.length() > 128) location = location.substring(0, 128);
@@ -331,6 +332,9 @@ public final class PlayerInventoryBackup implements Listener, CommandExecutor, A
                 if (!PlayerInventoryImage.unchanged(initial.slots(), current)) {
                     return receipt(operation, player, "FAILED", pre, 0, "", "玩家背包已变化，未写回。");
                 }
+                if (PlayerInventoryImage.unsafeLegacyRestore(current, historical)) {
+                    return receipt(operation, player, "FAILED", pre, 0, "", PlayerInventoryImage.LEGACY_BLOCK);
+                }
                 var plan = PlayerInventoryImage.plan(target, current, historical);
                 lease.verifyItems(plan.changed());
                 PendingProof pending = new PendingProof(operation, player, lease.sessionEpoch(), pre, plan.skipped());
@@ -362,26 +366,42 @@ public final class PlayerInventoryBackup implements Listener, CommandExecutor, A
             UUID operation = UUID.fromString(Json.string(queued, "operationId"));
             if (Files.exists(proofPath(operation), LinkOption.NOFOLLOW_LINKS)) return null;
             List<PlayerInventoryImage.Slot> historical = load(Json.string(queued, "sourceSnapshotId"), player);
-            return new Prepared() {
-                @Override public UUID operationId() { return operation; }
-                @Override public Applied apply(Player target, String syncEpoch) throws Exception {
-                    if (!player.equals(target.getUniqueId())) throw new IOException("restore target changed");
-                    Capture original = capture(target, "pre_rollback");
-                    PlayerInventoryImage.Plan plan = PlayerInventoryImage.plan(target, original.slots(), historical);
-                    String pre = persist(original, operation);
-                    PendingProof pending = new PendingProof(operation, player, syncEpoch, pre, plan.skipped());
-                    savePending(pending);
-                    PlayerInventoryImage.apply(target, plan.contents());
-                    return proof -> files.submit(() -> {
-                        sendProof(pending, proof);
-                        return null;
-                    }).exceptionally(error -> {
-                        plugin.getLogger().warning("Unable to enqueue inventory restore proof " + operation);
-                        return null;
-                    });
-                }
-            };
+            return prepareRestore(operation, player, historical);
         }));
+    }
+
+    private Prepared prepareRestore(UUID operation, UUID player, List<PlayerInventoryImage.Slot> historical) {
+        return new Prepared() {
+            @Override public UUID operationId() { return operation; }
+            @Override public Applied apply(Player target, String syncEpoch) throws Exception {
+                if (!player.equals(target.getUniqueId())) throw new IOException("restore target changed");
+                Capture original = capture(target, "pre_rollback");
+                // Never apply this rejected operation later, even if the player empties the back rows
+                // before an asynchronous failure receipt reaches Go on another node.
+                Path refused = receipts.resolve(operation + ".vault-refused");
+                if (Files.exists(refused, LinkOption.NOFOLLOW_LINKS)
+                        || PlayerInventoryImage.unsafeLegacyRestore(original.slots(), historical)) {
+                    lockArchive(() -> {
+                        if (!Files.exists(refused, LinkOption.NOFOLLOW_LINKS)) writeAtomic(refused, new byte[]{1});
+                    });
+                    JsonObject result = receipt(operation, player, "FAILED", "", 0, "", PlayerInventoryImage.LEGACY_BLOCK);
+                    runtime.outbox.enqueue("bk_" + operation, "core.player.restore_result", Json.GSON.toJson(result));
+                    return null; // Sync skips tx.save and lets the original, unchanged player finish joining.
+                }
+                PlayerInventoryImage.Plan plan = PlayerInventoryImage.plan(target, original.slots(), historical);
+                String pre = persist(original, operation);
+                PendingProof pending = new PendingProof(operation, player, syncEpoch, pre, plan.skipped());
+                savePending(pending);
+                PlayerInventoryImage.apply(target, plan.contents());
+                return proof -> files.submit(() -> {
+                    sendProof(pending, proof);
+                    return null;
+                }).exceptionally(error -> {
+                    plugin.getLogger().warning("Unable to enqueue inventory restore proof " + operation);
+                    return null;
+                });
+            }
+        };
     }
 
     private Path proofPath(UUID operation) { return receipts.resolve(operation + ".json"); }
@@ -445,9 +465,9 @@ public final class PlayerInventoryBackup implements Listener, CommandExecutor, A
 
     private static void show(Player viewer, List<PlayerInventoryImage.Slot> slots, int page) {
         ReadOnlyView holder = new ReadOnlyView(slots, page);
-        holder.inventory = Bukkit.createInventory(holder, 54, Component.text(page == 0 ? "玩家背包、装备与副手 · 只读" : "末影箱 · 只读"));
-        int start = page == 0 ? 0 : 41;
-        int end = page == 0 ? 41 : PlayerInventoryImage.SLOTS;
+        holder.inventory = Bukkit.createInventory(holder, 54, Component.text(page == 0 ? "玩家背包、装备与副手 · 只读" : "末影箱 · "+(page==1?"1–27":"28–54")+" · 只读"));
+        int start = page == 0 ? 0 : 41+(page-1)*27;
+        int end = page == 0 ? 41 : Math.min(start+27,slots.size());
         for (int i = start; i < end; i++) {
             var slot = slots.get(i);
             if (slot.external()) holder.inventory.setItem(i-start, new ItemStack(Material.BARRIER));
@@ -463,7 +483,7 @@ public final class PlayerInventoryBackup implements Listener, CommandExecutor, A
         event.setCancelled(true);
         if (event.getRawSlot() == 53 && event.getWhoClicked() instanceof Player player && player.hasPermission(PERMISSION)) {
             runtime.game.run(() -> Bukkit.getScheduler().runTask(plugin, () -> {
-                if (player.getOpenInventory().getTopInventory().getHolder() == view) show(player, view.slots, 1-view.page);
+                if (player.getOpenInventory().getTopInventory().getHolder() == view) show(player, view.slots, (view.page+1)%(view.slots.size()==PlayerInventoryImage.EXPANDED?3:2));
             }));
         }
     }

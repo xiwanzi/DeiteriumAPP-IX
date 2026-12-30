@@ -64,7 +64,7 @@ func (s *Server) registerGameTitles(mux *http.ServeMux) {
 			return
 		}
 		var in store.GameTitleAccess
-		if socialBodyV2(w, r, &in, 131072) != nil || !gameUUID.MatchString(in.PlayerUUID) || len(in.AllowedIDs) > 2048 || in.SessionEpoch == "" {
+		if socialBodyV2(w, r, &in, 131072) != nil || !gameUUID.MatchString(in.PlayerUUID) || len(in.AllowedIDs) > 2048 || in.SessionEpoch == "" || len(in.SessionEpoch) > 128 {
 			socialFailureV2(w, r, store.ErrSocialInvalid)
 			return
 		}
@@ -81,7 +81,18 @@ func (s *Server) registerGameTitles(mux *http.ServeMux) {
 			failError(w, r, store.ErrUnauthorized)
 			return
 		}
+		in.SourceNode = node.ID
+		in.StillCurrent = func() bool {
+			now, e := s.Core.Player("", in.PlayerUUID)
+			return e == nil && now.Online && now.GameID == live.GameID && now.ServerID == node.ID && now.SessionEpoch == in.SessionEpoch
+		}
 		out, err := s.Store.ReconcileGameTitle(r.Context(), live.GameID, in)
+		if err == store.ErrTitlePermissionsPending {
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Retry-After", "2")
+			failure(w, r, 409, "TITLE_PERMISSIONS_PENDING", "头衔权限仍在同步。")
+			return
+		}
 		if err != nil {
 			catalogFailV2(w, r, err)
 			return

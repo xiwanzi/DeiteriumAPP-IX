@@ -9,13 +9,14 @@ import (
 )
 
 type Artwork struct {
-	Hero     string  `json:"hero"`
-	Rail     string  `json:"rail"`
-	Detail   string  `json:"detail"`
-	Fallback string  `json:"fallback"`
-	Theme    string  `json:"theme"`
-	HeroX    float64 `json:"heroX"`
-	HeroY    float64 `json:"heroY"`
+	TitleImage string  `json:"titleImage,omitempty"`
+	Hero       string  `json:"hero"`
+	Rail       string  `json:"rail"`
+	Detail     string  `json:"detail"`
+	Fallback   string  `json:"fallback"`
+	Theme      string  `json:"theme"`
+	HeroX      float64 `json:"heroX"`
+	HeroY      float64 `json:"heroY"`
 }
 
 // Item identity and revision are frozen at publication. The client only receives display fields.
@@ -161,7 +162,7 @@ func (a Artwork) Validate(required bool) error {
 	if a.HeroX < 0 || a.HeroX > 1 || a.HeroY < 0 || a.HeroY > 1 {
 		return errors.New("图片主体位置必须在 0 到 1 之间")
 	}
-	for _, id := range []string{a.Hero, a.Rail, a.Detail, a.Fallback} {
+	for _, id := range []string{a.Hero, a.Rail, a.TitleImage, a.Detail, a.Fallback} {
 		if id != "" && !ValidID(id) {
 			return errors.New("图片必须选择已上传的素材")
 		}

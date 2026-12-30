@@ -113,6 +113,62 @@ func TestDesktopLauncherPermissionsDraftPublishAndReplay(t *testing.T) {
 	}
 }
 
+func TestDesktopLauncherQuickNews(t *testing.T) {
+	f := newSocialFixtureV2(t)
+	ctx := context.Background()
+	if err := f.store.Grant(ctx, f.users["Alice"].ID, "platform.admin"); err != nil {
+		t.Fatal(err)
+	}
+	doc := desktopDocument(t)
+	if _, err := f.store.SaveDesktopLauncher(ctx, f.users["Alice"].ID, "seed-live", 1, doc, true); err != nil {
+		t.Fatal(err)
+	}
+	doc.Content = bytes.ReplaceAll(doc.Content, []byte("完整公告保存验证"), []byte("仅限草稿"))
+	doc.Bootstrap = bytes.ReplaceAll(doc.Bootstrap, []byte(`"baseline"`), []byte(`"unreleased"`))
+	if _, err := f.store.SaveDesktopLauncher(ctx, f.users["Alice"].ID, "next-draft", 2, doc, false); err != nil {
+		t.Fatal(err)
+	}
+	const endpoint = "/api/v1/admin/desktop-launcher/news"
+	input := store.DesktopNewsInput{ClientRequestID: "post", ExpectedVersion: 3, Tab: "公告", Title: "周末活动", Body: "今晚集合\n请提前更新 🚀"}
+	f.request(t, "", "POST", endpoint, input, 401)
+	f.request(t, "Bob", "POST", endpoint, input, 403)
+	bad := input
+	bad.Tab = "未知"
+	f.request(t, "Alice", "POST", endpoint, bad, 400)
+	for range 2 {
+		result := socialDataV2(f.request(t, "Alice", "POST", endpoint, input, 200))
+		if result["version"] != float64(4) || len(result["date"].(string)) != 5 {
+			t.Fatal(result)
+		}
+	}
+	input.Title = "同一请求键的其他内容"
+	f.request(t, "Alice", "POST", endpoint, input, 409)
+	input.ClientRequestID = "outdated"
+	f.request(t, "Alice", "POST", endpoint, input, 409)
+	saved, err := f.store.DesktopLauncher(ctx)
+	if err != nil || saved.Version != 4 || saved.PublishedVersion != 4 || saved.Published == nil {
+		t.Fatal("news version mismatch", err)
+	}
+	if !bytes.Contains(saved.Draft.Bootstrap, []byte("unreleased")) || bytes.Contains(saved.Published.Bootstrap, []byte("unreleased")) ||
+		!bytes.Contains(saved.Draft.Content, []byte("仅限草稿")) || bytes.Contains(saved.Published.Content, []byte("仅限草稿")) {
+		t.Fatal("draft edits leaked or disappeared")
+	}
+	for _, content := range []json.RawMessage{saved.Draft.Content, saved.Published.Content} {
+		var page struct {
+			Entries []struct{ News []store.DesktopNewsInput }
+		}
+		if json.Unmarshal(content, &page) != nil || len(page.Entries) != 3 || len(page.Entries[0].News) != 1 ||
+			len(page.Entries[1].News) != 2 || len(page.Entries[2].News) != 1 ||
+			page.Entries[1].News[0].Title != "周末活动" || page.Entries[1].News[0].Body != input.Body {
+			t.Fatal("article placement or text changed")
+		}
+	}
+	var count int
+	if err := f.store.DB.QueryRow("SELECT COUNT(*) FROM audit_events_next WHERE action='desktop-launcher.news'").Scan(&count); err != nil || count != 1 {
+		t.Fatal("unexpected news audit count", count, err)
+	}
+}
+
 func TestDesktopLauncherWebWritesRequireCSRF(t *testing.T) {
 	f := newSocialFixtureV2(t)
 	ctx := context.Background()

@@ -33,8 +33,8 @@ class ChatMediaTest {
         assertThrows(java.io.IOException.class,()->new WebpCodec(new byte[16]));
     }
     @Test void headersAndFadeUseLatestProductRules(){
-        assertEquals("Amiya",ChatPresentation.suffix("world","Aamiya"));assertEquals("封锁区",ChatPresentation.suffix("world","LOGIN"));
-        assertEquals("残像区域",ChatPresentation.suffix("world","Odyssey"));assertEquals("科研中心",ChatPresentation.suffix("world","MEK"));
+        assertEquals("现世",ChatPresentation.suffix("world","Aamiya"));assertEquals("战区",ChatPresentation.suffix("world","LOGIN"));
+        assertEquals("高危",ChatPresentation.suffix("world","Odyssey"));assertEquals("科研",ChatPresentation.suffix("world","MEK"));
         assertEquals("附近",ChatPresentation.suffix("nearby","Mek"));assertEquals("私聊",ChatPresentation.suffix("private","Login"));assertEquals("团队",ChatPresentation.suffix("team","Amiya"));
         assertEquals(255,ChatPresentation.hudAlpha(8000));assertEquals(127,ChatPresentation.hudAlpha(9000));assertEquals(0,ChatPresentation.hudAlpha(10000));
     }

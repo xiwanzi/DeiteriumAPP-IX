@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from "react";
 import {Button,Field,PageHead,Modal,Badge} from "./components.jsx";
 import {RefreshCw,Settings2,UserPlus} from "lucide-react";
 import "./game-admission.css";
+import PlayerNetwork, {LiveNetwork} from "./PlayerNetwork.jsx";
 
 const endpoint="/api/v1/admin/game-admission";
 const names={amiya:"阿米娅",login:"战区",mek:"科研",odyssey:"Odyssey"};
@@ -25,6 +26,7 @@ function Grid({columns,children,empty}){return <div className="game-table"><tabl
 export default function GameAdmission({client}){
  const [view,setView]=useState(null),[err,error]=useState(""),[edit,editing]=useState(null),[busy,setBusy]=useState(false);
  const [query,search]=useState(""),[page,show]=useState("排队详情"),[note,feedback]=useState("");
+ const [network,inspect]=useState(null);
  const generation=useRef(0),polling=useRef(false);
  async function load(){
    if(polling.current)return;
@@ -94,12 +96,23 @@ export default function GameAdmission({client}){
     {page==="人数豁免"?<Grid columns={["游戏身份","豁免范围","有效期","原因","操作"]} empty="暂无豁免记录">{Object.entries(view.Grants).map(([id,g])=>
       <tr key={id}><td>{g.Name}<small>{id}</small></td><td>{spans(g)}</td><td>{g.Until?(g.Until<now?"已到期 · ":"")+time(g.Until):"长期有效"}</td><td>{g.Reason}</td><td><Button secondary onClick={()=>open("revoke",id)}>撤销豁免</Button></td></tr>)}</Grid>:
      page==="变更记录"?<Grid columns={["时间","变更人","操作","对象","详情"]} empty="暂无变更记录">{view.Audit?.map((e,i)=><tr key={i}><td>{time(e.At)}</td><td>{e.Actor}</td><td>{actions[e.Action]}</td><td>{e.Subject||"全服"}</td><td>{e.Reason}</td></tr>)}</Grid>:
+     page==="全部会话"?<Grid columns={["玩家","状态","所在节点","网络与帧率","最后联络","操作"]} empty={query?"未找到匹配玩家":"当前没有记录"}>{rows.map(p=>
+       <tr key={p.ID}><td><b>{p.Name}</b><small>{p.ID}</small></td>
+       <td>{p.Phase==="WAITING"&&now-p.Seen>rules.Skip*1000?"暂时失联":phases[p.Phase]}
+         {p.Phase==="WAITING"&&<small>已等待 {duration(now-p.Since)}</small>}
+         {p.Phase!=="ONLINE"&&p.OfferedAt>0&&<small>获得名额 {time(p.OfferedAt)}</small>}</td>
+       <td>{names[p.Node]||"—"}{p.Target&&<small>前往 {names[p.Target]||p.Target}</small>}</td>
+       <td><LiveNetwork sample={view.Network?.[p.ID]}/></td>
+       <td>{time(p.Seen)}{p.Phase!=="ONLINE"&&<small>有效期 {time(p.Until||p.KeepUntil)}</small>}</td>
+       <td><Button secondary onClick={()=>inspect({id:p.ID,name:p.Name})}>查看网络</Button>
+         {p.Phase==="WAITING"&&now>Math.max(p.Seen+rules.KeepQueue*1000,p.KeepUntil)&&<Button secondary onClick={()=>open("clean",p.ID)}>清理失效记录</Button>}</td></tr>)}</Grid>:
      <Grid columns={["顺位","玩家","状态","所在节点","目的地","已等待","获得名额","最后联络","有效期","操作"]} empty={query?"未找到匹配玩家":"当前没有记录"}>{rows.map(p=>
       <tr key={p.ID}><td>{page==="排队详情"?p.rank:"—"}</td><td>{p.Name}<small>{p.ID}</small></td>
       <td>{p.Phase==="WAITING"&&now-p.Seen>rules.Skip*1000?"暂时失联":phases[p.Phase]}</td><td>{names[p.Node]||"—"}</td><td>{names[p.Target]||"—"}</td>
       <td>{p.Phase==="WAITING"?duration(now-p.Since):"—"}</td><td>{time(p.OfferedAt)}</td><td>{time(p.Seen)}</td><td>{p.Phase==="ONLINE"?"—":time(p.Until||p.KeepUntil)}</td>
       <td>{p.Phase==="WAITING"&&now>Math.max(p.Seen+rules.KeepQueue*1000,p.KeepUntil)&&<Button secondary onClick={()=>open("clean",p.ID)}>清理失效记录</Button>}</td></tr>)}</Grid>}
    </>}
+   {network&&<PlayerNetwork player={network} client={client} sample={view?.Network?.[network.id]} close={()=>inspect(null)}/>}
    {edit&&<Modal wide={selected} title={selected?"容量与放行":actions[edit.Action]} close={()=>{if(!busy){editing(null);feedback("")}}}>
     <form className="ga-form" onSubmit={e=>{e.preventDefault();save()}}>
      {selected?<>

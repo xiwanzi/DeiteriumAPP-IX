@@ -86,7 +86,7 @@ func (s *Server) coreSpecial(ctx context.Context, node config.Node, c *websocket
 			ChatMode             string          `json:"chatMode"`
 			PlayerDataReady      bool            `json:"playerDataReady"`
 			BackupInventoryReady bool            `json:"backupInventoryReady"`
-		BackupOfflineReady   bool            `json:"backupOfflineReady"`
+			BackupOfflineReady   bool            `json:"backupOfflineReady"`
 			PlayerDataProvider   string          `json:"playerDataProvider"`
 			Economy              bool            `json:"economy"`
 			EconomyAuthority     bool            `json:"economyAuthority"`
@@ -153,6 +153,9 @@ func (s *Server) coreSpecial(ctx context.Context, node config.Node, c *websocket
 			s.Core.Notify(result.OperationID)
 		}
 		return true, err
+	case "reservation.arrived":
+		seq, replay, err := s.acceptReservationArrival(ctx, node, e)
+		return true, s.coreAck(ctx, c, e, seq, replay, err)
 	case "item.catalog.updated":
 		catalog, err := bridge.ValidateCatalog(node, e)
 		var seq int64

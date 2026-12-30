@@ -17,7 +17,7 @@ func officialKeyUUID(id string) bool {
 	return gameUUID.MatchString(id) && id[14] == '4' && strings.ContainsRune("89ab", rune(id[19]))
 }
 
-// The token only works here and expires with the authenticated game connection or API process.
+// Used for binding sync and optional client network observations only. Expires with the live Core session.
 func (s *Server) keySession(live store.CorePlayerIdentity) string {
 	mac := hmac.New(sha256.New, s.keySecret)
 	mac.Write([]byte("keybindings\x00" + live.PlayerUUID + "\x00" + live.ServerID + "\x00" + live.SessionEpoch))
@@ -86,6 +86,9 @@ func (s *Server) syncGameKeys(w http.ResponseWriter, r *http.Request) {
 		keyFailure(w, r, err)
 		return
 	}
+	// Authenticated client HTTPS request, never use the Core bridge's own address.
+	s.clientNetwork(r, live, 0, "")
+	w.Header().Set("X-Deuterium-Network", "1")
 	success(w, r, out)
 }
 func (s *Server) listGameKeys(w http.ResponseWriter, r *http.Request) {
