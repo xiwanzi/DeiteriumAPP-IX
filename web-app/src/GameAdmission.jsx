@@ -24,6 +24,7 @@ function Grid({columns,children,empty}){return <div className="game-table"><tabl
  {children?.length?children:<tr><td colSpan={columns.length}>{empty}</td></tr>}
  </tbody></table></div>}
 export default function GameAdmission({client}){
+ const accessModes={whitelist:"白名单审核",registered:"官网注册即可进服"};
  const [view,setView]=useState(null),[err,error]=useState(""),[edit,editing]=useState(null),[busy,setBusy]=useState(false);
  const [query,search]=useState(""),[page,show]=useState("排队详情"),[note,feedback]=useState("");
  const [network,inspect]=useState(null);
@@ -51,6 +52,7 @@ export default function GameAdmission({client}){
         if(data.Rules.Skip>=data.Rules.KeepQueue)throw Error("失联跳过时间必须短于排队断线保序时间。");
         const changes=limits.filter(([k])=>rules[k]!==data.Rules[k]).map(([k,label])=>label+" "+rules[k]+" → "+data.Rules[k]);
         for(const [k,n] of Object.entries(names))if(rules.Modes[k]!==data.Rules.Modes[k])changes.push(n+" "+modes[data.Rules.Modes[k]]);
+        if(data.Rules.AccessMode!==rules.AccessMode)changes.push("进服条件 "+accessModes[rules.AccessMode]+" → "+accessModes[data.Rules.AccessMode]);
         if(data.Rules.Paused!==rules.Paused)changes.push(data.Rules.Paused?"暂停放行":"恢复放行");
         data.Reason=changes.join("，");
         if(!changes.length)throw Error("尚未修改设置。");
@@ -85,6 +87,7 @@ export default function GameAdmission({client}){
    {view&&<>
     <div className="ga-metrics">{[["实际在线",view.Online],["普通名额",view.Used+" / "+rules.Total],["豁免在线",view.Bypass],["已放行待入服",view.Loading],["掉线保位",view.Grace],["排队人数",view.Waiting],["最久等待",waiting.length?duration(now-waiting[0].Since):"—"]].map(([k,v])=><div key={k}><span>{k}</span><strong>{v}</strong></div>)}</div>
     <div className="ga-head"><h2>节点</h2><Badge tone={view.Fresh&&!rules.Paused?"sage":"amber"}>{view.Maint?"维护保护":!view.Fresh?"网关未连接":rules.Paused?"已暂停放行":"正常放行"}</Badge>
+      <Badge tone="sage">进服条件 · {accessModes[rules.AccessMode]||"白名单审核"}</Badge>
       <span>网关心跳　{time(view.LastSync)}</span></div>
     <Grid columns={["节点","运行状态","实际在线","普通名额","跨服预占","对局保位","豁免在线","节点心跳"]}>
     {Object.entries(names).map(([id,label])=>{const n=view.Nodes[id],max=id==="login"?rules.Warzone:id==="mek"?rules.Research:0;
@@ -116,6 +119,12 @@ export default function GameAdmission({client}){
    {edit&&<Modal wide={selected} title={selected?"容量与放行":actions[edit.Action]} close={()=>{if(!busy){editing(null);feedback("")}}}>
     <form className="ga-form" onSubmit={e=>{e.preventDefault();save()}}>
      {selected?<>
+      {rules.AccessMode&&<Field label="进服条件" hint={edit.Rules.AccessMode==="registered"?"仅允许与有效官网账号匹配的正版玩家进入。白名单和历史撤销均不参与判断，独立封禁仍有效。":"仅允许持有有效白名单的正版玩家进入。官网注册不会自动获得白名单。"}>
+        <select disabled={busy} value={edit.Rules.AccessMode} onChange={e=>editing({...edit,Rules:{...edit.Rules,AccessMode:e.target.value}})}>
+          {Object.entries(accessModes).map(([key,text])=><option key={key} value={key}>{text}</option>)}
+        </select>
+      </Field>}
+      {edit.Rules.AccessMode!==rules.AccessMode&&<p role="status">保存后立即复核排队及待入服玩家，已在线玩家不受影响。白名单记录将保留。</p>}
       <label><input type="checkbox" checked={edit.Rules.Paused} onChange={e=>editing({...edit,Rules:{...edit.Rules,Paused:e.target.checked}})}/> 暂停放行新玩家，保留排队顺位</label>
       <div className="ga-fields">{limits.map(([key,label,min,max])=>
          <Field key={key} label={label+(max?"":"（秒）")} type="number" min={min} max={max||1800} required value={edit.Rules[key]||""} onChange={e=>editing({...edit,Rules:{...edit.Rules,[key]:Number(e.target.value)}})}/>)}</div>

@@ -113,11 +113,17 @@ func TestGameAdmissionConcurrentLastSeat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for i := range 100 {
+		id := fmt.Sprintf("00000000-0000-4000-8000-%012d", i)
+		if _, err := f.store.DB.Exec("INSERT INTO admission_entries(server_uuid,game_id,status,source,reason,created_at,updated_at) VALUES(?,?,'ACTIVE','MANUAL','test',NOW(),NOW())", id, fmt.Sprint(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	errs := make(chan error, 100)
 	start := make(chan struct{})
 	for i := range 100 {
 		go func() {
-			id := fmt.Sprint(i)
+			id := fmt.Sprintf("00000000-0000-4000-8000-%012d", i)
 			<-start
 			_, e := engine.Run(ctx, f.store.DB, "gateway", gamequeue.Request{Instance: "gateway", Op: "decide", ID: id, Conn: "c" + id, Watch: "w" + id}, nil, "")
 			errs <- e

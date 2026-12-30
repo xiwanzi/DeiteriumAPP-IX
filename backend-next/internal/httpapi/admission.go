@@ -375,7 +375,7 @@ func (s *Server) registerAdmission(mux *http.ServeMux) {
 			admissionFailure(w, r, err)
 			return
 		}
-		result, err := s.Store.AdmissionCheck(r.Context(), in.UUID)
+		result, err := s.gamePool.Check(r.Context(), s.Store.DB, in.UUID)
 		if err != nil {
 			admissionFailure(w, r, err)
 			return

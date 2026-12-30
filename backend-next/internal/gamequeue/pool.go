@@ -9,15 +9,17 @@ import (
 )
 
 const (
-	Home     = "amiya"
-	Arena    = "login"
-	Industry = "mek"
-	Dungeon  = "odyssey"
-	Waiting  = "WAITING"
-	Offered  = "OFFERED"
-	Joining  = "JOINING"
-	Online   = "ONLINE"
-	Grace    = "GRACE"
+	Whitelist  = "whitelist"
+	Registered = "registered"
+	Home       = "amiya"
+	Arena      = "login"
+	Industry   = "mek"
+	Dungeon    = "odyssey"
+	Waiting    = "WAITING"
+	Offered    = "OFFERED"
+	Joining    = "JOINING"
+	Online     = "ONLINE"
+	Grace      = "GRACE"
 )
 
 var Nodes = []string{Home, Arena, Industry, Dungeon}
@@ -25,6 +27,7 @@ var ErrInvalid = errors.New("invalid admission operation")
 var ErrConflict = errors.New("stale admission operation")
 
 type Rules struct {
+	AccessMode                                                   string
 	Total, Warzone, Research                                     int
 	Rate, Parallel                                               int
 	KeepQueue, Skip, Offer, Reconnect, Unknown, Transfer, Reopen int
@@ -33,9 +36,12 @@ type Rules struct {
 }
 
 func Defaults() Rules {
-	return Rules{60, 40, 10, 2, 4, 60, 15, 45, 120, 30, 20, 120, false, map[string]string{Home: "open", Arena: "open", Industry: "open", Dungeon: "open"}}
+	return Rules{Whitelist, 60, 40, 10, 2, 4, 60, 15, 45, 120, 30, 20, 120, false, map[string]string{Home: "open", Arena: "open", Industry: "open", Dungeon: "open"}}
 }
 func (r Rules) Valid() bool {
+	if r.AccessMode != Whitelist && r.AccessMode != Registered {
+		return false
+	}
 	if r.Total < 1 || r.Total > 2000 || r.Warzone < 1 || r.Warzone > 2000 || r.Research < 1 || r.Research > 2000 || r.Rate < 1 || r.Rate > 100 || r.Parallel < 1 || r.Parallel > 200 || r.Skip < 8 || r.Skip >= r.KeepQueue || r.Offer < 10 || r.Transfer < 16 || len(r.Modes) != 4 {
 		return false
 	}

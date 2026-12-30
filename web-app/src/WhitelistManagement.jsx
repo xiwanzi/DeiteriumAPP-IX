@@ -10,7 +10,7 @@ const labels = {
   PENDING: "待审核",
   APPROVED: "已通过",
   REJECTED: "未通过",
-  ACTIVE: "可进入",
+  ACTIVE: "有效",
   REVOKED: "已移除",
 };
 const sources = { APPLICATION: "申请通过", MANUAL: "管理员添加", IMPORT: "原有玩家" };
@@ -118,14 +118,14 @@ export default function WhitelistManagement({ client }) {
         ["", "全部"],
       ]
     : [
-        ["ACTIVE", "可进入"],
+        ["ACTIVE", "有效"],
         ["REVOKED", "已移除"],
         ["", "全部"],
       ];
 
   return (
     <section className="whitelist-workspace">
-      <PageHead eyebrow="ACCESS PERMITS" title="白名单管理" subtitle="审核入服申请，管理玩家的通行权限。">
+      <PageHead eyebrow="ACCESS PERMITS" title="白名单管理" subtitle="这里的名单仅在白名单模式下决定进服资格。可在「进服与排队」查看当前模式。">
         <Button secondary disabled={busy} onClick={() => load()}>
           <RefreshCw size={15} />刷新
         </Button>
@@ -146,7 +146,7 @@ export default function WhitelistManagement({ client }) {
           className={!applications && filter === "ACTIVE" ? "is-active" : ""}
           onClick={() => changeView("当前白名单")}
         >
-          <span>有通行权限</span>
+          <span>有效白名单</span>
           <strong>{summary?.active ?? "—"}</strong>
         </button>
         <button
@@ -519,9 +519,9 @@ function WhitelistEditor({ client, editor, close, onSaved }) {
       const result = await client.request(path, { method: "POST", body: request.current.body });
       const message =
         type === "add"
-          ? `已添加 ${profile.name} 的通行权限。`
+          ? `已将 ${profile.name} 加入白名单。`
           : type === "revoke"
-            ? `已移除 ${item.gameId} 的通行权限。${kick ? "在线连接的移除结果可在列表中查看。" : "再次连接时将被拒绝。"}`
+            ? `已将 ${item.gameId} 移出白名单。${kick ? "在线连接的移除结果可在列表中查看。" : "仅在白名单模式下限制再次连接。"}`
             : decision === "APPROVE"
               ? `已通过 ${item.gameId} 的申请。`
               : `已拒绝 ${item.gameId} 的申请，原因会显示在申请人的查询结果中。`;
@@ -662,7 +662,7 @@ function WhitelistEditor({ client, editor, close, onSaved }) {
                   <strong>
                     <CheckCircle2 size={16} /> 通过申请
                   </strong>
-                  <small>签发通行权限并通知 {item.qq}@qq.com</small>
+                  <small>加入白名单并通知 {item.qq}@qq.com</small>
                 </button>
                 <button
                   type="button"
@@ -742,14 +742,14 @@ function WhitelistEditor({ client, editor, close, onSaved }) {
           )}
           {type === "revoke" && (
             <>
-              <p className="muted">移除后，新连接将被拒绝。玩家账号、申请和历史操作记录会保留。</p>
+              <p className="muted">移除只影响白名单模式。官网注册模式下，有效注册账号仍可进服。玩家账号和历史记录会保留。</p>
               <label className="checkbox-row">
                 <input
                   type="checkbox"
                   checked={kick}
                   onChange={(event) => setKick(event.target.checked)}
                 />
-                同时断开该玩家当前的在线连接
+                同时断开该玩家当前的在线连接（仅白名单模式）
               </label>
             </>
           )}

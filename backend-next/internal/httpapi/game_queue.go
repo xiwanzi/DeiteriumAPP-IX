@@ -106,20 +106,9 @@ func (s *Server) gameQueue(w http.ResponseWriter, r *http.Request) {
 					invalid()
 					return
 				}
-				if q.Op == "decide" {
-					if !store.ValidAdmissionName(q.Name) || q.Watch != "" && !watchHash.MatchString(q.Watch) {
-						invalid()
-						return
-					}
-					access, err := s.Store.AdmissionCheck(r.Context(), q.ID)
-					if err != nil {
-						failError(w, r, err)
-						return
-					}
-					if !access.Allowed {
-						v2Success(w, r, gamequeue.Result{State: "REVOKED", Reason: access.Message})
-						return
-					}
+				if q.Op == "decide" && (!store.ValidAdmissionName(q.Name) || q.Watch != "" && !watchHash.MatchString(q.Watch)) {
+					invalid()
+					return
 				}
 			}
 		} else if q.Op != "pulse" && (!store.ValidAdmissionUUID(q.ID) || q.Op != "leave" && !store.ValidAdmissionUUID(q.Trip)) {

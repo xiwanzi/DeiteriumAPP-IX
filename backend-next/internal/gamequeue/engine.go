@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"strings"
 	"sync"
 	"time"
 )
@@ -107,8 +106,19 @@ func (e *Engine) Run(ctx context.Context, db *sql.DB, role string, q Request, ad
 	case "view":
 		return s.Overview(now), nil
 	case "admin":
+		previous := s.Policy.AccessMode
+		// A cached admin client may post the original rules schema.
+		if admin.Action == "rules" && admin.Rules.AccessMode == "" {
+			admin.Rules.AccessMode = previous
+		}
 		if err := s.Edit(*admin, actor, now); err != nil {
 			return nil, err
+		}
+		if previous != s.Policy.AccessMode {
+			if err := e.recheckPending(ctx, db); err != nil {
+				e.current, e.index = nil, nil
+				return nil, err
+			}
 		}
 	case "watch":
 		p := e.index[q.Watch]
@@ -128,35 +138,24 @@ func (e *Engine) Run(ctx context.Context, db *sql.DB, role string, q Request, ad
 		}
 		reply = s.Watch(q.Watch, now, true)
 	case "gateway":
-		// Re-check all pending identities before scheduling new offers. Queued
-		// users never inherit an old whitelist decision after revocation.
-		if q.Op == "sync" && len(e.index) > 0 {
-			ids := make([]any, 0, len(e.index))
-			for _, p := range e.index {
-				ids = append(ids, p.ID)
-			}
-			marks := strings.Repeat("?,", len(ids)-1) + "?"
-			rows, err := db.QueryContext(ctx, "SELECT server_uuid FROM admission_entries WHERE status='ACTIVE' AND server_uuid IN ("+marks+")", ids...)
+		// Serialize the eligibility decision with mode changes and seat allocation.
+		// Online transfers keep their existing session. First joins are rechecked.
+		player := s.Players[q.ID]
+		if q.Op == "decide" || (q.Op == "pre" && player != nil && player.Phase == Joining) {
+			access, err := check(ctx, db, s.Policy.AccessMode, q.ID)
 			if err != nil {
 				return nil, err
 			}
-			allowed := map[string]bool{}
-			for rows.Next() {
-				var id string
-				if err = rows.Scan(&id); err != nil {
-					rows.Close()
-					return nil, err
+			if !access.Allowed {
+				if q.Op == "pre" {
+					return answer("DENY"), nil
 				}
-				allowed[id] = true
+				return Result{State: "REVOKED", Reason: access.Message}, nil
 			}
-			rows.Close()
-			if err = rows.Err(); err != nil {
+		}
+		if q.Op == "sync" {
+			if err := e.recheckPending(ctx, db); err != nil {
 				return nil, err
-			}
-			for _, p := range e.index {
-				if !allowed[p.ID] {
-					delete(s.Players, p.ID)
-				}
 			}
 		}
 		reply = s.Gateway(q, now)
