@@ -299,6 +299,9 @@ func (s *Store) changeSupplyPoolTx(ctx context.Context, tx *sql.Tx, actor, id, e
 
 func validateSupplyRewards(ctx context.Context, tx *sql.Tx, poolID string, rewards []supply.Reward) error {
 	for _, r := range rewards {
+		if r.QuotaBound() {
+			continue
+		}
 		if supply.SamplePoolID(poolID) && r.ItemRef == "" {
 			continue
 		}
@@ -311,7 +314,7 @@ func validateSupplyRewards(ctx context.Context, tx *sql.Tx, poolID string, rewar
 		if err := json.Unmarshal([]byte(raw), &item); err != nil {
 			return err
 		}
-		if archived || item.PayloadSHA256 != r.PayloadSHA256 || item.InventoryDomain != r.InventoryDomain || item.MaxQuantity < 1 || item.Codec != "bukkit-bytes-v1" {
+		if archived || item.PayloadSHA256 != r.PayloadSHA256 || item.InventoryDomain != r.InventoryDomain || int64(item.MaxQuantity) < int64(r.Units()) || item.Codec != "bukkit-bytes-v1" {
 			return supplyFailure("SUPPLY_ITEM_CHANGED", "奖品版本、摘要或交付范围无效，请重新选择物品")
 		}
 		allowed := map[string]bool{}
@@ -368,7 +371,16 @@ func (s *Store) bindSupplyAssets(ctx context.Context, tx *sql.Tx, actor, pool st
 				return socialMissing(err)
 			}
 			if !published && actor != SupplyEditorActor {
-				return ErrAssetUnavailable
+				// A platform editor can retain a private picture attached to
+				// this same draft. Never reuse an unrelated private upload.
+				var current string
+				if err := tx.QueryRowContext(ctx, "SELECT draft_json FROM supply_pools WHERE id=?", pool).Scan(&current); err != nil {
+					return ErrAssetUnavailable
+				}
+				var saved supply.Definition
+				if json.Unmarshal([]byte(current), &saved) != nil || !containsDraftArt(saved, id) {
+					return ErrAssetUnavailable
+				}
 			}
 		}
 	}
@@ -401,6 +413,15 @@ func (s *Store) bindSupplyAssets(ctx context.Context, tx *sql.Tx, actor, pool st
 		}
 	}
 	return s.SetAssetBindingsV2(ctx, tx, actor, "SUPPLY_DRAFT", pool, ids)
+}
+
+func containsDraftArt(d supply.Definition, id string) bool {
+	for _, a := range d.AllArtwork() {
+		if a == id {
+			return true
+		}
+	}
+	return false
 }
 
 type SupplySettings struct {

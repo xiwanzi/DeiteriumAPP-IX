@@ -211,7 +211,7 @@ func supplyMailPayload(batch store.SupplyMail) (map[string]any, error) {
 	attachments := make([]map[string]any, 0, len(batch.Items))
 	for _, item := range batch.Items {
 		award := item.Reward
-		attachments = append(attachments, map[string]any{"itemRef": award.ItemRef, "revision": award.ItemRevision, "quantity": 1, "payloadSha256": award.PayloadSHA256})
+		attachments = append(attachments, map[string]any{"itemRef": award.ItemRef, "revision": award.ItemRevision, "quantity": award.Units(), "payloadSha256": award.PayloadSHA256})
 	}
 	snapshot := map[string]any{"schemaVersion": 1, "orderId": d.OrderID, "recipientUuid": d.PlayerUUID, "inventoryDomain": r.InventoryDomain, "allowedServerIds": batch.Servers, "attachments": attachments}
 	raw, err := json.Marshal(snapshot)
@@ -220,7 +220,7 @@ func supplyMailPayload(batch store.SupplyMail) (map[string]any, error) {
 	}
 	body := "本次抽取的奖励已送达。订单：" + d.OrderID
 	if len(batch.Items) > 1 {
-		body = fmt.Sprintf("本次抽取共获得 %d 件奖励，已合并发送至本邮件。订单：%s", len(batch.Items), d.OrderID)
+		body = fmt.Sprintf("本次抽取有 %d 组奖励通过本邮件发放。订单：%s", len(batch.Items), d.OrderID)
 	}
 	return map[string]any{"source": "deuterium-commerce", "deliveryId": batch.ID, "orderId": d.OrderID, "recipientUuid": d.PlayerUUID, "title": "武器补给奖励", "body": body, "sender": "武器补给", "snapshotJson": string(raw), "snapshotSha256": store.Digest(raw), "allowedServerIds": batch.Servers, "inventoryDomain": r.InventoryDomain}, nil
 }

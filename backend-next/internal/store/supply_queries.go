@@ -212,7 +212,7 @@ type SupplyDelivery struct {
 const supplyDeliveryColumns = "id,order_id,ordinal,player_uuid,reward_json,state,node_id,session_epoch,inventory_epoch,token,last_error,COALESCE(receipt_json,'null'),updated_at"
 
 func validSupplyDeliveryState(state string) bool {
-	return catalogEnum(state, "PENDING", "PREPARING", "ISSUING", "INVENTORY", "MAIL_PENDING", "MAIL", "REVIEW")
+	return catalogEnum(state, "PENDING", "PREPARING", "ISSUING", "INVENTORY", "MAIL_PENDING", "MAIL", "REVIEW", "QUOTA")
 }
 
 func scanSupplyDelivery(row interface{ Scan(...any) error }) (SupplyDelivery, error) {

@@ -106,7 +106,13 @@ func (s *Store) drawSupply(ctx context.Context, uuid, name string, in SupplyDraw
 		if err != nil {
 			return nil, err
 		}
-		result, err := tx.ExecContext(ctx, `INSERT INTO supply_orders(id,player_uuid,pool_id,pool_name,revision,scheme,currency,quantity,scope,rule_json,definition_json,result_json,created_at,grouped_mail) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,1)`, order.ID, uuid, in.PoolID, d.Name, revision, in.Scheme, currency, in.Quantity, scope, ruleJSON, raw, rollJSON, now)
+		// Freeze the grouping algorithm at order creation. A pre-upgrade retry must
+		// reuse its original mail ID and exact attachment snapshot.
+		mailMode := mailSingleUnits
+		if in.Quantity == 10 {
+			mailMode = mailAllUnits
+		}
+		result, err := tx.ExecContext(ctx, `INSERT INTO supply_orders(id,player_uuid,pool_id,pool_name,revision,scheme,currency,quantity,scope,rule_json,definition_json,result_json,created_at,grouped_mail) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, order.ID, uuid, in.PoolID, d.Name, revision, in.Scheme, currency, in.Quantity, scope, ruleJSON, raw, rollJSON, now, mailMode)
 		if err != nil {
 			return nil, err
 		}
@@ -139,7 +145,28 @@ func (s *Store) drawSupply(ctx context.Context, uuid, name string, in SupplyDraw
 			if e != nil {
 				return nil, e
 			}
-			if _, err = tx.ExecContext(ctx, `INSERT INTO supply_deliveries(id,order_id,ordinal,player_uuid,reward_json,state,created_at,updated_at,reveal_until) VALUES(?,?,?,?,?,?,?,?,?)`, fmt.Sprintf("%s_%02d", order.ID, i+1), order.ID, i+1, uuid, rewardJSON, initialState, now, now, revealUntil); err != nil {
+			id := fmt.Sprintf("%s_%02d", order.ID, i+1)
+			state, hold := initialState, revealUntil
+			var receipt any
+			if roll.Reward.QuotaBound() {
+				entry := "supply_" + id
+				acct, replay, e := mutateQuotaTx(ctx, tx, entry, uuid, DefaultQuotaAssetKey, roll.Reward.QuotaAmount, "SUPPLY", d.Name+" · "+roll.Reward.Name, "supply", "supply-backend")
+				if e != nil {
+					return nil, e
+				}
+				if replay {
+					return nil, ErrConflict
+				}
+				raw, e := json.Marshal(map[string]any{"entryId": entry, "assetKey": DefaultQuotaAssetKey, "delta": roll.Reward.QuotaAmount, "balanceAfter": acct.Balance})
+				if e != nil {
+					return nil, e
+				}
+				state, hold, receipt = "QUOTA", nil, raw
+			} else if mailMode == mailSingleUnits && roll.Reward.Units() > 1 {
+				// Preserve single-draw routing. Ten-roll stacks use the quantity-aware bridge.
+				state = "MAIL_PENDING"
+			}
+			if _, err = tx.ExecContext(ctx, `INSERT INTO supply_deliveries(id,order_id,ordinal,player_uuid,reward_json,state,created_at,updated_at,reveal_until,receipt_json) VALUES(?,?,?,?,?,?,?,?,?,?)`, id, order.ID, i+1, uuid, rewardJSON, state, now, now, hold, receipt); err != nil {
 				return nil, err
 			}
 		}

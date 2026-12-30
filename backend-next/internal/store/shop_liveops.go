@@ -15,7 +15,7 @@ var (
 	shopOfferIDRe        = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,47}$`)
 	shopAssetKeyRe       = regexp.MustCompile(`^[a-z0-9_]{2,64}$`)
 	shopPermNodeRe       = regexp.MustCompile(`^[a-zA-Z0-9._-]{3,160}$`)
-	shopValidTabKeys     = []string{"featured", "gem", "package", "weapon", "quota", "credit"}
+	shopValidTabKeys     = []string{"featured", "gem", "package", "weapon", "quota", "credit", "warzone"}
 	shopValidCycles      = map[string]bool{"once": true, "day": true, "week": true, "month": true, "credit": true}
 	shopValidKinds       = map[string]bool{"ITEM_TEMPLATE": true, "VIRTUAL_ASSET": true, "CURRENCY": true, "PLAYER_XP": true, "PERMISSION": true}
 	shopValidDeliveries  = map[string]bool{"INVENTORY": true, "MAIL": true}
@@ -168,6 +168,7 @@ type ShopConfig struct {
 	TeamExchange  ShopTeamExchangeConfig `json:"teamExchange"`
 	Gems          ShopGemsConfig         `json:"gems"`
 	Packages      ShopPackagesConfig     `json:"packages"`
+	Warzone       ShopWeaponConfig       `json:"warzone"`
 	WeaponShop    ShopWeaponConfig       `json:"weaponShop"`
 }
 
@@ -200,6 +201,7 @@ type ShopAuditRow struct {
 }
 
 type ShopCatalogTemplate struct {
+	ItemRef      string `json:"itemRef,omitempty"`
 	CatalogKey   string `json:"catalogKey"`
 	Kind         string `json:"kind"`
 	Name         string `json:"name"`
@@ -271,7 +273,7 @@ type ShopAdminState struct {
 }
 
 func DefaultShopOfficialCatalog() []ShopCatalogTemplate {
-	return []ShopCatalogTemplate{
+	return append([]ShopCatalogTemplate{
 		{
 			CatalogKey: "supply_ticket_limited", Kind: "VIRTUAL_ASSET", AssetKey: "supply_ticket_limited",
 			Name: "限定武器补给券", TypeLabel: "限时寻访凭证", Icon: "item-item_ticketgacha_special_single.png",
@@ -350,7 +352,7 @@ func DefaultShopOfficialCatalog() []ShopCatalogTemplate {
 			Rarity: 5, DefaultQty: 1000, DefaultPrice: 30, DeliveryMode: "MAIL",
 			Description: "兑换后直接发放 1000 信用点至玩家账户。", Flavor: "由总后勤部承兑的标准电子信用凭证。",
 		},
-	}
+	}, zoneCatalog...)
 }
 
 func NewDefaultShopConfig() ShopConfig {
@@ -363,6 +365,7 @@ func NewDefaultShopConfig() ShopConfig {
 			{Key: "weapon", Label: "武库交易所", Visible: false},
 			{Key: "quota", Label: "武库配额交易", Visible: true, HideSubTabs: true},
 			{Key: "credit", Label: "团队交易所", Visible: false, ShowClaimButton: false, ShowHelpButton: false},
+			{Key: "warzone", Label: "战区点数交易", Visible: false, HideSubTabs: true},
 		},
 		FeaturedItems: []ShopFeaturedItem{
 			{Index: 0, Key: "package.0", Label: "宏愿兵装", Visible: false, OfferID: "package.0"},
@@ -746,6 +749,9 @@ func validateShopOffers(offers []ShopOffer, defaultChannel, defaultCurrency stri
 		if o.Currency == "" {
 			o.Currency = defaultCurrency
 		}
+		if err := validateWarzoneOffer(o, defaultChannel); err != nil {
+			return nil, err
+		}
 		if o.Price < 0 || o.Price > 100_000_000 {
 			return nil, fmt.Errorf("%w: 商品 %s 价格超出范围", ErrShopInvalid, o.ID)
 		}
@@ -850,7 +856,7 @@ func NormalizeAndValidateShopConfig(cfg ShopConfig) (ShopConfig, error) {
 	def := NewDefaultShopConfig()
 	cfg.SchemaVersion = ShopSchemaVersion
 
-	// Normalize tabs preserving all 6 canonical keys in order
+	// Preserve canonical tab order.
 	tabByKey := map[string]ShopTabConfig{}
 	for _, t := range cfg.Tabs {
 		k := strings.ToLower(strings.TrimSpace(t.Key))
@@ -981,6 +987,9 @@ func NormalizeAndValidateShopConfig(cfg ShopConfig) (ShopConfig, error) {
 	m.Rules = cleanRules
 	cfg.Monthly = m
 
+	if strings.EqualFold(strings.TrimSpace(cfg.Quota.CurrencyKey), WarzonePoints) {
+		return cfg, fmt.Errorf("%w: 武库配额不能使用战区点数账户", ErrShopInvalid)
+	}
 	// Quota tab config
 	if strings.TrimSpace(cfg.Quota.CurrencyKey) == "" {
 		cfg.Quota.CurrencyKey = DefaultQuotaAssetKey
@@ -1027,6 +1036,9 @@ func NormalizeAndValidateShopConfig(cfg ShopConfig) (ShopConfig, error) {
 		return cfg, err
 	}
 	if cfg.Packages.Offers, err = validateShopOffers(cfg.Packages.Offers, "package", "credit", seen); err != nil {
+		return cfg, err
+	}
+	if cfg.Warzone.Offers, err = validateShopOffers(cfg.Warzone.Offers, "warzone", WarzonePoints, seen); err != nil {
 		return cfg, err
 	}
 	if cfg.WeaponShop.Offers, err = validateShopOffers(cfg.WeaponShop.Offers, "weapon", "credit", seen); err != nil {
@@ -1439,14 +1451,26 @@ func (s *Store) MutateQuota(ctx context.Context, entryID, playerUUID, assetKey s
 	}
 	defer tx.Rollback()
 
+	acct, replay, err := mutateQuotaTx(ctx, tx, entryID, playerUUID, assetKey, delta, source, reason, operatorID, nodeID)
+	if err != nil || replay {
+		return acct, replay, err
+	}
+	if err := tx.Commit(); err != nil {
+		return QuotaAccount{}, false, err
+	}
+	return acct, false, nil
+}
+
+// Supply calls this inside the ticket debit transaction. Only the caller commits.
+func mutateQuotaTx(ctx context.Context, tx *sql.Tx, entryID, playerUUID, assetKey string, delta int64, source, reason, operatorID, nodeID string) (QuotaAccount, bool, error) {
 	// Idempotency check
 	var existingDelta, existingAfter int64
-	var existingPlayer string
-	err = tx.QueryRowContext(ctx,
-		"SELECT player_uuid, delta, balance_after FROM liveops_quota_ledger WHERE entry_id=?",
-		entryID).Scan(&existingPlayer, &existingDelta, &existingAfter)
+	var existingPlayer, existingAsset string
+	err := tx.QueryRowContext(ctx,
+		"SELECT player_uuid, asset_key, delta, balance_after FROM liveops_quota_ledger WHERE entry_id=?",
+		entryID).Scan(&existingPlayer, &existingAsset, &existingDelta, &existingAfter)
 	if err == nil {
-		if existingPlayer != playerUUID || existingDelta != delta {
+		if existingPlayer != playerUUID || existingAsset != assetKey || existingDelta != delta {
 			return QuotaAccount{}, false, fmt.Errorf("%w: 幂等流水号冲突 (%s)", ErrShopInvalid, entryID)
 		}
 		acct, readErr := readQuotaAccountTx(ctx, tx, playerUUID, assetKey)
@@ -1497,9 +1521,6 @@ func (s *Store) MutateQuota(ctx context.Context, entryID, playerUUID, assetKey s
 		`INSERT INTO liveops_quota_ledger (entry_id, player_uuid, asset_key, delta, balance_after, source, reason, operator_id, node_id, created_at)
 		 VALUES (?,?,?,?,?,?,?,?,?,?)`,
 		entryID, playerUUID, assetKey, delta, acct.Balance, source, reason, operatorID, nodeID, now); err != nil {
-		return QuotaAccount{}, false, err
-	}
-	if err := tx.Commit(); err != nil {
 		return QuotaAccount{}, false, err
 	}
 	return acct, false, nil

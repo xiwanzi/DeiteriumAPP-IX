@@ -9,12 +9,13 @@ import (
 
 type SupplyEditorArtwork struct {
 	Width, Height, SizeBytes int
+	ContentType              string
 }
 
 func (s *Store) SupplyEditorArtworkInfo(ctx context.Context, hash string, publishedOnly bool) (SupplyEditorArtwork, error) {
 	var art SupplyEditorArtwork
-	err := s.DB.QueryRowContext(ctx, `SELECT width,height,size_bytes FROM supply_editor_artwork
-		WHERE sha256=? AND (published=TRUE OR ?=FALSE)`, hash, publishedOnly).Scan(&art.Width, &art.Height, &art.SizeBytes)
+	err := s.DB.QueryRowContext(ctx, `SELECT width,height,size_bytes,IF(SUBSTRING(picture,9,4)='WEBP','image/webp','image/png') FROM supply_editor_artwork
+		WHERE sha256=? AND (published=TRUE OR ?=FALSE)`, hash, publishedOnly).Scan(&art.Width, &art.Height, &art.SizeBytes, &art.ContentType)
 	return art, err
 }
 

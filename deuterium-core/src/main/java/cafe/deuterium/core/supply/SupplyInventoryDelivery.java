@@ -34,7 +34,7 @@ public final class SupplyInventoryDelivery {
             try (var lease = provider.get().acquire(current, domain, operation)) {
                 lease.verifyCurrent(); lease.verifyItems(List.of(item));
                 if (!inventoryEpoch.equals(lease.sessionEpoch()) || current.getScoreboardTags().contains("deuterium_pve_isolated")) return new Attempt("PENDING", "INVENTORY_NOT_TOUCHED", "", 0);
-                ItemStack[] planned = InventoryGrant.plan(current.getInventory().getStorageContents(), item, 1, current.getInventory().getMaxStackSize());
+                ItemStack[] planned = InventoryGrant.plan(current.getInventory().getStorageContents(), item, item.getAmount(), current.getInventory().getMaxStackSize());
                 lease.verifyCurrent();
                 touched = true;
                 current.getInventory().setStorageContents(planned);

@@ -10,8 +10,8 @@ func TestNewDefaultShopConfigAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("default shop config failed validation: %v", err)
 	}
-	if len(clean.Tabs) != 6 {
-		t.Fatalf("expected 6 tabs, got %d", len(clean.Tabs))
+	if len(clean.Tabs) != 7 {
+		t.Fatalf("expected 7 tabs, got %d", len(clean.Tabs))
 	}
 	// Verify default visible tabs: only featured + quota
 	visible := map[string]bool{}

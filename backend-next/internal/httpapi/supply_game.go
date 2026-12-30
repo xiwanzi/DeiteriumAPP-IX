@@ -267,6 +267,7 @@ func (s *Server) registerSupplyDeliveryBridge(mux *http.ServeMux) {
 				PlayerUUID     string `json:"playerUuid"`
 				SessionEpoch   string `json:"sessionEpoch"`
 				InventoryEpoch string `json:"inventoryEpoch"`
+				Stacks         bool   `json:"stacks,omitempty"`
 			}
 			if socialBodyV2(w, r, &in, 4096) != nil {
 				socialFailureV2(w, r, store.ErrSocialInvalid)
@@ -278,7 +279,7 @@ func (s *Server) registerSupplyDeliveryBridge(mux *http.ServeMux) {
 			}
 			var out any
 			if action == "claim" {
-				out, err = s.Store.ClaimSupplyDelivery(r.Context(), in.ID, node.ID, in.PlayerUUID, in.SessionEpoch)
+				out, err = s.Store.ClaimSupplyDeliveryForNode(r.Context(), in.ID, node.ID, in.PlayerUUID, in.SessionEpoch, in.Stacks)
 			} else {
 				err = s.Store.BeginSupplyDelivery(r.Context(), in.ID, node.ID, in.SessionEpoch, in.Token, in.InventoryEpoch)
 				out = map[string]bool{"started": err == nil}

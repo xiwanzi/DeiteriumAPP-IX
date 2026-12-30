@@ -91,6 +91,9 @@ public final class SupplyDeliveryPump implements AutoCloseable {
         var session = runtime.sessions.get(uuid); if (session == null) return;
         JsonObject claim = identity(delivery);
         claim.addProperty("sessionEpoch", session.sessionEpoch());
+        var offered = delivery.getAsJsonObject("reward");
+        if (offered != null && offered.has("quantity") && Json.integer(offered, "quantity") > 1)
+            claim.addProperty("stacks", true);
         JsonObject claimed = http.post("deliveries/claim", claim);
         if (!Json.string(claimed, "state").equals("PREPARING")) return;
         JsonObject reward = claimed.getAsJsonObject("reward");
@@ -99,7 +102,13 @@ public final class SupplyDeliveryPump implements AutoCloseable {
         String id = Json.string(claimed, "id");
         SupplyItemPreparation.Prepared prepared = main(() -> {
             runtime.sessions.require(uuid, session.sessionEpoch());
-            return preparation.prepare(id, uuid, runtime.codec.decode(version, runtime.config()));
+            var template = runtime.codec.decode(version, runtime.config());
+            long units = reward.has("quantity") ? Json.integer(reward, "quantity") : 1;
+            if (units < 1 || units > Math.min(64, version.maxQuantity())
+                    || units > template.getMaxStackSize() || units > 1 && "tacz:modern_kinetic_gun".equals(version.itemId()))
+                throw new CoreFailure("SUPPLY_ITEMS_INVALID", "补给奖励数量与模板不一致");
+            template.setAmount((int) units);
+            return preparation.prepare(id, uuid, template);
         });
         if (!prepared.ready()) {
             JsonObject result = identity(claimed); result.addProperty("state", "PREPARING");

@@ -26,6 +26,23 @@ class SupplyInventoryDeliveryTest {
         }
     }
 
+    @Test void stackIsInsertedAsOneCompleteGrantOrMailedWithoutWriting() throws Exception {
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            var f = fixture(bukkit);
+            when(f.item.getMaxStackSize()).thenReturn(64);
+            when(f.item.getAmount()).thenReturn(3);
+            assertEquals("INVENTORY", f.deliver().state());
+            verify(f.item).setAmount(3);
+            verify(f.lease).saveAndConfirm();
+            var full = fixture(bukkit);
+            when(full.item.getMaxStackSize()).thenReturn(64);
+            when(full.item.getAmount()).thenReturn(3);
+            when(full.inventory.getStorageContents()).thenReturn(new ItemStack[0]);
+            assertEquals("MAIL_PENDING", full.deliver().state());
+            verify(full.inventory, never()).setStorageContents(any());
+        }
+    }
+
     @Test void committedBackpackReportsReceiptAndDoesNotChooseMail() throws Exception {
         try (var bukkit = mockStatic(Bukkit.class)) {
             var f = fixture(bukkit); var result = f.deliver();
@@ -65,7 +82,7 @@ class SupplyInventoryDeliveryTest {
         UUID uuid=UUID.randomUUID(),operation=UUID.randomUUID();var player=mock(Player.class);var inventory=mock(PlayerInventory.class);
         when(player.getUniqueId()).thenReturn(uuid);when(player.getName()).thenReturn("Player");when(player.isOnline()).thenReturn(true);when(player.getInventory()).thenReturn(inventory);
         bukkit.when(Bukkit::isPrimaryThread).thenReturn(true);bukkit.when(()->Bukkit.getPlayer(uuid)).thenReturn(player);
-        var item=mock(ItemStack.class);when(item.getType()).thenReturn(mock(Material.class));when(item.getMaxStackSize()).thenReturn(1);when(item.clone()).thenReturn(item);
+        var item=mock(ItemStack.class);when(item.getType()).thenReturn(mock(Material.class));when(item.getMaxStackSize()).thenReturn(1);when(item.getAmount()).thenReturn(1);when(item.clone()).thenReturn(item);
         when(inventory.getStorageContents()).thenReturn(new ItemStack[]{null});when(inventory.getMaxStackSize()).thenReturn(64);
         var provider=mock(PlayerDataService.class);var lease=mock(PlayerDataService.Lease.class);when(provider.acquire(player,"survival",operation)).thenReturn(lease);
         when(lease.sessionEpoch()).thenReturn("inventory-epoch");when(lease.saveAndConfirm()).thenReturn("save-receipt");
