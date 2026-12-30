@@ -21,7 +21,17 @@ final class PlayerInventoryImage {
 
     private PlayerInventoryImage() {}
 
+    // The PVE authority owns the temporary kit until the original inventory has been put back.
+    static boolean isolated(Player player) {
+        return player.getScoreboardTags().contains("deuterium_pve_isolated");
+    }
+
+    static void requireOriginal(Player player) {
+        if (isolated(player)) throw new CoreFailure("PLAYER_DATA_UNAVAILABLE", "副本临时背包尚未还原，请稍后重试。");
+    }
+
     static List<Slot> capture(Player player) {
+        requireOriginal(player);
         if (!Bukkit.isPrimaryThread()) throw new IllegalStateException("player snapshot requires the game thread");
         List<Slot> slots = new ArrayList<>(SLOTS);
         int total = 0;
@@ -97,6 +107,7 @@ final class PlayerInventoryImage {
     }
 
     static void apply(Player player, ItemStack[] slots) {
+        requireOriginal(player);
         player.getInventory().setStorageContents(Arrays.copyOfRange(slots, 0, 36));
         player.getInventory().setArmorContents(Arrays.copyOfRange(slots, 36, 40));
         player.getInventory().setItemInOffHand(slots[40]);

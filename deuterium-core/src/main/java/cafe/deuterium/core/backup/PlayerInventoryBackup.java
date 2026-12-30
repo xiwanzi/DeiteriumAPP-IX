@@ -138,7 +138,8 @@ public final class PlayerInventoryBackup implements Listener, CommandExecutor, A
 
     private void scheduleCapture(Player player, String trigger) {
         PlayerDataService sync = runtime.dataProvider();
-        if (sync == null || !ready() || !sync.inventorySnapshotReady(player)) return;
+        if (sync == null || !ready() || !sync.inventorySnapshotReady(player)
+                || PlayerInventoryImage.isolated(player)) return;
         try {
             Capture capture = capture(player, trigger);
             files.submit(() -> persist(capture, null)).exceptionally(error -> {
@@ -151,6 +152,7 @@ public final class PlayerInventoryBackup implements Listener, CommandExecutor, A
     }
 
     private static Capture capture(Player player, String trigger) {
+        PlayerInventoryImage.requireOriginal(player);
         var at = player.getLocation();
         String location = at.getWorld().getName() + " " + at.getBlockX() + " " + at.getBlockY() + " " + at.getBlockZ();
         if (location.length() > 128) location = location.substring(0, 128);
