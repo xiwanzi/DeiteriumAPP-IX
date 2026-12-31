@@ -2,6 +2,7 @@ package cafe.deuterium.chat;
 
 import com.google.gson.*;
 import io.github.humbleui.skija.Canvas;
+import io.github.humbleui.skija.Bitmap;
 import io.github.humbleui.skija.ColorAlphaType;
 import io.github.humbleui.skija.ColorType;
 import io.github.humbleui.skija.Image;
@@ -39,15 +40,23 @@ final class ChatMediaClient {
     private static final class ImageEntry {
         Pixels pixels;
         Image skiaImage;
-        boolean busy = true, disposed;
-        String failure = "";
-        long used = System.nanoTime();
+        boolean busy, disposed;
+        final MediaRead read = new MediaRead();
+        long allocated;
     }
     private record Job(String id, Path dir, ChatApi api, long epoch, String scope, boolean importing, boolean sticker) {}
 
     ChatMediaClient(ChatClient client) { this.client = client; }
     JsonArray stickers() { return stickers; }
-    boolean ready(String id) { var e = images.get(id + ":thumb"); return e != null && e.skiaImage != null; }
+    boolean ready(String id) {
+        return images.entrySet().stream().anyMatch(e -> e.getKey().startsWith(id + ":thumb:")
+                && e.getValue().skiaImage != null);
+    }
+
+    // The server checks visibility and expiry per message, even for identical media.
+    private static String imageKey(ChatMessage message, boolean full) {
+        return ChatMessage.str(message.media, "mediaId") + (full ? ":full:" : ":thumb:") + message.id;
+    }
 
     void refreshStickers() {
         client.submit(a -> a.request("GET", "/api/v1/chat/stickers", null), r -> {
@@ -341,8 +350,7 @@ final class ChatMediaClient {
             }
             return new int[]{256, 256};
         }
-        String id = ChatMessage.str(media, "mediaId");
-        ImageEntry entry = images.get(id + (full ? ":full" : ":thumb"));
+        ImageEntry entry = images.get(imageKey(message, full));
         if (entry != null && entry.skiaImage != null && entry.skiaImage.getWidth() > 0 && entry.skiaImage.getHeight() > 0) {
             return new int[]{entry.skiaImage.getWidth(), entry.skiaImage.getHeight()};
         }
@@ -367,20 +375,25 @@ final class ChatMediaClient {
             }
             return;
         }
-        String id = ChatMessage.str(media, "mediaId");
-        String key = id + (full ? ":full" : ":thumb");
+        String key = imageKey(message, full);
         ImageEntry entry = images.get(key);
         if (entry == null) {
             entry = new ImageEntry();
             images.put(key, entry);
-            load(entry, message, full);
+            evict();
         }
-        entry.used = System.nanoTime();
-        if (entry.skiaImage != null) {
-            drawFitted(canvas, entry.skiaImage, x, y, w, h, radius, a, alignLeft);
+        if (!entry.busy && entry.skiaImage == null && entry.pixels == null && !entry.disposed
+                && entry.read.due(System.nanoTime())) load(entry, message, full);
+        Image display = entry.skiaImage;
+        if (display == null && !full) {
+            var original = images.get(imageKey(message, true));
+            if (original != null) display = original.skiaImage;
+        }
+        if (display != null) {
+            drawFitted(canvas, display, x, y, w, h, radius, a, alignLeft);
         } else {
             ChatAtomRuntime.fillRRect(canvas, x, y, w, h, radius, ((a / 5) << 24) | 0x71807C);
-            ChatAtomRuntime.get().drawTextCentered(canvas, entry.failure.isEmpty() ? "加载中…" : "图片不可用",
+            ChatAtomRuntime.get().drawTextCentered(canvas, entry.read.label(full),
                 ChatAtomRuntime.get().uiFont(), 11.5f, (a << 24) | 0xB1BDB6, x, y, w, h);
         }
     }
@@ -407,31 +420,39 @@ final class ChatMediaClient {
         }
     }
 
+    boolean retryRead(ChatMessage message) {
+        if (message.media == null) return false;
+        boolean retried = false;
+        for (boolean full : new boolean[] {true, false}) {
+            ImageEntry e = images.get(imageKey(message, full));
+            if (e != null && !e.busy && e.skiaImage == null && e.pixels == null && e.read.manual()) {
+                load(e, message, full);
+                retried = true;
+            }
+        }
+        return retried;
+    }
+
     private void load(ImageEntry entry, ChatMessage message, boolean full) {
         ChatApi api = client.api;
+        if (api == null || !api.valid()) return;
         long epoch = client.epoch;
-        if (api == null) { entry.busy = false; entry.failure = "尚未连接"; return; }
-        queue(() -> {
+        entry.busy = true;
+        entry.read.start();
+        String hash = ChatMessage.str(message.media, full ? "sha256" : "thumbnailSha256");
+        String id = ChatMessage.str(message.media, "mediaId");
+        Runnable task = () -> {
+            String stage = "download";
             try {
-                String hash = ChatMessage.str(message.media, full ? "sha256" : "thumbnailSha256");
-                ChatImageCompressor.check(hash.matches("[0-9a-f]{64}"), "图片信息无效");
-                Path file = cache(api).resolve("media").resolve(hash);
-                byte[] bytes;
-                if (Files.exists(file)) bytes = Files.readAllBytes(file);
-                else {
-                    JsonObject access = api.request("GET", "/api/v1/chat/media/files/" + ChatMessage.str(message.media, "mediaId") + "/access"
-                        + (message.id.startsWith("own_") ? "" : "?messageId=" + message.id), null).getAsJsonObject();
-                    bytes = ChatApi.download(ChatMessage.str(access, full ? "url" : "thumbnailUrl"), full ? 2 << 20 : 80 << 10);
-                    ChatImageCompressor.check(hash(bytes).equals(hash), "图片完整性校验失败");
-                    saveCache(api, hash, bytes);
-                }
-                ChatImageCompressor.check(hash(bytes).equals(hash), "本地图片不完整");
+                byte[] bytes = MediaRead.obtain(api, cache(api).resolve("media"), id, message.id, hash, full);
+                stage = "decode";
                 Pixels pixels = decode(bytes, full ? 1920 : 256);
                 if (epoch != client.epoch) return;
                 completed.add(() -> {
                     if (epoch == client.epoch && !entry.disposed) {
                         entry.pixels = pixels;
                         entry.busy = false;
+                        entry.allocated = pixels.bytes;
                         resident += pixels.bytes;
                         evict();
                         if (message.media != null && (!message.media.has("width") || !message.media.has("height")) && pixels.width > 0 && pixels.height > 0) {
@@ -441,16 +462,61 @@ final class ChatMediaClient {
                         }
                     }
                 });
-            } catch (Exception e) {
-                completed.add(() -> { if (epoch == client.epoch) { entry.failure = e.getMessage(); entry.busy = false; } });
+            } catch (Exception | LinkageError e) {
+                String failedAt = stage;
+                completed.add(() -> {
+                    if (epoch != client.epoch || entry.disposed) return;
+                    entry.busy = false;
+                    entry.read.fail(failedAt, e, System.nanoTime());
+                });
             }
-        });
+        };
+        try { worker.execute(task); }
+        catch (RejectedExecutionException e) {
+            entry.busy = false;
+            entry.read.fail("queue", e, System.nanoTime());
+        }
     }
 
     private static Pixels decode(byte[] bytes, int max) throws Exception {
+        try {
+            return decodeWebp(bytes, max);
+        } catch (IOException | LinkageError | SecurityException unavailable) {
+            // Skija is already loaded by the UI. It can decode a verified WebP even
+            // when the separate codec DLL cannot be extracted or loaded.
+            return decodeSkija(bytes, max);
+        }
+    }
+
+    private static double displayScale(int width, int height, int max) {
+        int bound = max == 1920 && height / (double) width >= 2.5 ? 8192 : max;
+        return Math.min(1, bound / (double) Math.max(width, height));
+    }
+
+    private static Pixels decodeSkija(byte[] bytes, int max) throws IOException {
+        try (Image image = Image.makeDeferredFromEncodedBytes(bytes); Bitmap bitmap = new Bitmap()) {
+            int w = image.getWidth(), h = image.getHeight();
+            int bound = max == 256 ? 320 : 8192;
+            ChatImageCompressor.check(w > 0 && h > 0 && w <= bound && h <= bound
+                    && (long)w * h <= 8_000_000, "图片显示尺寸过大");
+            double scale = displayScale(w, h, max);
+            w = Math.max(1, (int)(w*scale));
+            h = Math.max(1, (int)(h*scale));
+            var info = new ImageInfo(w, h, ColorType.RGBA_8888, ColorAlphaType.UNPREMUL);
+            ChatImageCompressor.check(bitmap.allocPixels(info), "图片解码失败");
+            try (var pixels = bitmap.peekPixels()) {
+                ChatImageCompressor.check(pixels != null && image.scalePixels(pixels, SamplingMode.LINEAR, false),
+                        "图片解码失败");
+            }
+            byte[] rgba = bitmap.readPixels(info, 4L*w, 0, 0);
+            ChatImageCompressor.check(rgba != null && rgba.length == 4*w*h, "图片内容不完整");
+            return new Pixels(w, h, rgba, rgba.length);
+        }
+    }
+
+    private static Pixels decodeWebp(byte[] bytes, int max) throws Exception {
         try (var source = new WebpCodec(bytes)) {
-            int bound = max == 1920 && source.height / (double) source.width >= 2.5 ? 8192 : max;
-            double f = Math.min(1, bound / (double) Math.max(source.width, source.height));
+            double f = displayScale(source.width, source.height, max);
             int w = Math.max(1, (int) (source.width * f)), h = Math.max(1, (int) (source.height * f));
             ChatImageCompressor.check((long) w * h <= 8_000_000, "图片显示尺寸过大");
             var first = source.next();
@@ -493,8 +559,10 @@ final class ChatMediaClient {
                 try {
                     ImageInfo info = new ImageInfo(p.width, p.height, ColorType.RGBA_8888, ColorAlphaType.UNPREMUL);
                     entry.skiaImage = Image.makeRasterFromBytes(info, p.rgba, (long) p.width * 4L);
-                } catch (Exception e) {
-                    entry.failure = "图片解码失败";
+                } catch (Exception | LinkageError e) {
+                    resident -= entry.allocated;
+                    entry.allocated = 0;
+                    entry.read.fail("decode", e, System.nanoTime());
                 }
                 entry.pixels = null;
             }
@@ -507,10 +575,9 @@ final class ChatMediaClient {
             try { e.skiaImage.close(); } catch (Exception ignored) {}
             e.skiaImage = null;
         }
-        if (e.pixels != null) {
-            resident -= e.pixels.bytes;
-            e.pixels = null;
-        }
+        resident -= e.allocated;
+        e.allocated = 0;
+        e.pixels = null;
     }
 
     private void evict() {
@@ -568,14 +635,17 @@ final class ChatMediaClient {
     }
 
     private static void saveCache(ChatApi api, String hash, byte[] bytes) throws IOException {
-        Path dir = cache(api).resolve("media");
+        writeCache(cache(api).resolve("media"), hash, bytes);
+    }
+
+    static void writeCache(Path dir, String hash, byte[] bytes) throws IOException {
         Files.createDirectories(dir);
         Path file = dir.resolve(hash);
-        if (!Files.exists(file)) {
-            Path temp = Files.createTempFile(dir, "incoming-", ".tmp");
+        Path temp = Files.createTempFile(dir, "incoming-", ".tmp");
+        try {
             Files.write(temp, bytes);
             Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
-        }
+        } finally { Files.deleteIfExists(temp); }
         try (var paths = Files.list(dir)) {
             var list = paths.filter(Files::isRegularFile).sorted(Comparator.comparingLong(p -> {
                 try { return Files.getLastModifiedTime(p).toMillis(); } catch (IOException e) { return 0; }

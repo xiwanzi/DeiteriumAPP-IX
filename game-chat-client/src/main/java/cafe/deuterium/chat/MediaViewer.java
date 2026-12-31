@@ -191,6 +191,7 @@ final class MediaViewer extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
+        if (key == GLFW.GLFW_KEY_R && ChatClient.INSTANCE.media.retryRead(message)) return true;
         if (key == GLFW.GLFW_KEY_ESCAPE) { ChatSounds.play("close"); onClose(); return true; }
         return super.keyPressed(key, scan, mods);
     }
