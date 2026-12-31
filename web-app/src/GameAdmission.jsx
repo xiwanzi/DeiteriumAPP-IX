@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from "react";
 import {Button,Field,PageHead,Modal,Badge} from "./components.jsx";
 import {RefreshCw,Settings2,UserPlus} from "lucide-react";
 import "./game-admission.css";
+import RouteMonitor from "./RouteMonitor.jsx";
 import PlayerNetwork, {LiveNetwork} from "./PlayerNetwork.jsx";
 
 const endpoint="/api/v1/admin/game-admission";
@@ -94,9 +95,10 @@ export default function GameAdmission({client}){
      return <tr key={id}><td><b>{label}</b></td><td>{rules.Modes[id]!=="open"?modes[rules.Modes[id]]:n.Status==="OPEN"?max&&n.Used>=max?"已满":"运行中":"暂不可用"}</td>
      <td>{n.Online}</td><td>{n.Used}{max?" / "+max:""}</td><td>{n.Reserved}</td><td>{n.Grace}</td><td>{n.Bypass}</td><td>{time(n.Pulse)}</td></tr>})}
     </Grid>
-    <div className="ga-head">{["排队详情","全部会话","人数豁免","变更记录"].map(p=><Button secondary={page!==p} key={p} onClick={()=>show(p)}>{p}</Button>)}
-     {page==="人数豁免"?<Button secondary onClick={()=>open("grant")}><UserPlus size={16}/>添加豁免</Button>:page!=="变更记录"&&<input aria-label="搜索玩家" placeholder="玩家名或 UUID" value={query} onChange={e=>search(e.target.value)}/>}</div>
-    {page==="人数豁免"?<Grid columns={["游戏身份","豁免范围","有效期","原因","操作"]} empty="暂无豁免记录">{Object.entries(view.Grants).map(([id,g])=>
+    <div className="ga-head">{["排队详情","全部会话","线路监控","人数豁免","变更记录"].map(p=><Button secondary={page!==p} key={p} onClick={()=>show(p)}>{p}</Button>)}
+     {page==="人数豁免"?<Button secondary onClick={()=>open("grant")}><UserPlus size={16}/>添加豁免</Button>:page!=="变更记录"&&page!=="线路监控"&&<input aria-label="搜索玩家" placeholder="玩家名或 UUID" value={query} onChange={e=>search(e.target.value)}/>}</div>
+    {page==="线路监控"?<RouteMonitor view={view} unavailable={!!err}/>:
+     page==="人数豁免"?<Grid columns={["游戏身份","豁免范围","有效期","原因","操作"]} empty="暂无豁免记录">{Object.entries(view.Grants).map(([id,g])=>
       <tr key={id}><td>{g.Name}<small>{id}</small></td><td>{spans(g)}</td><td>{g.Until?(g.Until<now?"已到期 · ":"")+time(g.Until):"长期有效"}</td><td>{g.Reason}</td><td><Button secondary onClick={()=>open("revoke",id)}>撤销豁免</Button></td></tr>)}</Grid>:
      page==="变更记录"?<Grid columns={["时间","变更人","操作","对象","详情"]} empty="暂无变更记录">{view.Audit?.map((e,i)=><tr key={i}><td>{time(e.At)}</td><td>{e.Actor}</td><td>{actions[e.Action]}</td><td>{e.Subject||"全服"}</td><td>{e.Reason}</td></tr>)}</Grid>:
      page==="全部会话"?<Grid columns={["玩家","状态","所在节点","网络与帧率","最后联络","操作"]} empty={query?"未找到匹配玩家":"当前没有记录"}>{rows.map(p=>

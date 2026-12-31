@@ -217,6 +217,15 @@ func (n *playerNetwork) decorate(v *gamequeue.Overview) {
 	}
 }
 
+// Client labels are display-only. Empty covers older clients and unmapped ports.
+func validGameRoute(route string) bool {
+	switch route {
+	case "", "direct", "suqian", "ningbo", "suqian03", "baoshan":
+		return true
+	}
+	return false
+}
+
 func (s *Server) networkSample(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	id := r.Header.Get("X-Deuterium-Player")
@@ -234,7 +243,7 @@ func (s *Server) networkSample(w http.ResponseWriter, r *http.Request) {
 		FPS   int    `json:"fps"`
 		Route string `json:"route"`
 	}
-	if socialBodyV2(w, r, &in, 128) != nil || in.FPS < 0 || in.FPS > 10000 || (in.Route != "" && in.Route != "direct" && in.Route != "suqian" && in.Route != "ningbo") {
+	if socialBodyV2(w, r, &in, 128) != nil || in.FPS < 0 || in.FPS > 10000 || !validGameRoute(in.Route) {
 		failure(w, r, 400, "NETWORK_INVALID", "网络采样无效。")
 		return
 	}

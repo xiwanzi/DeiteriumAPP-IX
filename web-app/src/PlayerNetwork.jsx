@@ -2,9 +2,9 @@ import React, {useEffect, useState} from "react";
 import {ArrowLeft, Network, RefreshCw} from "lucide-react";
 import {Button, Modal} from "./components.jsx";
 import {CopyButton} from "./AdminPrimitives.jsx";
+import {routes} from "./game-routes.mjs";
 import "./player-network.css";
 
-const routes = {direct:"直连", suqian:"宿迁 BGP", ningbo:"宁波 BGP"};
 const when = ms => new Date(ms).toLocaleString("zh-CN", {hour12:false});
 
 export function LiveNetwork({sample}) {

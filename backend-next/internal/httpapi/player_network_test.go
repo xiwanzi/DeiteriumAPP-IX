@@ -8,6 +8,19 @@ import (
 	"github.com/xiwanzi/DeuteriumAPP/backend-next/internal/gamequeue"
 )
 
+func TestGameRouteLabels(t *testing.T) {
+	for _, route := range []string{"", "direct", "suqian", "ningbo", "suqian03", "baoshan"} {
+		if !validGameRoute(route) {
+			t.Fatal(route)
+		}
+	}
+	for _, route := range []string{"Direct", "baoshan ", "custom", "127.0.0.1:44929"} {
+		if validGameRoute(route) {
+			t.Fatal(route)
+		}
+	}
+}
+
 func TestNetworkFiltering(t *testing.T) {
 	for _, ip := range []string{"", "unknown", "::1", "127.0.0.1", "::ffff:127.0.0.1", "10.0.0.1", "192.168.0.5", "100.65.0.1", "fe80::1", "fd00::1", "0.0.0.0"} {
 		if publicAddress(ip).IsValid() {
