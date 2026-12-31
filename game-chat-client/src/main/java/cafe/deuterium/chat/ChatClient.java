@@ -21,6 +21,7 @@ final class ChatClient {
     private long nextHello, nextPoll, nameCursor;
     private String worldHead = "";
     private boolean polling, loaded, namesPending = true;
+    private boolean foreground;
     private final Map<String, String> readThrough = new HashMap<>();
     long epoch;
     private Object connection;
@@ -44,8 +45,12 @@ final class ChatClient {
         }
         lateRich.removeIf(p -> p.expires() < now);
         if ((api == null || !api.valid()) && now >= nextHello) { nextHello = now + 15000; packet("hello", new JsonObject()); }
+        boolean open = mc.screen instanceof ChatScreenFull || mc.screen instanceof ChatScreen;
+        if (open && !foreground && !polling && nextPoll - now > 8000) nextPoll = now;
+        foreground = open;
         if (api != null && api.valid() && !polling && now >= nextPoll) {
-            nextPoll = now + ThreadLocalRandom.current().nextLong(7000, 9001);
+            nextPoll = now + (open ? ThreadLocalRandom.current().nextLong(7000,9001)
+                    : ThreadLocalRandom.current().nextLong(17000,22001));
             poll();
         }
     }
@@ -543,6 +548,7 @@ final class ChatClient {
         connection = null;
         polling = false;
         loaded = false;
+        foreground = false;
         nextHello = nextPoll = nameCursor = 0;
         worldHead = "";
         node = "";
