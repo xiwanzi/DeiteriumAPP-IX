@@ -24,8 +24,11 @@ server {
         limit_req zone=deuterium_android_info burst=10 nodelay;
         limit_req_status 429;
         client_max_body_size 1k;
+        set $args "";
         proxy_pass_request_body off;
         proxy_pass_request_headers off;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header Referrer-Policy;
         proxy_set_header Content-Length "";
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-Proto https;
