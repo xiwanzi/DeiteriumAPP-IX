@@ -28,17 +28,6 @@ function showDialog(dialog) {
   dialog.showModal();
   document.body.style.overflow = 'hidden';
 }
-const comingDialog = document.querySelector('#coming-dialog');
-document.querySelectorAll('[data-coming]').forEach(button => {
-  button.addEventListener('click', () => {
-    const platform = button.dataset.coming;
-    document.querySelector('#coming-platform').textContent = platform;
-    document.querySelector('#coming-description').textContent = platform === 'Android App'
-      ? 'App 下载暂未开放，敬请期待。'
-      : '网页版社区暂未开放，敬请期待。';
-    showDialog(comingDialog);
-  });
-});
 document.querySelectorAll('dialog').forEach(dialog => {
   dialog.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => dialog.close()));
   dialog.addEventListener('click', event => {
@@ -52,6 +41,27 @@ document.querySelectorAll('dialog').forEach(dialog => {
     if (target?.isConnected && target.getClientRects().length) target.focus();
   });
 });
+
+// Native links keep the verified release usable if the update service is offline.
+async function refreshAndroidRelease() {
+  const response = await fetch('/android-release.json', { credentials: 'omit' });
+  if (!response.ok) return;
+  const { data } = await response.json();
+  const apk = data?.apkUpdate;
+  if (apk?.kind !== 'APK' || apk.channel !== 'stable' || apk.packageName !== 'com.deuterium.app.uilab' ||
+      apk.versionCode !== data.latestVersionCode || apk.versionName !== data.latestVersionName ||
+      !Number.isSafeInteger(apk.versionCode) || apk.versionCode < 23100 ||
+      !/^\d+\.\d+\.\d+$/.test(apk.versionName) || !Number.isSafeInteger(apk.sizeBytes) || apk.sizeBytes <= 0) return;
+
+  const path = '/downloads/Deuterium-' + apk.versionName + '-' + apk.versionCode + '.apk';
+  const host = 'https://chat.deuteriumix.com';
+  if (![host + path, 'https://47.103.99.34' + path].includes(apk.downloadUrl)) return;
+  document.querySelectorAll('[data-apk]').forEach(link => { link.href = host + path; });
+  document.querySelectorAll('[data-release]').forEach(label => {
+    label.textContent = 'v' + apk.versionName + ' · ' + (apk.sizeBytes / 1e6).toFixed(2) + ' MB';
+  });
+}
+refreshAndroidRelease().catch(() => { /* Keep the static download links. */ });
 
 if ('IntersectionObserver' in window && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
   document.documentElement.classList.add('js-reveal');

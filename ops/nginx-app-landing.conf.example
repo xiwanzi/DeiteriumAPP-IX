@@ -1,3 +1,5 @@
+limit_req_zone $binary_remote_addr zone=deuterium_android_info:2m rate=30r/m;
+
 server {
     listen 80;
     server_name app.deuteriumix.com;
@@ -16,6 +18,21 @@ server {
     autoindex off;
     add_header X-Content-Type-Options nosniff always;
     add_header Referrer-Policy strict-origin-when-cross-origin always;
+    # Only the public stable update check. Never forward query parameters or cookies.
+    location = /android-release.json {
+        limit_except GET { deny all; }
+        limit_req zone=deuterium_android_info burst=10 nodelay;
+        limit_req_status 429;
+        client_max_body_size 1k;
+        proxy_pass_request_body off;
+        proxy_pass_request_headers off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 3s;
+        proxy_pass http://127.0.0.1:8080/api/v1/app/update-check?channel=stable&versionCode=1&packageName=com.deuterium.app.uilab;
+    }
     location ^~ /downloads/ { return 404; }
     location ~* \.apk$ { return 404; }
     location ~ /\. { deny all; }

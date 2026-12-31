@@ -212,11 +212,6 @@ h2 { font-size: clamp(36px, 4vw, 53px); font-weight: 620; letter-spacing: -1.8px
 .version-row small { display: block; font-size: 10px; color: #86977b; font-weight: 400; margin-top: 7px; }
 .download-file { width: 100%; font-size: 13px; }
 .dialog-footnote { font-size: 10px; line-height: 1.8; color: #8a957d; margin-top: 19px; }
-.coming-icon { display: grid; place-items: center; height: 76px; width: 76px; margin: 10px auto 25px; border-radius: 23px; background: #e6efdc; border: 1px solid white; color: #73935a; }
-.coming-icon svg { width: 34px; height: 34px; stroke-width: 1.3; }
-.coming-badge { display: inline-flex; gap: 8px; align-items: center; font-size: 12px; background: #eaf0e2; color: #869779; border-radius: 30px; padding: 9px 15px; margin-bottom: 28px; }
-.coming-badge > span { width: 5px; height: 5px; background: #88a171; border-radius: 50%; }
-.coming-dialog .button { width: 100%; min-height: 48px; font-size: 13px; }
 .reveal { opacity: 1; transform: none; }
 .js-reveal .reveal { opacity: 0; transform: translateY(20px); transition: opacity .65s var(--ease), transform .65s var(--ease); }
 .js-reveal .reveal.visible { opacity: 1; transform: none; }

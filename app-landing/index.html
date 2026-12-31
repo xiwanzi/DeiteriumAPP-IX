@@ -11,8 +11,8 @@
   <link rel="stylesheet" href="editorial.css">
   <link rel="stylesheet" href="rich.css">
   <link rel="stylesheet" href="provided-assets.css">
-  <link rel="stylesheet" href="refinement.css">
-  <script src="app.js" defer></script>
+  <link rel="stylesheet" href="refinement.css?v=231">
+  <script src="app.js?v=231" defer></script>
   <script src="rich.js" defer></script>
 </head>
 <body>
@@ -33,7 +33,7 @@
     <nav class="nav-shell" aria-label="主导航">
       <a class="brand" href="#top" aria-label="Deuterium 首页"><img src="assets/app-icon-default-v208.svg" style="border-radius:22%" width="31" height="31" alt=""><span>Deuterium</span></a>
       <div class="nav-links"><a href="#experience">概览</a><a href="#market">商城与市场</a><a href="#connection">消息</a><a href="#wallet">钱包</a></div>
-      <div class="nav-actions"><button class="nav-web" data-coming="网页版社区">网页版社区 <svg><use href="#i-arrow"/></svg></button><button class="button button-small" data-coming="Android App">下载 App</button></div>
+      <div class="nav-actions"><a class="nav-web" href="https://chat.deuteriumix.com/">网页版社区 <svg><use href="#i-arrow"/></svg></a><a class="button button-small" data-apk href="https://chat.deuteriumix.com/downloads/Deuterium-2.0.31-23100.apk" download>下载 App</a></div>
     </nav>
   </header>
 
@@ -47,10 +47,10 @@
           <h1 id="hero-title">喜欢的世界，<br>一直在身边。</h1>
           <p class="hero-description">好物、朋友，还有新鲜事。<br>一个 App，连接你在 Deuterium 的日常。</p>
           <div class="hero-actions">
-            <button class="button button-primary" data-coming="Android App"><svg><use href="#i-download"/></svg>下载 App</button>
-            <button class="button button-web" data-coming="网页版社区">网页版社区<svg><use href="#i-arrow"/></svg></button>
+            <a class="button button-primary" data-apk href="https://chat.deuteriumix.com/downloads/Deuterium-2.0.31-23100.apk" download><svg><use href="#i-download"/></svg>下载 App</a>
+            <a class="button button-web" href="https://chat.deuteriumix.com/">网页版社区<svg><use href="#i-arrow"/></svg></a>
           </div>
-          <p class="availability">Android App 与网页版社区<span>·</span>敬请期待</p>
+          <p class="availability">Android 8.0 及以上<span>·</span><b data-release>v2.0.31 · 9.17 MB</b></p>
         </div>
         <figure class="device-stage" aria-label="Deuterium App 实际界面预览">
           <div class="device device-center provided-phone"><div class="device-screen"><img id="hero-screen" src="assets/provided-store-v2.png" alt="商城首页 · 用户提供带壳截图" width="1291" height="2751"></div></div>
@@ -122,17 +122,41 @@
 
     <section class="rich-section section-shell" id="gallery" aria-labelledby="gallery-title"><div class="rich-heading reveal"><p class="section-kicker">来自你们的真实瞬间</p><h2 id="gallery-title">世界之所以精彩，<br>因为有你们在。</h2><p>街角的花、一起看过的风景、并肩留下的合影。<br>这些真实的日常，就是 Deuterium 的样子。</p></div><div class="world-gallery reveal"><div class="gallery-photo"><img id="gallery-image" src="assets/friends-group.png" alt="玩家们在建筑前合影" loading="lazy" width="3840" height="2160"><button class="gallery-expand" data-gallery-expand aria-label="查看当前实景大图">↗</button></div><div class="gallery-bottom"><div><small id="gallery-counter" aria-live="polite">01 / 04</small><h3 id="gallery-caption">热闹，是大家一起创造的。</h3></div><div class="gallery-arrows"><button id="gallery-prev" aria-label="上一张实景"><svg><use href="#i-arrow"/></svg></button><button id="gallery-next" aria-label="下一张实景"><svg><use href="#i-arrow"/></svg></button></div></div></div></section>
 
-    <section class="rich-section section-shell" id="access" aria-labelledby="access-title"><div class="rich-heading reveal"><p class="section-kicker">选择你的入口</p><h2 id="access-title">随时打开，<br>以你习惯的方式。</h2></div><div class="access-grid"><article class="access-card reveal"><img src="assets/app-icon-default-v208.svg" style="border-radius:22%" width="59" height="59" alt=""><span class="access-status">敬请期待</span><h3>Android App</h3><p>把玩家生活带在身边。<br>Android 8.0 及以上。</p><button class="button button-dark" data-coming="Android App">敬请期待 <svg><use href="#i-download"/></svg></button></article><article class="access-card reveal"><svg class="access-icon"><use href="#i-globe"/></svg><span class="access-status">敬请期待</span><h3>网页版社区</h3><p>在浏览器里，<br>继续连接你的世界。</p><button class="access-soon" data-coming="网页版社区">了解开放状态 ↗</button></article></div></section>
+    <section class="rich-section section-shell" id="access" aria-labelledby="access-title">
+      <div class="rich-heading reveal"><p class="section-kicker">选择你的入口</p><h2 id="access-title">随时打开，<br>以你习惯的方式。</h2></div>
+      <div class="access-grid">
+        <article class="access-card available reveal">
+          <img src="assets/app-icon-default-v208.svg" style="border-radius:22%" width="59" height="59" alt="">
+          <span class="access-status" data-release>v2.0.31 · 9.17 MB</span>
+          <h3>Android App</h3>
+          <p>把玩家生活带在身边。<br>适用于 Android 8.0 及以上版本。</p>
+          <a class="button button-dark" data-apk href="https://chat.deuteriumix.com/downloads/Deuterium-2.0.31-23100.apk" download><svg><use href="#i-download"/></svg>下载 App</a>
+        </article>
+        <article class="access-card available reveal">
+          <svg class="access-icon"><use href="#i-globe"/></svg>
+          <span class="access-status">无需安装</span>
+          <h3>网页版社区</h3>
+          <p>用手机或电脑打开浏览器，<br>逛商城、看消息，和朋友保持联系。</p>
+          <a class="button button-dark" href="https://chat.deuteriumix.com/">进入网页版 <svg><use href="#i-arrow"/></svg></a>
+        </article>
+      </div>
+    </section>
 
-    <section class="faq-section section-shell" id="faq" aria-labelledby="faq-title"><div class="faq-title"><p class="section-kicker">开始之前</p><h2 id="faq-title">你可能想知道。</h2></div><div class="faq-list"><details><summary>现在可以下载体验吗？<span>+</span></summary><p>App 下载暂未开放，敬请期待。开放后会在这里提供下载入口。</p></details><details><summary>网页版社区在哪里？<span>+</span></summary><p>网页版社区暂未开放入口，敬请期待。</p></details><details><summary>玩家市场支持哪些交易？<span>+</span></summary><p>玩家市场涵盖建材、装备、补给和建筑服务，支持发布、库存与图片管理，并展示交付、验收、退款和通知流程。建筑服务可以填写项目、地点和约定工期。</p></details><details><summary>网页上的截图来自哪里？<span>+</span></summary><p>App 截图展示实际界面，场景照片和玩家合影来自社区的真实游戏截图。</p></details></div></section>
+    <section class="faq-section section-shell" id="faq" aria-labelledby="faq-title">
+      <div class="faq-title"><p class="section-kicker">开始之前</p><h2 id="faq-title">你可能想知道。</h2></div>
+      <div class="faq-list">
+        <details><summary>如何安装 Android App？<span>+</span></summary><p>在 Android 8.0 及以上设备上<a data-apk href="https://chat.deuteriumix.com/downloads/Deuterium-2.0.31-23100.apk" download>下载 APK 安装包</a>，下载完成后打开文件，按系统提示安装。若提示下载频繁，请稍后重试。</p></details>
+        <details><summary>如何使用网页版社区？<span>+</span></summary><p>从手机或电脑浏览器<a href="https://chat.deuteriumix.com/">进入网页版社区</a>，使用你的 Deuterium 账号登录即可。iPhone 和 iPad 也可以使用网页版。</p></details>
+        <details><summary>玩家市场支持哪些交易？<span>+</span></summary><p>玩家市场涵盖建材、装备、补给和建筑服务，支持发布、库存与图片管理，并展示交付、验收、退款和通知流程。建筑服务可以填写项目、地点和约定工期。</p></details>
+        <details><summary>网页上的截图来自哪里？<span>+</span></summary><p>App 截图展示实际界面，场景照片和玩家合影来自社区的真实游戏截图。</p></details>
+      </div>
+    </section>
     <section class="download-section" id="download">
-      <div class="download-content reveal"><img class="download-brand" src="assets/app-icon-default-v208.svg" style="border-radius:22%" alt="Deuterium App 图标" width="74" height="74"><p class="section-kicker">让热爱，随时相连。</p><h2>你的世界。<br>现在，随身携带。</h2><div class="download-actions"><button class="button button-primary" data-coming="Android App"><svg><use href="#i-download"/></svg>下载 App</button><button class="button button-light" data-coming="网页版社区">网页版社区 <svg><use href="#i-arrow"/></svg></button></div><p class="download-note">Android App 与网页版社区暂未开放，敬请期待。</p></div>
+      <div class="download-content reveal"><img class="download-brand" src="assets/app-icon-default-v208.svg" style="border-radius:22%" alt="Deuterium App 图标" width="74" height="74"><p class="section-kicker">让热爱，随时相连。</p><h2>你的世界。<br>现在，随身携带。</h2><div class="download-actions"><a class="button button-primary" data-apk href="https://chat.deuteriumix.com/downloads/Deuterium-2.0.31-23100.apk" download><svg><use href="#i-download"/></svg>下载 App</a><a class="button button-light" href="https://chat.deuteriumix.com/">网页版社区 <svg><use href="#i-arrow"/></svg></a></div><p class="download-note">Android 8.0 及以上 · 网页版无需安装</p></div>
     </section>
   </main>
 
-  <footer class="rich-footer"><div class="footer-grid section-shell"><div class="footer-brand"><a class="brand" href="#top"><img src="assets/app-icon-default-v208.svg" style="border-radius:22%" width="38" height="38" alt="Deuterium App 图标"><span>Deuterium</span></a><p>属于玩家的，另一个日常。<br>让喜欢的世界，一直在身边。</p></div><nav class="footer-column" aria-label="探索服务"><h3>探索服务</h3><a href="#market">商城与玩家市场</a><a href="#connection">消息与朋友</a><a href="#wallet">钱包与转账</a><a href="#transactions">交易全流程</a><a href="#events">活动与社区</a></nav><nav class="footer-column" aria-label="体验入口"><h3>体验入口</h3><button data-coming="Android App">Android App · 敬请期待</button><button data-coming="网页版社区">网页版社区 · 敬请期待</button></nav><nav class="footer-column" aria-label="了解更多"><h3>了解更多</h3><a href="#profile">玩家资料</a><a href="#gallery">真实瞬间</a><a href="#faq">常见问题</a></nav></div><div class="section-shell"><div class="rich-footer-bottom"><span>© 2026 Deuterium</span><span>玩家场景来自社区截图。</span><a href="#top">回到顶部 ↑</a></div></div></footer>
-
-  <dialog id="coming-dialog" class="app-dialog coming-dialog" aria-labelledby="coming-title"><button class="dialog-close" aria-label="关闭提示" data-close><svg><use href="#i-close"/></svg></button><div class="coming-icon"><svg><use href="#i-globe"/></svg></div><p class="section-kicker" id="coming-platform">网页版社区</p><h2 id="coming-title">好体验，正在路上。</h2><p class="dialog-description" id="coming-description">未来，在浏览器里也能连接你的世界。</p><span class="coming-badge"><span></span>敬请期待</span><button class="button button-dark" data-close>知道了</button></dialog>
+  <footer class="rich-footer"><div class="footer-grid section-shell"><div class="footer-brand"><a class="brand" href="#top"><img src="assets/app-icon-default-v208.svg" style="border-radius:22%" width="38" height="38" alt="Deuterium App 图标"><span>Deuterium</span></a><p>属于玩家的，另一个日常。<br>让喜欢的世界，一直在身边。</p></div><nav class="footer-column" aria-label="探索服务"><h3>探索服务</h3><a href="#market">商城与玩家市场</a><a href="#connection">消息与朋友</a><a href="#wallet">钱包与转账</a><a href="#transactions">交易全流程</a><a href="#events">活动与社区</a></nav><nav class="footer-column" aria-label="体验入口"><h3>体验入口</h3><a data-apk href="https://chat.deuteriumix.com/downloads/Deuterium-2.0.31-23100.apk" download>下载 Android App</a><a href="https://chat.deuteriumix.com/">网页版社区</a></nav><nav class="footer-column" aria-label="了解更多"><h3>了解更多</h3><a href="#profile">玩家资料</a><a href="#gallery">真实瞬间</a><a href="#faq">常见问题</a></nav></div><div class="section-shell"><div class="rich-footer-bottom"><span>© 2026 Deuterium</span><span>玩家场景来自社区截图。</span><a href="#top">回到顶部 ↑</a></div></div></footer>
 
   <dialog id="media-dialog" class="app-dialog media-dialog" aria-labelledby="media-title"><button class="dialog-close" aria-label="关闭图片预览" data-close><svg><use href="#i-close"/></svg></button><h2 id="media-title">App 界面预览</h2><img id="media-image" src="assets/provided-commission.png" alt="App 界面预览"><p>Deuterium · 界面与实景预览</p></dialog>
 

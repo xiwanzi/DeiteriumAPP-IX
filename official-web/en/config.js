@@ -1,8 +1,8 @@
-// 官网入口配置。未开放的入口留空；图文馆、社区及随身 APP 统一提示“暂未开放”。
+// 官网入口配置。未开放的入口留空。
 window.SITE_CONFIG = {
   wikiUrl: '',
-  communityUrl: '',
-  appUrl: '',
+  communityUrl: 'https://chat.deuteriumix.com/',
+  appUrl: 'https://app.deuteriumix.com/',
   qqUrl: 'https://qm.qq.com/q/KXEjTov8cc',
   minecraftPurchaseUrl: 'https://www.minecraft.net/zh-hans/store/minecraft-java-bedrock-edition-pc',
   // 后续填写准入申请页和工单页；首页与 FAQ 共用这些入口。

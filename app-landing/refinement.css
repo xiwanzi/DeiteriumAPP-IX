@@ -120,13 +120,14 @@ main>section:not(.hero){color:var(--ink-primary)}
 .access-status{color:#7b90aa;background:white;border:1px solid #e3ecf8}
 .access-card.available .access-status{color:#227ade;background:#eaf4ff;border-color:#deecff}
 .access-card>p{color:#7a8ba2;font-size:14px}.access-icon{color:#7594ba}
-.access-card>.button{background:var(--app-blue);color:white;border-radius:14px}.access-soon{color:#618bbd;border-color:#d7e6f9}
+.access-card>.button{background:var(--app-blue);color:white;border-radius:14px}
+.availability [data-release]{font-weight:inherit}.faq-list a{color:#075ebf;text-decoration:underline;text-underline-offset:3px}
 .faq-title h2{color:#263348}.faq-list details{border-color:#e3ebf5}.faq-list details:first-child{border-color:#e3ebf5}.faq-list summary{color:#344359}.faq-list summary>span{color:#7e9abc}.faq-list details>p{color:#738299;font-size:15px;line-height:1.9}
 .download-section{background:radial-gradient(ellipse at 50% 10%,#e7f1ff,#f4f7fc 63%);border-top:1px solid #e5edf8;color:#23334a}
 .download-section h2{color:#1c293b}.download-section .section-kicker,.download-note{color:#7f91aa}
 .download-actions .button-primary{background:var(--app-blue);color:white}.download-actions .button-light{background:#fff;color:#3a76be;border:1px solid #d8e7fa}
 .rich-footer{background:#161e2c;color:#e8eff8}.footer-brand>p{color:#9eadc2}.footer-column h3{color:#eaf2fc}.footer-column>a,.footer-column>button{color:#9aacc5}.rich-footer-bottom{color:#8394af;border-color:#303d53}
-.app-dialog:not(.payment-dialog){background:#f8fafc;border-color:#fff;color:#344459}.version-row{background:#edf3fb}.version-row small{color:#8395ad}.download-dialog .button-primary,.download-file{background:var(--app-blue);color:white}.coming-icon{background:#eaf3ff;color:#4d8ade}.coming-badge{background:#edf3fb;color:#8aa0bd}.coming-dialog .button-dark{background:var(--app-blue);color:#fff}
+.app-dialog:not(.payment-dialog){background:#f8fafc;border-color:#fff;color:#344459}.version-row{background:#edf3fb}.version-row small{color:#8395ad}.download-dialog .button-primary,.download-file{background:var(--app-blue);color:white}
 .payment-dialog{background:#f7f9fc;color:#2e3f55}.payment-dialog .section-kicker,#payment-video-note{color:#7c8ea8}.payment-playback-actions>button{background:#eaf2fd;color:#497aaf}.payment-playback-actions>button:hover{background:#dceafb}
 
 @media(max-width:1150px){

@@ -1,4 +1,5 @@
-# Include inside the http context. Replace host, certificates and static root.
+# Include inside the http context along with nginx-apk-zones.conf (once per nginx).
+# Replace host, certificates and static root.
 map $http_upgrade $deuterium_connection {
     default upgrade;
     '' close;
@@ -31,6 +32,7 @@ server {
         proxy_set_header Connection $deuterium_connection;
         proxy_read_timeout 70s;
     }
+    include /etc/deuterium/nginx-apk-download.inc;
     location /downloads/ {
         alias /var/www/deuterium/downloads/;
         autoindex off;
