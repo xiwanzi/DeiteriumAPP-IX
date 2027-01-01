@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/xiwanzi/DeuteriumAPP/backend-next/internal/dungeoneditor"
+	"github.com/xiwanzi/DeuteriumAPP/backend-next/internal/store"
 )
 
 func (s *Server) initDungeonEditor() {
@@ -29,6 +30,20 @@ func (s *Server) initDungeonEditor() {
 		return
 	}
 	s.dungeons = rt
+	if rt != nil && rt.Catalog != nil && s.Store != nil {
+		var templates []store.ShopCatalogTemplate
+		for _, m := range rt.Catalog.ShopModels() {
+			kind := "枪械配件"
+			if m.ItemID == "tacz:modern_kinetic_gun" {
+				kind = "枪械"
+			}
+			templates = append(templates, store.ShopCatalogTemplate{
+				CatalogKey: "pack/" + m.ItemID + "/" + m.Ref, Kind: "ITEM_TEMPLATE", Name: m.Name, TypeLabel: kind,
+				ItemID: m.ItemID, ItemRef: m.Ref, Icon: m.Icon, Rarity: 4, DefaultQty: 1, DeliveryMode: "INVENTORY",
+			})
+		}
+		s.Store.SetShopModels(templates)
+	}
 }
 
 func (s *Server) registerDungeonEditor(mux *http.ServeMux) {

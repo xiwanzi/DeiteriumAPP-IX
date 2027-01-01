@@ -720,7 +720,7 @@ func validateShopRewardSpec(r ShopRewardSpec, label string) (ShopRewardSpec, err
 	return r, nil
 }
 
-func validateShopOffers(offers []ShopOffer, defaultChannel, defaultCurrency string, seen map[string]bool) ([]ShopOffer, error) {
+func validateShopOffers(offers []ShopOffer, defaultChannel, defaultCurrency string, seen map[string]bool, models ...ShopCatalogTemplate) ([]ShopOffer, error) {
 	if len(offers) > 256 {
 		return nil, fmt.Errorf("%w: 货架商品数量超过上限 256", ErrShopInvalid)
 	}
@@ -749,7 +749,7 @@ func validateShopOffers(offers []ShopOffer, defaultChannel, defaultCurrency stri
 		if o.Currency == "" {
 			o.Currency = defaultCurrency
 		}
-		if err := validateWarzoneOffer(o, defaultChannel); err != nil {
+		if err := validateWarzoneOffer(o, defaultChannel, models...); err != nil {
 			return nil, err
 		}
 		if o.Price < 0 || o.Price > 100_000_000 {
@@ -853,6 +853,10 @@ func validateShopOffers(offers []ShopOffer, defaultChannel, defaultCurrency stri
 }
 
 func NormalizeAndValidateShopConfig(cfg ShopConfig) (ShopConfig, error) {
+	return normalizeShopConfig(cfg, nil)
+}
+
+func normalizeShopConfig(cfg ShopConfig, models []ShopCatalogTemplate) (ShopConfig, error) {
 	def := NewDefaultShopConfig()
 	cfg.SchemaVersion = ShopSchemaVersion
 
@@ -1038,7 +1042,7 @@ func NormalizeAndValidateShopConfig(cfg ShopConfig) (ShopConfig, error) {
 	if cfg.Packages.Offers, err = validateShopOffers(cfg.Packages.Offers, "package", "credit", seen); err != nil {
 		return cfg, err
 	}
-	if cfg.Warzone.Offers, err = validateShopOffers(cfg.Warzone.Offers, "warzone", WarzonePoints, seen); err != nil {
+	if cfg.Warzone.Offers, err = validateShopOffers(cfg.Warzone.Offers, "warzone", WarzonePoints, seen, models...); err != nil {
 		return cfg, err
 	}
 	if cfg.WeaponShop.Offers, err = validateShopOffers(cfg.WeaponShop.Offers, "weapon", "credit", seen); err != nil {
@@ -1183,7 +1187,7 @@ func (s *Store) GetShopAdminState(ctx context.Context) (ShopAdminState, error) {
 		Revisions:        revs,
 		AuditLogs:        audits,
 		RecentGrants:     grants,
-		OfficialCatalog:  DefaultShopOfficialCatalog(),
+		OfficialCatalog:  append(DefaultShopOfficialCatalog(), s.shopModels...),
 		LpPermissionNode: draft.Monthly.LpPermissionNode,
 	}, nil
 }
@@ -1192,7 +1196,7 @@ func (s *Store) SaveShopDraft(ctx context.Context, actorID string, cfg ShopConfi
 	if err := s.ensureShopInitialized(ctx); err != nil {
 		return cfg, err
 	}
-	clean, err := NormalizeAndValidateShopConfig(cfg)
+	clean, err := normalizeShopConfig(cfg, s.shopModels)
 	if err != nil {
 		return clean, err
 	}
@@ -1248,7 +1252,7 @@ func (s *Store) PublishShopConfig(ctx context.Context, actorID, changelog string
 	if err := json.Unmarshal([]byte(draftRaw), &cfg); err != nil {
 		return ShopBundle{}, err
 	}
-	clean, err := NormalizeAndValidateShopConfig(cfg)
+	clean, err := normalizeShopConfig(cfg, s.shopModels)
 	if err != nil {
 		return ShopBundle{}, err
 	}

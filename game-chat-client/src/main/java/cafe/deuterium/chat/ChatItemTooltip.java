@@ -33,6 +33,20 @@ public final class ChatItemTooltip {
     private boolean moving;
     private boolean scaled;
     private boolean failed;
+    private boolean shared;
+    private boolean triedLegacy;
+
+    private static final class CombatCard {
+        private static final java.lang.reflect.Method DRAW = find();
+
+        private static java.lang.reflect.Method find() {
+            if (!ModList.get().isLoaded("deuterium_combat")) return null;
+            try {
+                return Class.forName("cafe.deuterium.mmo.client.combat.WeaponTooltipClient")
+                        .getMethod("renderShared",GuiGraphics.class,ItemStack.class,float.class,float.class);
+            } catch (ReflectiveOperationException | LinkageError unavailable) { return null; }
+        }
+    }
 
     boolean render(GuiGraphics graphics, Style style, int x, int y, float bubbleLeft, float bubbleRight) {
         if (style == null) {
@@ -44,13 +58,25 @@ public final class ChatItemTooltip {
             clear();
             if (stack.isEmpty()) return false;
             last = stack;
+            shared = CombatCard.DRAW != null;
+            if (ModList.get().isLoaded("colortooltips")) moving = ColorTooltips.begin();
+        }
+        if (shared) {
+            try {
+                if ((boolean) CombatCard.DRAW.invoke(null, graphics, stack, (float) x, (float) y)) return true;
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                org.slf4j.LoggerFactory.getLogger(ChatItemTooltip.class).warn("Shared gun renderer unavailable", unavailable);
+            }
+            shared = false;
+        }
+        if (card == null && !triedLegacy) {
+            triedLegacy = true;
             try {
                 var gun = ModList.get().isLoaded("tacz") ? SharedGun.read(stack) : null;
                 if (gun != null) card = GunCard.layout(ChatAtomRuntime.get(), gun);
             } catch (RuntimeException | LinkageError incompatible) {
                 org.slf4j.LoggerFactory.getLogger(ChatItemTooltip.class).debug("Cannot read shared gun", incompatible);
             }
-            if (ModList.get().isLoaded("colortooltips")) moving = ColorTooltips.begin();
         }
         if (card == null) {
             if (!failed) {
@@ -174,6 +200,8 @@ public final class ChatItemTooltip {
     }
 
     void clear() {
+        shared = false;
+        triedLegacy = false;
         if (scaled && ModList.get().isLoaded("colortooltips")) ColorTooltips.clearScaledFrame();
         else if (moving) ColorTooltips.end();
         scaled = false;
