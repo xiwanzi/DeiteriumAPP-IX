@@ -33,7 +33,8 @@ public final class ChatScreenFull extends Screen {
     private final long openedNanos;
     private final ChatTimelineRenderer timeline = new ChatTimelineRenderer(false);
     private final ChatSubPages subPages;
-    private final ChatTextInput draftInput = new ChatTextInput("", "输入消息… 支持 /指令、Ctrl+V 贴图", 256);
+    private static final int MESSAGE_LIMIT = 256;
+    private final ChatTextInput draftInput = new ChatTextInput("", "输入消息… 支持 /指令、Ctrl+V 贴图", MESSAGE_LIMIT);
     private final ChatTextInput searchInput = new ChatTextInput("", "搜索当前频道消息或玩家…", 64);
 
     private final List<Zone> frameZones = new ArrayList<>();
@@ -199,9 +200,9 @@ public final class ChatScreenFull extends Screen {
 
         // Render native Minecraft HoverEvent tooltips (ItemStack lore, advancements, etc.) outside Skija pass
         if (ChatClient.isChatScope(scope) && !subPages.hasPopup() && !subPages.hasPlayerCard()) {
-            timeline.updateHover(mx, my, mouseX, mouseY);
+            timeline.updateHover(mx, my, mouseX, mouseY, canvasScale);
             timeline.renderTooltip(graphics);
-        }
+        } else timeline.clearHover();
     }
 
     private void paintAll(Canvas c, float w, float h, float mx, float my, float dt, ControlIcon heldIcon) {
@@ -255,7 +256,7 @@ public final class ChatScreenFull extends Screen {
 
             // Floating Jump-to-Latest pill when scrolled up
             if (timeline.awayFromLatest()) {
-                Rect jumpR = Rect.makeXYWH(mainX + mainW - 98f, tlY + tlH - 36f, 90f, 28f);
+                Rect jumpR = Rect.makeXYWH(mainX + mainW - 106f, tlY + tlH - 36f, 90f, 28f);
                 ChatAtomRuntime.fillRRect(c, jumpR.getLeft(), jumpR.getTop(), jumpR.getWidth(), jumpR.getHeight(), 14f, inside(jumpR, mx, my) ? 0xF2222628 : 0xE0181B1D);
                 ChatAtomRuntime.strokeRRect(c, jumpR.getLeft(), jumpR.getTop(), jumpR.getWidth(), jumpR.getHeight(), 14f, 1f, ChatAppearance.accentRing());
                 ChatAtomRuntime.drawDoubleChevronDown(c, jumpR.getLeft() + 17f, jumpR.getTop() + 14f, 5.5f, ChatAppearance.accentArgb());
@@ -585,10 +586,12 @@ public final class ChatScreenFull extends Screen {
         addZone(shareR, () -> togglePopup("share"));
 
         int len = draftInput.value().length();
-        String countStr = len + " / 256";
-        int countCol = len > 256 ? ChatStyle.DANGER : (len > 200 ? ChatAppearance.accentArgb() : 0xFF96A19F);
-        float cw = rt.layoutSingle(countStr, rt.monoFont(), 11f, countCol).size().width();
-        rt.drawText(c, countStr, rt.monoFont(), 11f, countCol, x + w - cw - 4f, toolY + 9f);
+        if (len >= 200) {
+            String countStr = len + " / " + MESSAGE_LIMIT;
+            int countCol = len >= MESSAGE_LIMIT ? ChatStyle.DANGER : ChatAppearance.accentArgb();
+            float cw = rt.layoutSingle(countStr, rt.monoFont(), 11f, countCol).size().width();
+            rt.drawText(c, countStr, rt.monoFont(), 11f, countCol, x + w - cw - 4f, toolY + 9f);
+        }
 
         // Row 2: Draft input + Clean borderless capsule Send pill
         float inputY = y + 44f;
@@ -597,7 +600,7 @@ public final class ChatScreenFull extends Screen {
         draftInput.paint(c, x, inputY, Math.max(120f, w - sendW - 14f), inputH, 14f, 14.5f);
 
         Rect sendR = Rect.makeXYWH(x + w - sendW, inputY, sendW, inputH);
-        boolean canSend = !draftInput.value().isBlank() && len <= 256;
+        boolean canSend = !draftInput.value().isBlank() && len <= MESSAGE_LIMIT;
         rt.drawSendCapsule(c, sendR.getLeft(), sendR.getTop(), sendW, inputH, "发送", canSend, canSend && inside(sendR, mx, my), false);
         if (canSend) addZone(sendR, this::sendDraft);
     }
@@ -637,6 +640,7 @@ public final class ChatScreenFull extends Screen {
         }
         // 2. Text inputs in Chat view
         if (ChatClient.isChatScope(scope)) {
+            if (timeline.beginDrag(lx, ly, button)) return true;
             if (searchOpen && searchInput.mouseClicked(lx, ly, button)) { draftInput.focus(false); return true; }
             if (draftInput.mouseClicked(lx, ly, button)) { searchInput.focus(false); return true; }
         }
@@ -661,6 +665,7 @@ public final class ChatScreenFull extends Screen {
         float lx = toLogicalX(x);
         float ly = toLogicalY(y);
         if (ChatClient.isChatScope(scope)) {
+            if (timeline.drag(ly, button)) return true;
             if (draftInput.mouseDragged(lx, ly, button)) return true;
             if (searchOpen && searchInput.mouseDragged(lx, ly, button)) return true;
         } else if (subPages.mouseDragged(scope, lx, ly, button)) {
@@ -671,6 +676,7 @@ public final class ChatScreenFull extends Screen {
 
     @Override
     public boolean mouseReleased(double x, double y, int button) {
+        if (timeline.endDrag(button)) return true;
         draftInput.mouseReleased();
         searchInput.mouseReleased();
         if (subPages.mouseReleased(button)) return true;
@@ -760,6 +766,8 @@ public final class ChatScreenFull extends Screen {
 
     @Override
     public void removed() {
+        timeline.endDrag(0);
+        timeline.clearHover();
         timeline.saveScroll();
         super.removed();
     }
