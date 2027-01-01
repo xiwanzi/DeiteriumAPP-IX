@@ -28,6 +28,8 @@ func TestClientCatalogUsesCreativeTabsAndNativePreviews(t *testing.T) {
 		"data/demo/index/guns/example.json":                              []byte("{/* pack comment */\"name\":\"示例枪\", \"type\":\"rifle\", \"display\":\"demo:example\"}"),
 		"assets/demo/display/guns/example.json":                          []byte(`{"slot":"demo:gun/example"}`),
 		"assets/demo/textures/gun/example.png":                           texture,
+		"data/addon/index/attachments/optic.json":                        []byte(`{"name":"外部瞄具","type":"scope"}`),
+		"data/addon/index/attachments/internal.json":                     []byte(`{"name":"内部配件","hidden":true}`),
 		"data/demo/tacz_tags/attachments/allow_attachments/example.json": []byte(`["#demo:optics"]`),
 		"data/demo/tacz_tags/attachments/optics.json":                    []byte(`["demo:optic"]`),
 	})
@@ -74,6 +76,16 @@ func TestClientCatalogUsesCreativeTabsAndNativePreviews(t *testing.T) {
 		t.Fatalf("missing variant: %+v", guns)
 	}
 	verifyIcon(t, guns.Items[0].Preview.Icon)
+	models := catalog.ShopModels()
+	found := map[string]ShopModel{}
+	for _, m := range models {
+		found[m.Ref] = m
+	}
+	if len(models) != 2 || found["demo:example"].ItemID != "tacz:modern_kinetic_gun" ||
+		found["demo:example"].Icon != "demo:textures/gun/example.png" ||
+		found["addon:optic"].ItemID != "tacz:attachment" {
+		t.Fatalf("unexpected shop models: %+v", models)
+	}
 	compatible := catalog.CompatibleGuns("demo:optic")
 	if compatible.Total != 1 || compatible.Guns[0].Name != "示例枪" {
 		t.Fatalf("compatibility: %+v", compatible)

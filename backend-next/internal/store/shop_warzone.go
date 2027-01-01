@@ -59,7 +59,24 @@ func warzoneAttachment(model, name, slot string, rarity int, price int64) ShopCa
 	}
 }
 
-func validateWarzoneOffer(o ShopOffer, shelf string) error {
+// SetShopModels runs once at server startup. It extends the picker, never the active shelves.
+func (s *Store) SetShopModels(models []ShopCatalogTemplate) {
+	seen := make(map[string]bool)
+	for _, item := range warzoneAttachments {
+		seen[item.ItemID+" "+item.ItemRef] = true
+	}
+	s.shopModels = nil
+	for _, model := range models {
+		key := model.ItemID + " " + model.ItemRef
+		if seen[key] || model.ItemRef == "" || (model.ItemID != "tacz:attachment" && model.ItemID != "tacz:modern_kinetic_gun") {
+			continue
+		}
+		seen[key] = true
+		s.shopModels = append(s.shopModels, model)
+	}
+}
+
+func validateWarzoneOffer(o ShopOffer, shelf string, models ...ShopCatalogTemplate) error {
 	channel := strings.EqualFold(o.Channel, "warzone")
 	id := strings.HasPrefix(o.ID, "warzone.")
 	currency := strings.EqualFold(o.Currency, WarzonePoints)
@@ -80,6 +97,11 @@ func validateWarzoneOffer(o ShopOffer, shelf string) error {
 				return nil
 			}
 		}
+		for _, model := range models {
+			if model.ItemID == o.ItemID && model.ItemRef == o.ItemRef {
+				return nil
+			}
+		}
 	}
-	return fmt.Errorf("%w: %s 仅支持以正数战区点数兑换单个在役模组或配件，不支持额外奖励", ErrShopInvalid, o.ID)
+	return fmt.Errorf("%w: %s 仅支持以正数战区点数兑换单件枪械、模组或配件，不支持额外奖励", ErrShopInvalid, o.ID)
 }

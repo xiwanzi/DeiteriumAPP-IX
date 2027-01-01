@@ -81,6 +81,8 @@ type ShopMonthlyConfig struct {
 	LpSyncOnGrant     bool             `json:"lpSyncOnGrant"`
 	AllowOfflineGrant bool             `json:"allowOfflineGrant"`
 	DailyResetHour    int              `json:"dailyResetHour"`
+	ClaimResetHour    int              `json:"claimResetHour,omitempty"`
+	ClaimMode         string           `json:"claimMode,omitempty"`
 	InstantRewards    []ShopRewardSpec `json:"instantRewards"`
 	DailyRewards      []ShopRewardSpec `json:"dailyRewards"`
 	Rules             []string         `json:"rules"`
@@ -389,7 +391,9 @@ func NewDefaultShopConfig() ShopConfig {
 			LpPermissionNode:  DefaultMonthlyLpNode,
 			LpSyncOnGrant:     true,
 			AllowOfflineGrant: true,
-			DailyResetHour:    4,
+			DailyResetHour:    7,
+			ClaimResetHour:    4,
+			ClaimMode:         "MANUAL",
 			InstantRewards: []ShopRewardSpec{
 				{
 					Kind: "VIRTUAL_ASSET", AssetKey: DefaultQuotaAssetKey,
@@ -415,10 +419,10 @@ func NewDefaultShopConfig() ShopConfig {
 				},
 			},
 			Rules: []string{
-				"购买或受赠后立即生效并同步 LuckPerms 权限节点 deuterium.shop.monthly_pass，同时发放一次性立得奖励。",
-				"有效期内每日 04:00 刷新当日配给，登录进入游戏后自动发放（背包满或信用点类型走游戏邮箱）。",
-				"支持重复购买及通过活动/指令叠加天数，最高叠加 180 天；达到或超出上限时禁止继续购买。",
-				"若当日未登录，当日配给不跨日补发；管理员/活动通道发放同样遵循 180 天上限校验并记录审计。",
+				"购买或受赠后立即生效，购买立得奖励按原规则发放。",
+				"北京时间每日 04:00 刷新，在月卡页点击「领取」或奖励图标领取当日全部配给。",
+				"月卡可续购，叠加后剩余时长不能超过 180 天。",
+				"当日未领取的配给不跨日补发，已登记的领取订单仍会继续处理。",
 			},
 		},
 		Quota: ShopQuotaConfig{
@@ -718,7 +722,7 @@ func validateShopRewardSpec(r ShopRewardSpec, label string) (ShopRewardSpec, err
 	return r, nil
 }
 
-func validateShopOffers(offers []ShopOffer, defaultChannel, defaultCurrency string, seen map[string]bool) ([]ShopOffer, error) {
+func validateShopOffers(offers []ShopOffer, defaultChannel, defaultCurrency string, seen map[string]bool, models ...ShopCatalogTemplate) ([]ShopOffer, error) {
 	if len(offers) > 256 {
 		return nil, fmt.Errorf("%w: 货架商品数量超过上限 256", ErrShopInvalid)
 	}
@@ -842,7 +846,7 @@ func validateShopOffers(offers []ShopOffer, defaultChannel, defaultCurrency stri
 			o.PermissionDurationSeconds = cleanSpec.PermissionDurationSeconds
 			o.DeliveryMode = cleanSpec.DeliveryMode
 		}
-		if err := validateWarzoneOffer(o, defaultChannel); err != nil {
+		if err := validateWarzoneOffer(o, defaultChannel, models...); err != nil {
 			return nil, err
 		}
 		out = append(out, o)
@@ -851,6 +855,10 @@ func validateShopOffers(offers []ShopOffer, defaultChannel, defaultCurrency stri
 }
 
 func NormalizeAndValidateShopConfig(cfg ShopConfig) (ShopConfig, error) {
+	return normalizeShopConfig(cfg, nil)
+}
+
+func normalizeShopConfig(cfg ShopConfig, models []ShopCatalogTemplate) (ShopConfig, error) {
 	def := NewDefaultShopConfig()
 	cfg.SchemaVersion = ShopSchemaVersion
 
@@ -943,8 +951,14 @@ func NormalizeAndValidateShopConfig(cfg ShopConfig) (ShopConfig, error) {
 		return cfg, fmt.Errorf("%w: 月卡 LuckPerms 权限节点格式无效", ErrShopInvalid)
 	}
 	if m.DailyResetHour < 0 || m.DailyResetHour > 23 {
-		m.DailyResetHour = 4
+		m.DailyResetHour = 7
 	}
+	// The original dailyResetHour continues to control shop inventory.
+	// Older drafts omit the two independent monthly fields.
+	if (m.ClaimMode != "" && m.ClaimMode != "MANUAL") || (m.ClaimResetHour != 0 && m.ClaimResetHour != 4) {
+		return cfg, ErrShopInvalid
+	}
+	m.ClaimMode, m.ClaimResetHour = "MANUAL", 4
 	if len(m.InstantRewards) > 12 || len(m.DailyRewards) == 0 || len(m.DailyRewards) > 6 {
 		return cfg, fmt.Errorf("%w: 月卡每日奖励需配置 1~6 项，立得奖励不超过 12 项", ErrShopInvalid)
 	}
@@ -1030,7 +1044,7 @@ func NormalizeAndValidateShopConfig(cfg ShopConfig) (ShopConfig, error) {
 	if cfg.Packages.Offers, err = validateShopOffers(cfg.Packages.Offers, "package", "credit", seen); err != nil {
 		return cfg, err
 	}
-	if cfg.Warzone.Offers, err = validateShopOffers(cfg.Warzone.Offers, "warzone", WarzonePoints, seen); err != nil {
+	if cfg.Warzone.Offers, err = validateShopOffers(cfg.Warzone.Offers, "warzone", WarzonePoints, seen, models...); err != nil {
 		return cfg, err
 	}
 	if cfg.WeaponShop.Offers, err = validateShopOffers(cfg.WeaponShop.Offers, "weapon", "credit", seen); err != nil {
@@ -1175,7 +1189,7 @@ func (s *Store) GetShopAdminState(ctx context.Context) (ShopAdminState, error) {
 		Revisions:        revs,
 		AuditLogs:        audits,
 		RecentGrants:     grants,
-		OfficialCatalog:  append(append(DefaultShopOfficialCatalog(), warzoneModules...), warzoneAttachments...),
+		OfficialCatalog:  append(append(append(DefaultShopOfficialCatalog(), warzoneModules...), warzoneAttachments...), s.shopModels...),
 		LpPermissionNode: draft.Monthly.LpPermissionNode,
 	}, nil
 }
@@ -1184,7 +1198,7 @@ func (s *Store) SaveShopDraft(ctx context.Context, actorID string, cfg ShopConfi
 	if err := s.ensureShopInitialized(ctx); err != nil {
 		return cfg, err
 	}
-	clean, err := NormalizeAndValidateShopConfig(cfg)
+	clean, err := normalizeShopConfig(cfg, s.shopModels)
 	if err != nil {
 		return clean, err
 	}
@@ -1240,7 +1254,7 @@ func (s *Store) PublishShopConfig(ctx context.Context, actorID, changelog string
 	if err := json.Unmarshal([]byte(draftRaw), &cfg); err != nil {
 		return ShopBundle{}, err
 	}
-	clean, err := NormalizeAndValidateShopConfig(cfg)
+	clean, err := normalizeShopConfig(cfg, s.shopModels)
 	if err != nil {
 		return ShopBundle{}, err
 	}

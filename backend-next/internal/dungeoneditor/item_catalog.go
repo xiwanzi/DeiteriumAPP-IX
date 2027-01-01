@@ -61,6 +61,31 @@ type gunVariant struct {
 	Sort     int    `json:"sort"`
 }
 
+// ShopModel is a public model identifier, never a captured stack or an owned item.
+type ShopModel struct {
+	ItemID, Ref, Name, Icon string
+}
+
+func (c *ClientCatalog) ShopModels() []ShopModel {
+	if c == nil {
+		return nil
+	}
+	var out []ShopModel
+	for _, row := range c.items {
+		id := row.stack.ItemID
+		if row.variant == "" || (id != "tacz:attachment" && id != "tacz:modern_kinetic_gun") {
+			continue
+		}
+		icon := ""
+		if catalogID.MatchString(row.texture) {
+			ns, path, _ := strings.Cut(row.texture, ":")
+			icon = ns + ":textures/" + path + ".png"
+		}
+		out = append(out, ShopModel{id, row.variant, row.name, icon})
+	}
+	return out
+}
+
 var taczTabs = []string{"other", "ammo", "scope", "muzzle", "stock", "grip", "extended_mag", "laser", "pistol", "sniper", "rifle", "shotgun", "smg", "rpg", "mg"}
 var taczVariantItems = map[string]string{"guns": "tacz:modern_kinetic_gun", "ammo": "tacz:ammo", "attachments": "tacz:attachment"}
 var taczVariantTags = map[string]string{"tacz:modern_kinetic_gun": "GunId", "tacz:ammo": "AmmoId", "tacz:attachment": "AttachmentId"}
