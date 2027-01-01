@@ -107,6 +107,10 @@ func (s *State) SyncGateway(q Request, now int64) Result {
 			q.Samples[a.Conn] = sample
 		}
 		if p.Phase == Joining || a.Node != p.Node {
+			p.DungeonSource = ""
+			if p.Phase == Online && a.Node == Dungeon {
+				p.DungeonSource = p.Node
+			}
 			p.Node = a.Node
 			p.InFlight = false
 			p.Phase = Online

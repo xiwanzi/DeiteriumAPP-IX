@@ -68,6 +68,7 @@ type Player struct {
 	ID, Name, Phase                                         string
 	Seq, Since, Seen, Until, OfferedAt                      int64
 	Node, Target                                            string
+	DungeonSource                                           string
 	InFlight, Armed                                         bool
 	Loaded                                                  bool
 	Conn, Watch, Trip                                       string
@@ -186,7 +187,11 @@ func (s *State) eligible(p *Player, n string, now int64, returning bool) string 
 		if p.Node == n || p.Target == n || s.exempt(p.ID, n, now) {
 			return "OPEN"
 		}
-		return s.Modes(now)[n].Status
+		// Availability above already accounted for return-only mode. Modes reports
+		// availability for new trips, so use only its capacity figures here.
+		if mode := s.Modes(now)[n]; mode.Used >= mode.Limit {
+			return "FULL"
+		}
 	}
 	return "OPEN"
 }
@@ -342,7 +347,8 @@ func (s *State) Decide(q Request, now int64) Result {
 		}
 	}
 	preferred := strings.ToLower(q.Target)
-	if !slices.Contains(Nodes, preferred) {
+	// A reconnect starts on the entry node. Its PVE ticket controls any later resume.
+	if preferred == Dungeon || !slices.Contains(Nodes, preferred) {
 		preferred = Home
 	}
 	if p.Phase == Grace && p.Node == Arena && p.Match > now {
@@ -390,6 +396,9 @@ func (s *State) authorize(q Request, now int64) Result {
 		return answer("DENY")
 	}
 	if p.Phase == Joining {
+		if n == Dungeon {
+			return answer("DENY")
+		}
 		if n != p.Target && n != Home {
 			return answer("DENY")
 		}
@@ -413,10 +422,15 @@ func (s *State) authorize(q Request, now int64) Result {
 	if n == p.Node {
 		return answer("ALLOW")
 	}
-	if (n == Arena || n == Industry) && (p.Target != n || p.Trip == "" || !p.Armed || p.Deadline <= now) {
+	// Only a gateway-confirmed round trip can return without a new menu reservation.
+	returning := p.Node == Dungeon && n == p.DungeonSource
+	if p.Node == Dungeon && p.DungeonSource != "" && !returning {
 		return answer("DENY")
 	}
-	if s.available(n, now, n == Home) != "OPEN" {
+	if (n == Arena || n == Industry) && !returning && (p.Target != n || p.Trip == "" || !p.Armed || p.Deadline <= now) {
+		return answer("DENY")
+	}
+	if s.eligible(p, n, now, n == Home || returning) != "OPEN" {
 		return answer("DENY")
 	}
 	if p.InFlight && p.Target != n {

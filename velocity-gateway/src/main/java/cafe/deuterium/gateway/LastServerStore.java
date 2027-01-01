@@ -18,6 +18,9 @@ import java.util.UUID;
 
 /** Only successful connections are recorded. Files are replaced atomically, with a recoverable backup. */
 final class LastServerStore {
+    static final String DUNGEON = "odyssey";
+    // Keep the source and its no-fallback requirement in the same atomic snapshot.
+    private static final String RETURN_PREFIX = "pve-return-";
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private final Path file;
     private final Map<UUID, String> servers = new java.util.HashMap<>();
@@ -52,7 +55,25 @@ final class LastServerStore {
             servers.put(uuid, entry.getValue());
         }
     }
-    synchronized String get(UUID uuid) { return servers.get(uuid); }
+    synchronized String returnSource(UUID uuid) {
+        String value = servers.get(uuid);
+        // Older snapshots lost the source when a player connected to Odyssey.
+        if (DUNGEON.equalsIgnoreCase(value)) return QueueGateway.HOME;
+        if (value == null || !value.startsWith(RETURN_PREFIX)) return null;
+        String source = value.substring(RETURN_PREFIX.length());
+        return isEntry(source) ? source : QueueGateway.HOME;
+    }
+    private static boolean isEntry(String name) {
+        return QueueGateway.HOME.equalsIgnoreCase(name) || "mek".equalsIgnoreCase(name) || "login".equalsIgnoreCase(name);
+    }
+    synchronized void enteringDungeon(UUID uuid, String previous) {
+        String source = isEntry(previous) ? previous : get(uuid);
+        put(uuid, RETURN_PREFIX + (isEntry(source) ? source : QueueGateway.HOME));
+    }
+    synchronized String get(UUID uuid) {
+        String source = returnSource(uuid);
+        return source != null ? source : servers.get(uuid);
+    }
     synchronized int size() { return servers.size(); }
     synchronized void put(UUID uuid, String server) {
         if (!GatewayConfig.serverName(server)) throw new IllegalArgumentException("invalid server name");

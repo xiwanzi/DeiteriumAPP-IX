@@ -9,6 +9,11 @@ final class ReconnectSession {
     final String id=java.util.UUID.randomUUID().toString();
     volatile long quitUntil, nextSample;
     volatile String initial, node="", notice="", reason="lost";
+    volatile String returnSource;
+    boolean permitsReturn(String target) {
+        String source = returnSource;
+        return source == null || source.equalsIgnoreCase(target);
+    }
     private String fallbackTarget;
     private boolean fallbackStay;
     final Set<String> attempted=new HashSet<>();

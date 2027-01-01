@@ -50,16 +50,16 @@ class QueueGatewayTest {
  }
  @Test void bindOnlySameHandshakeAndNeverExposeReader(){
   Object channel=new Object();negotiate(channel);
-  var different=new LoginEvent(player(new Object()));queue.login(different,"login").join();
+  var different=new LoginEvent(player(new Object()));queue.login(different,"login",null).join();
   assertEquals("",input.get().get("watch"));
-  var event=new LoginEvent(player(channel));queue.login(event,"login").join();
+  var event=new LoginEvent(player(channel));queue.login(event,"login",null).join();
   assertEquals("0".repeat(64),input.get().get("watch"));
   assertEquals(QueueGateway.WAIT,((TranslatableComponent)event.getResult().getReasonComponent().orElseThrow()).key());
   assertFalse(event.getResult().getReasonComponent().orElseThrow().toString().contains("0".repeat(64)));
   assertTrue(sessions.isEmpty());
  }
  @Test void manualTransferIsGuardedAndFallbackRetainsHistory(){
-  var p=player(new Object());state="JOINING";var event=new LoginEvent(p);queue.login(event,"login").join();
+  var p=player(new Object());state="JOINING";var event=new LoginEvent(p);queue.login(event,"login",null).join();
   assertTrue(event.getResult().isAllowed());
   var s=sessions.get(id);assertFalse(s.connected("amiya"));assertTrue(s.notice.contains("已满"));
   state="DENY";var transfer=new ServerPreConnectEvent(p,arena,home);
@@ -92,5 +92,24 @@ class QueueGatewayTest {
   sessions.put(id,new ReconnectSession(player(new Object())));
   state="ALLOW";var transfer=new ServerPreConnectEvent(p,arena,home);queue.authorize(transfer,s,arena).join();
   assertFalse(transfer.getResult().isAllowed());
+ }
+ @Test void oldDungeonHistoryIsNotSubmittedAndSourceCannotBeReplaced(){
+  state="JOINING";
+  var event=new LoginEvent(player(new Object()));
+  queue.login(event,"odyssey","amiya").join();
+  assertEquals("amiya",input.get().get("target"));
+  assertEquals("amiya",sessions.remove(id).initial);
+  var wrong=new LoginEvent(player(new Object()));
+  queue.login(wrong,"login","login").join();
+  assertFalse(wrong.getResult().isAllowed());
+  assertTrue(sessions.isEmpty());
+ }
+ @Test void aLateHomeRedirectCannotReplaceThePveOrigin(){
+  var p=player(new Object());var session=new ReconnectSession(p);
+  session.returnSource="login";sessions.put(id,session);
+  state="HOME";
+  var pre=new ServerPreConnectEvent(p,arena,null);
+  queue.authorize(pre,session,arena).join();
+  assertFalse(pre.getResult().isAllowed());
  }
 }
