@@ -2,6 +2,68 @@ package gamequeue
 
 import "testing"
 
+func TestDungeonHistoryCannotBecomeInitialServer(t *testing.T) {
+	s := setup()
+	q := join("player")
+	q.Target = Dungeon
+	if got := s.Gateway(q, base); got.State != Joining || got.Target != Home {
+		t.Fatal(got)
+	}
+	q.Op = "pre"
+	if s.Gateway(q, base).State != "DENY" {
+		t.Fatal("reconnected directly to a dungeon")
+	}
+}
+
+func TestDungeonReturnsOnlyToConfirmedSourceAndWaitsForIt(t *testing.T) {
+	for _, source := range []string{Home, Industry, Arena} {
+		t.Run(source, func(t *testing.T) {
+			s := setup()
+			live(s, "u", source)
+			pre := Request{Op: "pre", Instance: "g", ID: "u", Conn: "cu", Target: Dungeon}
+			if s.Gateway(pre, base).State != "ALLOW" {
+				t.Fatal("dungeon entry denied")
+			}
+			sync := Request{Op: "sync", Instance: "g", Seq: 1, Healthy: s.Healthy, Live: []Presence{{"u", "cu", Dungeon}}}
+			s.Gateway(sync, base+10)
+			sync.Seq++
+			s.Gateway(sync, base+20)
+			for _, target := range []string{Home, Arena, Industry} {
+				pre.Target = target
+				if target != source && s.Gateway(pre, base+30).State != "DENY" {
+					t.Fatal("incorrect return node", target)
+				}
+			}
+			pre.Target = source
+			s.Healthy[source] = false
+			if s.Gateway(pre, base+40).State != "DENY" || s.Players["u"].InFlight {
+				t.Fatal("unavailable source consumed the return")
+			}
+			s.Healthy[source] = true
+			if source != Home {
+				limit := s.Modes(base + 50)[source].Limit
+				for i := range limit {
+					live(s, string(rune('A'+i)), source)
+				}
+				if s.Gateway(pre, base+50).State != "DENY" {
+					t.Fatal("return bypassed capacity")
+				}
+				delete(s.Players, "A")
+			}
+			s.Policy.Modes[source] = "return"
+			if s.Gateway(pre, base+60).State != "ALLOW" {
+				t.Fatal("source recovered but return still denied")
+			}
+			sync.Seq++
+			sync.Live[0].Node = source
+			s.Gateway(sync, base+70)
+			if s.Players["u"].DungeonSource != "" {
+				t.Fatal("old source survived return")
+			}
+		})
+	}
+}
+
 func TestReserveCommitTravelAndReturn(t *testing.T) {
 	s := setup()
 	s.Policy.Total = 1

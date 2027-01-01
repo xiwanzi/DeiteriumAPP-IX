@@ -37,12 +37,12 @@ class GatewayTest {
             slots.acquire(48);
             var done=mock(Continuation.class);
             var event=new LoginEvent(f.player());
-            when(queue.login(eq(event),any())).thenReturn(CompletableFuture.completedFuture(null));
+            when(queue.login(eq(event),any(),any())).thenReturn(CompletableFuture.completedFuture(null));
             f.plugin.login(event,done);
             verify(done,never()).resume();
             slots.release(48);
             verify(done,timeout(3000)).resume();
-            verify(queue).login(eq(event),any());
+            verify(queue).login(eq(event),any(),any());
             assertTrue(event.getResult().isAllowed());
         }
     }
@@ -97,8 +97,8 @@ class GatewayTest {
         LastServerStore store=new LastServerStore(directory);
         store.put(PLAYER,"amiya");store.flush();
         assertEquals("amiya",new LastServerStore(directory).get(PLAYER));
-        store.put(PLAYER,"odyssey");store.flush();
-        assertEquals("odyssey",new LastServerStore(directory).get(PLAYER));
+        store.enteringDungeon(PLAYER,"mek");store.flush();
+        assertEquals("mek",new LastServerStore(directory).returnSource(PLAYER));
         Files.writeString(directory.resolve("last-servers.json"),"{broken");
         assertEquals("amiya",new LastServerStore(directory).get(PLAYER));
         assertTrue(Files.list(directory).anyMatch(p->p.getFileName().toString().startsWith("last-servers.corrupt-")));
@@ -129,18 +129,64 @@ class GatewayTest {
         try(Fixture f=fixture()) {
             Player player=f.player();f.allow(player);
             var initial=new PlayerChooseInitialServerEvent(player,f.login);f.plugin.chooseInitial(initial);assertEquals(f.amiya,initial.getInitialServer().orElseThrow());
-            f.history.put(PLAYER,"odyssey");initial=new PlayerChooseInitialServerEvent(player,f.login);f.plugin.chooseInitial(initial);assertEquals(f.odyssey,initial.getInitialServer().orElseThrow());
+            f.history.put(PLAYER,"login");initial=new PlayerChooseInitialServerEvent(player,f.login);f.plugin.chooseInitial(initial);assertEquals(f.login,initial.getInitialServer().orElseThrow());
+        }
+    }
+    @Test void maintenanceAfterSettlementCannotSendPlayerBackToOdyssey() throws Exception {
+        try(Fixture f=fixture()) {
+            Player p=f.player();f.allow(p);
+            f.plugin.connected(new ServerConnectedEvent(p,f.odyssey,f.amiya));
+            assertEquals("amiya",f.history.returnSource(PLAYER));
+            var kick=new KickedFromServerEvent(p,f.odyssey,Component.text("maintenance"),false,KickedFromServerEvent.RedirectPlayer.create(f.amiya));
+            f.plugin.kicked(kick);
+            f.plugin.connected(new ServerConnectedEvent(p,f.amiya,f.odyssey));
+            assertNull(f.history.returnSource(PLAYER));
+            assertEquals("amiya",f.history.get(PLAYER));
+            Player reconnect=f.player();f.allow(reconnect);
+            var initial=new PlayerChooseInitialServerEvent(reconnect,f.odyssey);
+            f.plugin.chooseInitial(initial);
+            assertEquals(f.amiya,initial.getInitialServer().orElseThrow());
+            var redirect=new KickedFromServerEvent(reconnect,f.amiya,null,false,KickedFromServerEvent.RedirectPlayer.create(f.odyssey));
+            f.plugin.kicked(redirect);
+            assertInstanceOf(KickedFromServerEvent.DisconnectPlayer.class,redirect.getResult());
+        }
+    }
+    @Test void offlineSourceWaitsInsteadOfFallbackAndHistorySurvivesReconnect() throws Exception {
+        try(Fixture f=fixture()) {
+            Player p=f.player();f.allow(p);
+            f.plugin.connected(new ServerConnectedEvent(p,f.odyssey,f.login));
+            Player retry=f.player();f.allow(retry);
+            var initial=new PlayerChooseInitialServerEvent(retry,f.odyssey);f.plugin.chooseInitial(initial);
+            assertEquals(f.login,initial.getInitialServer().orElseThrow());
+            var offline=new KickedFromServerEvent(retry,f.login,null,true,KickedFromServerEvent.RedirectPlayer.create(f.amiya));
+            f.plugin.kicked(offline);
+            assertInstanceOf(KickedFromServerEvent.DisconnectPlayer.class,offline.getResult());
+            assertEquals("login",f.history.returnSource(PLAYER));
+            f.plugin.connected(new ServerConnectedEvent(retry,f.login,null));
+            assertNull(f.history.returnSource(PLAYER));
+            assertEquals("login",f.history.get(PLAYER));
+        }
+    }
+    @Test void legacyOdysseyHistoryUsesHomeEvenWithAnOdysseyFallback() throws Exception {
+        try(Fixture f=fixture()) {
+            f.history.put(PLAYER,"Odyssey");
+            var p=f.player();f.allow(p);
+            var initial=new PlayerChooseInitialServerEvent(p,f.odyssey);f.plugin.chooseInitial(initial);
+            assertEquals(f.amiya,initial.getInitialServer().orElseThrow());
+            var pre=new com.velocitypowered.api.event.player.ServerPreConnectEvent(p,f.odyssey,null);
+            f.plugin.preventTransfer(pre);
+            assertFalse(pre.getResult().isAllowed());
         }
     }
     @Test void unavailableRememberedServerFallsBackWithoutLosingRecord() throws Exception {
         try(Fixture f=fixture()) {
-            f.history.put(PLAYER,"odyssey");Player player=f.player();f.allow(player);
+            f.history.put(PLAYER,"login");Player player=f.player();f.allow(player);
             var initial=new PlayerChooseInitialServerEvent(player,f.login);f.plugin.chooseInitial(initial);
-            var kicked=new KickedFromServerEvent(player,f.odyssey,Component.text("Offline"),true,KickedFromServerEvent.DisconnectPlayer.create(Component.text("Offline")));
+            var kicked=new KickedFromServerEvent(player,f.login,Component.text("Offline"),true,KickedFromServerEvent.DisconnectPlayer.create(Component.text("Offline")));
             f.plugin.kicked(kicked);assertInstanceOf(KickedFromServerEvent.RedirectPlayer.class,kicked.getResult());
             assertEquals(f.amiya,((KickedFromServerEvent.RedirectPlayer)kicked.getResult()).getServer());
-            f.plugin.connected(new ServerConnectedEvent(player,f.amiya,null));assertEquals("odyssey",f.history.get(PLAYER));
-            f.plugin.connected(new ServerConnectedEvent(player,f.login,f.amiya));assertEquals("login",f.history.get(PLAYER));
+            f.plugin.connected(new ServerConnectedEvent(player,f.amiya,null));assertEquals("login",f.history.get(PLAYER));
+            f.plugin.connected(new ServerConnectedEvent(player,f.odyssey,f.amiya));assertEquals("amiya",f.history.returnSource(PLAYER));
         }
     }
     @Test void backendFailureAndUninitializedPluginDenyLogin() throws Exception {

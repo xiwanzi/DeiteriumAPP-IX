@@ -118,7 +118,7 @@ final class QueueGateway {
     }
     private void changed(){if(!worker.isShutdown())worker.execute(()->sync(maintenance));}
 
-    CompletableFuture<Void> login(LoginEvent event,String preferred){
+    CompletableFuture<Void> login(LoginEvent event,String preferred,String returnSource){
         Player player=event.getPlayer();UUID id=player.getUniqueId();
         Object key=physical(player,"getConnection");
         String reader=key==null?"":readers.getOrDefault(key,"");
@@ -128,15 +128,20 @@ final class QueueGateway {
             deny(event,"该账号已在线，请先退出原来的游戏。");return CompletableFuture.completedFuture(null);
         }
         var s=new ReconnectSession(player);
+        s.returnSource=returnSource;
         if(reader.isEmpty())s.reason="unknown";
         return call("decide",Map.of("ID",id,"name",player.getUsername(),"conn",s.id,"watch",reader,
-            "target",preferred==null?HOME:preferred)).thenAccept(d->{
+            "target",preferred==null||LastServerStore.DUNGEON.equalsIgnoreCase(preferred)?HOME:preferred)).thenAccept(d->{
             if(!player.isActive()||maintenance||!event.getResult().isAllowed()){
                 if("JOINING".equals(d.State()))drop(player,s,"quit");
                 deny(event,"服务器暂不可用，请稍后再试。");return;
             }
             switch(d.State()){
                 case "JOINING" -> {
+                    if(LastServerStore.DUNGEON.equalsIgnoreCase(d.Target()) || !s.permitsReturn(d.Target())){
+                        drop(player,s,"quit");
+                        deny(event,"副本来源服暂不可用，请等待恢复后重新连接。");return;
+                    }
                     if(d.Target()==null||proxy.getServer(d.Target()).isEmpty()){
                         drop(player,s,"quit");deny(event,"服务器暂不可用，请稍后再试。");return;
                     }
@@ -167,7 +172,7 @@ final class QueueGateway {
         return call("pre",Map.of("ID",player.getUniqueId(),"conn",session.id,"target",n))
           .handle((d,e)->{
             if(e==null&&"HOME".equals(d.State())&&session.node.isEmpty()&&player.isActive()
-                    &&sessions.get(player.getUniqueId())==session){
+                    &&session.permitsReturn(HOME)&&sessions.get(player.getUniqueId())==session){
                 var home=proxy.getServer(HOME).filter(server->!blocked.test(server));
                 if(home.isPresent()){
                     session.fallback(HOME);session.notice=notice(d.Reason());
@@ -175,7 +180,7 @@ final class QueueGateway {
                 }
             }
             boolean safeReturn=e!=null&&HOME.equals(n)&&!session.node.isEmpty()&&!session.node.equals(HOME);
-            if(!player.isActive()||sessions.get(player.getUniqueId())!=session||blocked.test(target)
+            if(!player.isActive()||sessions.get(player.getUniqueId())!=session||blocked.test(target)||!session.permitsReturn(n)
                 ||(!safeReturn&&(e!=null||!"ALLOW".equals(d.State()))))
                 event.setResult(ServerPreConnectEvent.ServerResult.denied());
             return null;

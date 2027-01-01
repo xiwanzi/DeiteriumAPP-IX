@@ -31,9 +31,9 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-@Plugin(id="deuterium-gateway",name="Deuterium Gateway",version="1.1.1",authors={"Deuterium IX"},description="Unified admission and persistent last-server routing")
+@Plugin(id="deuterium-gateway",name="Deuterium Gateway",version="1.1.2",authors={"Deuterium IX"},description="Unified admission and persistent last-server routing")
 public final class DeuteriumGateway {
-    static final String VERSION="1.1.1";
+    static final String VERSION="1.1.2";
     private final ProxyServer proxy;
     private final Logger logger;
     private final Path directory;
@@ -125,7 +125,11 @@ public final class DeuteriumGateway {
 
     @Subscribe(priority=-110) public void preventTransfer(com.velocitypowered.api.event.player.ServerPreConnectEvent e){
         var destination=e.getResult().getServer();
-        if(closedForBackup() || destination.filter(this::blocked).isPresent())
+        var current=session(e.getPlayer());
+        String name=destination.map(s->s.getServerInfo().getName()).orElse("");
+        if(closedForBackup() || destination.filter(this::blocked).isPresent()
+                || current!=null && !current.permitsReturn(name)
+                || LastServerStore.DUNGEON.equalsIgnoreCase(name) && e.getPlayer().getCurrentServer().isEmpty())
             e.setResult(com.velocitypowered.api.event.player.ServerPreConnectEvent.ServerResult.denied());
     }
     private volatile long backendSeen;
@@ -215,7 +219,8 @@ public final class DeuteriumGateway {
     private void checkLogin(LoginEvent event,Continuation continuation){
         if(queue!=null){
             try{
-                queue.login(event,history.get(event.getPlayer().getUniqueId())).whenComplete((unused,error)->{
+                UUID id=event.getPlayer().getUniqueId();
+                queue.login(event,history.get(id),history.returnSource(id)).whenComplete((unused,error)->{
                     try{
                         if(error!=null||!ready||closedForBackup()){
                             event.setResult(LoginEvent.ComponentResult.denied(Component.text("通行服务暂不可用，请稍后重试。")));
@@ -246,11 +251,19 @@ public final class DeuteriumGateway {
     @Subscribe(priority=-100) public void chooseInitial(PlayerChooseInitialServerEvent event){
         ReconnectSession session=session(event.getPlayer());if(!ready||closedForBackup()||session==null){event.setInitialServer(null);return;}
         String remembered=queue!=null?session.initial:history.get(event.getPlayer().getUniqueId());
+        if(queue==null)session.returnSource=history.returnSource(event.getPlayer().getUniqueId());
+        if(session.returnSource!=null){
+            var source=proxy.getServer(session.returnSource).filter(s->!blocked(s)).orElse(null);
+            if(source!=null)session.attempting(session.returnSource);
+            event.setInitialServer(source);
+            return;
+        }
         RegisteredServer target=remembered==null?null:proxy.getServer(remembered).orElse(null);
         if(target==null){target=proxy.getServer(config.defaultServer).orElse(null);if(target!=null&&remembered!=null)session.fallback(target.getServerInfo().getName());}
-        if(target!=null && blocked(target)) {
+        if(target!=null && (blocked(target)||LastServerStore.DUNGEON.equalsIgnoreCase(target.getServerInfo().getName()))) {
             target=null;
             for (String candidate:queue==null?config.fallbackServers:List.of(QueueGateway.HOME)) {
+                if(LastServerStore.DUNGEON.equalsIgnoreCase(candidate))continue;
                 var other=proxy.getServer(candidate).orElse(null);
                 if(other!=null && !blocked(other)){session.fallback(candidate);target=other;break;}
             }
@@ -261,7 +274,15 @@ public final class DeuteriumGateway {
     @Subscribe(priority=-100) public void connected(ServerConnectedEvent event){
         ReconnectSession session=session(event.getPlayer());if(!ready||session==null)return;
         String server=event.getServer().getServerInfo().getName();
-        if(session.connected(server))history.put(event.getPlayer().getUniqueId(),server);
+        UUID id=event.getPlayer().getUniqueId();
+        boolean remember=session.connected(server);
+        if(LastServerStore.DUNGEON.equalsIgnoreCase(server)){
+            history.enteringDungeon(id,event.getPreviousServer().map(s->s.getServerInfo().getName()).orElse(null));
+            session.returnSource=history.returnSource(id);
+        }else if(session.permitsReturn(server)){
+            if(remember||session.returnSource!=null)history.put(id,server);
+            session.returnSource=null;
+        }
         if(queue!=null)queue.connected(event.getPlayer(),session,event.getServer());
     }
 
@@ -269,6 +290,15 @@ public final class DeuteriumGateway {
         ReconnectSession session=session(event.getPlayer());if(!ready||session==null)return;
         // A failed manual transfer leaves the player on their current server.
         if(event.kickedDuringServerConnect()&&event.getPlayer().getCurrentServer().isPresent())return;
+        if(event.getResult() instanceof KickedFromServerEvent.RedirectPlayer redirect){
+            String name=redirect.getServer().getServerInfo().getName();
+            if(LastServerStore.DUNGEON.equalsIgnoreCase(name)||!session.permitsReturn(name))
+                event.setResult(KickedFromServerEvent.DisconnectPlayer.create(Component.text("原服务器暂不可用，请稍后重新连接。")));
+        }
+        if(event.kickedDuringServerConnect()&&session.returnSource!=null){
+            event.setResult(KickedFromServerEvent.DisconnectPlayer.create(Component.text("副本来源服暂不可用，请等待恢复后重新连接。")));
+            return;
+        }
         // Respect explicit kicks while online. Only track a redirect that Velocity already chose.
         if(!event.kickedDuringServerConnect()){
             if(!(event.getResult() instanceof KickedFromServerEvent.RedirectPlayer))session.reason="kick";
@@ -282,6 +312,7 @@ public final class DeuteriumGateway {
                     &&t.key().equals("multiplayer.disconnect.server_full")))return;
         }
         for(String name:queue==null?config.fallbackServers:List.of(QueueGateway.HOME)){
+            if(LastServerStore.DUNGEON.equalsIgnoreCase(name))continue;
             if(session.attempted(name))continue;
             RegisteredServer target=proxy.getServer(name).orElse(null);if(target==null||blocked(target))continue;
             session.fallback(name);
