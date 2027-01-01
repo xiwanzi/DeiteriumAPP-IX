@@ -46,7 +46,24 @@ var zoneCatalog = []ShopCatalogTemplate{
 	{CatalogKey: "warzone_35", ItemID: "tacz:attachment", ItemRef: "tacz:shotgun_extended_mag_3", Name: "霰弹扩容弹匣 III", Description: "适配枪械可在军械库中装配此扩容弹匣。兑换前请确认枪型与插槽。", Icon: "tacz:textures/attachment/slot/shotgun_extended_mag_3.png", Kind: "ITEM_TEMPLATE", TypeLabel: "扩容弹匣", Rarity: 5, DefaultQty: 1, DefaultPrice: 64, DeliveryMode: "INVENTORY"},
 }
 
-func validateWarzoneOffer(o ShopOffer, channel string) error {
+// SetShopModels runs once at server startup. It extends the picker, never the active shelves.
+func (s *Store) SetShopModels(models []ShopCatalogTemplate) {
+	seen := make(map[string]bool)
+	for _, item := range zoneCatalog {
+		seen[item.ItemID+" "+item.ItemRef] = true
+	}
+	s.shopModels = nil
+	for _, model := range models {
+		key := model.ItemID + " " + model.ItemRef
+		if seen[key] || model.ItemRef == "" || (model.ItemID != "tacz:attachment" && model.ItemID != "tacz:modern_kinetic_gun") {
+			continue
+		}
+		seen[key] = true
+		s.shopModels = append(s.shopModels, model)
+	}
+}
+
+func validateWarzoneOffer(o ShopOffer, channel string, models ...ShopCatalogTemplate) error {
 	zone := strings.HasPrefix(o.ID, "warzone.") || strings.EqualFold(o.Channel, "warzone") || strings.EqualFold(o.Currency, WarzonePoints)
 	if channel != "warzone" {
 		if zone {
@@ -55,11 +72,16 @@ func validateWarzoneOffer(o ShopOffer, channel string) error {
 		return nil
 	}
 	if strings.HasPrefix(o.ID, "warzone.") && o.Channel == "warzone" && o.Currency == WarzonePoints && o.Price > 0 && o.Quantity == 1 && o.BonusQuantity == 0 && len(o.Rewards) == 0 && o.Kind == "ITEM_TEMPLATE" && o.TemplateSnbt == "" {
+		for _, t := range models {
+			if o.ItemID == t.ItemID && o.ItemRef == t.ItemRef {
+				return nil
+			}
+		}
 		for _, t := range zoneCatalog {
 			if o.ItemID == t.ItemID && o.ItemRef == t.ItemRef {
 				return nil
 			}
 		}
 	}
-	return fmt.Errorf("%w: %s 仅支持以正数战区点数兑换单个在役模组或配件，不支持额外奖励", ErrShopInvalid, o.ID)
+	return fmt.Errorf("%w: %s 仅支持以正数战区点数兑换单件枪械、模组或配件，不支持额外奖励", ErrShopInvalid, o.ID)
 }

@@ -24,6 +24,7 @@ var ErrCredentialChanged = errors.New("credential changed during verification")
 var ErrRateLimited = errors.New("rate limited")
 
 type Store struct {
+	shopModels     []ShopCatalogTemplate
 	DB             *sql.DB
 	storefront     storefrontCache
 	assetLifecycle sync.Mutex // The service already holds the database-wide runtime singleton lease.
