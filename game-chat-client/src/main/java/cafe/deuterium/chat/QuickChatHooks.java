@@ -35,6 +35,7 @@ public final class QuickChatHooks {
 
     public static void hover(GuiGraphics g, int x, int y) {
         if (!QuickChatBar.isMenuOpen()) ChatTimelineRenderer.HUD.hover(g, x, y);
+        else ChatTimelineRenderer.HUD.clearHover();
     }
 
     public static boolean click(double x, double y, int button, EditBox input) {

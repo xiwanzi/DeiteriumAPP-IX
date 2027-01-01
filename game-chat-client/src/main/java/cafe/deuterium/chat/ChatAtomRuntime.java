@@ -158,6 +158,22 @@ final class ChatAtomRuntime {
         return layout.size().width();
     }
 
+    Image gunImage(net.minecraft.resources.ResourceLocation location) {
+        if (location == null) return null;
+        String key = location.toString();
+        if (missingResources.contains(key)) return null;
+        var image = resourceImages.get(key);
+        if (image != null) return image;
+        try (var in = net.minecraft.client.Minecraft.getInstance().getResourceManager().open(location)) {
+            image = Image.makeDeferredFromEncodedBytes(in.readAllBytes());
+            resourceImages.put(key, image);
+            return image;
+        } catch (Exception e) {
+            missingResources.add(key);
+            return null;
+        }
+    }
+
     Image resourceImage(String classpathPath) {
         if (missingResources.contains(classpathPath)) return null;
         Image cached = resourceImages.get(classpathPath);

@@ -20,6 +20,10 @@ final class ChatApi {
         DownloadFailure(int status) { super("图片暂不可用"); this.status = status; }
     }
     private volatile boolean unauthorized;
+    private final ChatHistory.Roster roster = new ChatHistory.Roster();
+    JsonElement onlinePlayers() throws Exception {
+        return roster.get(System.nanoTime(), () -> request("GET", "/api/v1/chat/online-players", null));
+    }
     final URI base;final String token,owner,server;final Instant expiry;
     static final HttpClient HTTP=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).followRedirects(HttpClient.Redirect.NEVER).build();
     ChatApi(JsonObject p) {
@@ -33,12 +37,18 @@ final class ChatApi {
         var b=HttpRequest.newBuilder(base.resolve(path)).timeout(Duration.ofSeconds(25)).header("Authorization","Bearer "+token).header("Content-Type","application/json");
         b.method(method,body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(body.toString(),StandardCharsets.UTF_8));
         boolean avatar = path.startsWith("/api/v1/chat/avatars/");
+        boolean compressed = "GET".equals(method) && (path.startsWith("/api/v1/chat/messages?")
+            || path.equals("/api/v1/chat/online-players") || path.equals("/api/v1/chat/conversations")
+            || path.equals("/api/v1/chat/friends") || path.equals("/api/v1/chat/friend-requests")
+            || path.startsWith("/api/v1/chat/player-names?"));
+        if (compressed) b.header("Accept-Encoding", "gzip");
         var r = receive(b.build(), avatar ? 16384 : 4<<20, avatar ? 10500 : 25000);
         if (r.statusCode() == 401) unauthorized = true;
         if ((avatar || path.startsWith("/api/v1/chat/media/files/")) && r.statusCode() >= 400) {
             throw new AccessFailure(r.statusCode());
         }
-        JsonObject envelope=JsonParser.parseString(new String(r.body(),StandardCharsets.UTF_8)).getAsJsonObject();
+        byte[] json = compressed ? ChatHistory.decode(r.body(), r.headers().firstValue("Content-Encoding").orElse("identity")) : r.body();
+        JsonObject envelope=JsonParser.parseString(new String(json,StandardCharsets.UTF_8)).getAsJsonObject();
         if(r.statusCode()<200||r.statusCode()>=300||envelope.has("error"))throw new IOException(envelope.has("error")?ChatMessage.str(envelope.getAsJsonObject("error"),"message"):"聊天服务暂不可用");
         return envelope.get("data");
     }

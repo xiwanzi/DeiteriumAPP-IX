@@ -44,6 +44,7 @@ final class QuickChatBar {
     }
 
     static void onClose() {
+        ChatTimelineRenderer.HUD.clearHover();
         menuOpen = false;
         menuZones.clear();
     }

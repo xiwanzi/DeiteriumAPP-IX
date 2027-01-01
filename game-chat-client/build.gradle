@@ -3,7 +3,7 @@ plugins {
  id 'net.neoforged.moddev' version '2.0.141'
 }
 group='cafe.deuterium'
-version='0.2.6'
+version='0.2.11'
 base.archivesName='deuterium-chat-neoforge-1.21.1'
 java { toolchain.languageVersion=JavaLanguageVersion.of(21); withSourcesJar() }
 sourceSets.test {
@@ -30,6 +30,11 @@ repositories {
 }
 dependencies {
  implementation 'com.atom.lib:atomlib-1.21.1-neoforge:0.7.0'
+ // Compile against the installed client APIs. None of the gameplay mods are bundled in chat.
+ compileOnly fileTree(providers.gradleProperty('clientMods').getOrElse('run/mods')) {
+  include 'tacz-neoforge-*.jar', 'deuteriumpvp-neoforge-*.jar', '*colortooltips*.jar',
+          'deuterium-combat-neoforge-*.jar', 'deuterium-core-neoforge-*.jar'
+ }
  testImplementation platform('org.junit:junit-bom:5.11.4')
  testImplementation 'org.junit.jupiter:junit-jupiter'
  testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

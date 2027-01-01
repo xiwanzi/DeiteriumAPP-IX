@@ -1,1 +1,17 @@
-{"key.deuterium_chat.full":"Open full chat"}
+{
+  "key.deuterium_chat.full": "Open full chat",
+  "emxmors.gun.emx_mg338_stars1.name": "MG338 Stars II",
+  "deuterium_chat.fallback.item.tacz.modern_kinetic_gun": "Gun",
+  "deuterium_chat.fallback.item.tacz.ammo": "Ammo",
+  "deuterium_chat.fallback.item.tacz.attachment": "Attachment",
+  "deuterium_chat.fallback.item.lrtactical.melee": "Melee weapon",
+  "deuterium_chat.fallback.item.lrtactical.throwable": "Throwable",
+  "deuterium_chat.fallback.item.lrtactical.consumable": "Consumable",
+  "deuterium_chat.fallback.item.modernui.project_builder": "Project builder",
+  "deuterium_chat.fallback.block.tacz.workbench_a": "Gun workbench A",
+  "deuterium_chat.fallback.block.tacz.workbench_b": "Gun workbench B",
+  "deuterium_chat.fallback.block.tacz.workbench_c": "Gun workbench C",
+  "deuterium_chat.fallback.item.lrtactical.melee_tab_icon": "Melee weapon",
+  "deuterium_chat.fallback.item.lrtactical.throwable_tab_icon": "Throwable",
+  "deuterium_chat.fallback.item.lrtactical.consumable_tab_icon": "Consumable"
+}
