@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { Badge, Button, Empty, Field, Modal, PageHead } from "./components.jsx";
 import { id as makeId } from "./format.js";
+import { isPackItem, matchesTemplate, filterCatalog } from "./shop-pack.js";
 import "./shop-admin.css";
 
 const RARITIES = [
@@ -121,6 +122,7 @@ function makeRewardFromTemplate(tpl, customCount) {
   return {
     kind: "ITEM_TEMPLATE",
     itemId: tpl.itemId || "deuterium_materials:blue_iron_ore",
+    itemRef: tpl.itemRef || "",
     name: tpl.name || "蓝铁矿",
     icon: tpl.icon || "materials/blue_iron_ore.png",
     rarity: tpl.rarity || 4,
@@ -194,6 +196,7 @@ function applyRewardKindChange(rw, nextKind) {
 }
 
 const SHELF_CHANNELS = {
+  warzone: { field: "warzone", currency: "warzone_points", currencyLabel: "战区点数", cents: false },
   quota: { field: "quota", currency: "weapon_chip_credit", currencyLabel: "武库配额", cents: false },
   credit: { field: "teamExchange", currency: "credit", currencyLabel: "信用点", cents: true },
   gem: { field: "gems", currency: "credit", currencyLabel: "信用点", cents: true },
@@ -325,7 +328,7 @@ function MonthlyRewardEditor({
         <div className="shop-lo-rows">
           {rewards.map((rw, idx) => {
             const matchedVa = VIRTUAL_ASSET_MAP[rw.assetKey];
-            const matchedItem = itemTemplates.find((t) => t.itemId === rw.itemId && !rw.templateSnbt);
+            const matchedItem = itemTemplates.find((t) => matchesTemplate(t, rw));
             return (
               <div key={idx} className="shop-lo-row" style={{ "--rarity": RARITY_COLOR[rw.rarity || 5] }}>
                 <div className="shop-lo-row-top">
@@ -437,16 +440,16 @@ function MonthlyRewardEditor({
                         官方预置
                         <select
                           className="shop-lo-inline-select"
-                          value={matchedItem ? matchedItem.itemId : "__custom__"}
+                          value={matchedItem ? matchedItem.catalogKey : "__custom__"}
                           onChange={(e) => {
                             const val = e.target.value;
                             if (val === "__custom__") return;
-                            const tpl = itemTemplates.find((t) => t.itemId === val);
+                            const tpl = itemTemplates.find((t) => t.catalogKey === val);
                             if (tpl) {
                               onUpdate(idx, (cur) => ({
                                 ...cur,
                                 itemId: tpl.itemId,
-                                itemRef: "",
+                                itemRef: tpl.itemRef || "",
                                 templateSnbt: "",
                                 name: tpl.name,
                                 icon: tpl.icon,
@@ -457,8 +460,8 @@ function MonthlyRewardEditor({
                         >
                           <option value="__custom__">自定义物品 / 背包抓取</option>
                           {itemTemplates.map((t) => (
-                            <option key={t.catalogKey} value={t.itemId}>
-                              {t.name} ({t.itemId})
+                            <option key={t.catalogKey} value={t.catalogKey}>
+                              {t.name} ({t.itemRef || t.itemId})
                             </option>
                           ))}
                         </select>
@@ -468,8 +471,13 @@ function MonthlyRewardEditor({
                         style={{ flex: 1, minWidth: 180 }}
                         placeholder="物品 ID，例如 deuterium_materials:blue_iron_ore"
                         value={rw.itemId || ""}
-                        onChange={(e) => onUpdate(idx, { itemId: e.target.value })}
+                        onChange={(e) => onUpdate(idx, { itemId: e.target.value, itemRef: "" })}
                       />
+                      {isPackItem(rw) && !rw.templateSnbt && (
+                        <input className="shop-lo-inline-input shop-lo-mono" aria-label="枪包型号"
+                          placeholder="命名空间:型号" value={rw.itemRef || ""}
+                          onChange={(e) => onUpdate(idx, { itemRef: e.target.value })} />
+                      )}
                       {rw.templateSnbt && (
                         <span className="shop-lo-pill is-live" title={rw.templateSnbt}>已绑定背包 SNBT 模板</span>
                       )}
@@ -627,6 +635,12 @@ export default function ShopManagement({ client, user }) {
     });
   };
 
+  const [catalogSearch, setCatalogSearch] = useState("");
+  const [pack, setPack] = useState("");
+  const [pricing, setPricing] = useState(null);
+  const catalog = state?.officialCatalog || [];
+  const packs = [...new Set(catalog.filter(isPackItem).map(t => t.itemRef?.split(":")[0]).filter(Boolean))].sort();
+  const palette = filterCatalog(catalog, channel, pack, catalogSearch);
   const activeShelfMeta = SHELF_CHANNELS[channel] || null;
 
   const activeOffers = useMemo(() => {
@@ -777,11 +791,15 @@ export default function ShopManagement({ client, user }) {
     });
   };
 
-  const addOfferFromCatalog = (tpl) => {
+  const addOfferFromCatalog = (tpl, customPrice) => {
     const targetChannel = activeShelfMeta ? channel : "quota";
     const meta = SHELF_CHANNELS[targetChannel];
     const nextId = `${targetChannel}.${Date.now().toString(36).slice(-5)}`;
-    const priceVal = meta.cents ? fromDisplayPrice(tpl.defaultPrice, true) : tpl.defaultPrice;
+    if (customPrice == null && isPackItem(tpl) && (targetChannel !== "warzone" || !tpl.defaultPrice)) {
+      setPricing({ tpl, meta, value: "" });
+      return;
+    }
+    const priceVal = customPrice ?? (meta.cents ? fromDisplayPrice(tpl.defaultPrice, true) : tpl.defaultPrice);
     const offer = {
       id: nextId,
       enabled: true,
@@ -790,7 +808,7 @@ export default function ShopManagement({ client, user }) {
       channel: targetChannel,
       subTab: targetChannel === "quota" ? "blue" : targetChannel === "package" ? "season" : "",
       currency: meta.currency,
-      price: priceVal,
+      price: targetChannel === "warzone" && !isPackItem(tpl) ? (tpl.defaultPrice || draft.warzone?.offers?.[0]?.price || 32) : priceVal,
       oldPrice: 0,
       quantity: tpl.defaultQty || 1,
       bonusQuantity: 0,
@@ -803,7 +821,7 @@ export default function ShopManagement({ client, user }) {
       icon: tpl.icon || "materials/weapon_exp_module.png",
       kind: tpl.kind || "ITEM_TEMPLATE",
       itemId: tpl.itemId || "",
-      itemRef: "",
+      itemRef: tpl.itemRef || "",
       templateSnbt: "",
       assetKey: tpl.assetKey || "",
       rewardCurrency: tpl.currency || "",
@@ -816,6 +834,7 @@ export default function ShopManagement({ client, user }) {
       flavor: tpl.flavor || "",
     };
     mutateDraft((d) => {
+      d[meta.field] ??= { offers: [] };
       d[meta.field].offers.unshift(offer);
     });
     if (channel !== targetChannel) setChannel(targetChannel);
@@ -1114,11 +1133,12 @@ export default function ShopManagement({ client, user }) {
         <aside className="shop-lo-card">
           <h3>栏位显隐与编辑</h3>
           <div className="shop-lo-rail">
-            <div className="shop-lo-rail-title">游戏内 6 大栏位（点击即编辑）</div>
+            <div className="shop-lo-rail-title">游戏内 7 大栏位（点击即编辑）</div>
             {draft.tabs.map((tab) => {
               const count =
                 tab.key === "featured"
                   ? `${draft.featuredItems.filter((f) => f.visible).length}/10 项可见`
+                  : tab.key === "warzone" ? (draft.warzone?.offers || []).filter(o => o.enabled).length + " 在售"
                   : tab.key === "quota"
                     ? `${draft.quota.offers.filter((o) => o.enabled).length} 在售`
                     : tab.key === "credit"
@@ -1536,7 +1556,7 @@ export default function ShopManagement({ client, user }) {
                       <button
                         type="button"
                         className="shop-lo-btn-sm"
-                        onClick={() => addOfferFromCatalog(state.officialCatalog[0])}
+                        disabled={!palette.length} onClick={() => addOfferFromCatalog(palette[0])}
                       >
                         <Plus size={12} />新增商品
                       </button>
@@ -1814,22 +1834,32 @@ export default function ShopManagement({ client, user }) {
 
           {dockTab === "catalog" && (
             <div className="shop-lo-palette">
+              <div style={{display:"flex", gap:6}}>
+                <input className="shop-lo-inline-input" style={{minWidth:0, flex:1}} placeholder="名称、枪包或型号"
+                  value={catalogSearch} onChange={(e) => setCatalogSearch(e.target.value)} />
+                <select className="shop-lo-inline-select" aria-label="筛选枪包" value={pack} onChange={(e) => setPack(e.target.value)}>
+                  <option value="">全部枪包</option>
+                  {packs.map(ns => <option key={ns} value={ns}>{ns}</option>)}
+                </select>
+              </div>
               {channel === "featured" ? (
                 <div className="shop-lo-dock-context">
                   当前正在编辑 <strong>精选 · 月卡</strong>：点击「+ 每日」或「+ 立得」直接加入月卡奖励（不会跳转页面）。
                 </div>
               ) : (
                 <p style={{ margin: 0, fontSize: 12, color: "var(--muted, #71717a)" }}>
-                  点击「+ 上架」直接添加到当前货架「{activeTabObj?.label || "武库配额交易"}」。
+                  {channel === "warzone" && <>每次可兑换一件枪械、模组或配件。战区点数在撤离或死亡结算后入账。<br /></>}点击「+ 上架」添加到当前货架「{activeTabObj?.label || "武库配额交易"}」。
                 </p>
               )}
-              {(state?.officialCatalog || []).map((tpl) => (
+              {palette.map((tpl) => (
                 <div key={tpl.catalogKey} className="shop-lo-palette-item" style={{ "--rarity": RARITY_COLOR[tpl.rarity || 4] }}>
                   <div className="shop-lo-palette-info">
                     <div className="shop-lo-palette-name">{tpl.name}</div>
                     <div className="shop-lo-palette-sub">
                       {KIND_LABELS[tpl.kind] || tpl.kind} · 默认 ×{tpl.defaultQty}
-                      {channel !== "featured" ? ` · 参考价 ${tpl.defaultPrice}` : ""}
+                      {tpl.itemRef && <div className="shop-lo-mono">{tpl.itemRef}</div>}
+                      {channel !== "featured" && (isPackItem(tpl) && (channel !== "warzone" || !tpl.defaultPrice)
+                        ? " · 上架时定价" : channel === "warzone" ? ` · ${tpl.defaultPrice || 32} 战区点数` : ` · 参考价 ${tpl.defaultPrice}`)}
                     </div>
                   </div>
                   {channel === "featured" ? (
@@ -1987,8 +2017,18 @@ export default function ShopManagement({ client, user }) {
                 {selectedOffer.kind === "ITEM_TEMPLATE" && (
                   <>
                     <Field label="物品 ID (itemId)">
-                      <input className="shop-lo-mono" value={selectedOffer.itemId || ""} onChange={(e) => updateOffer(selectedOffer.id, { itemId: e.target.value })} />
+                      <input className="shop-lo-mono" value={selectedOffer.itemId || ""} onChange={(e) => updateOffer(selectedOffer.id, { itemId: e.target.value, itemRef: "" })} />
                     </Field>
+                    {isPackItem(selectedOffer) && <>
+                      <Field label={selectedOffer.templateSnbt ? "枪包型号（以背包模板为准）" : "枪包型号"}>
+                        <input list="shop-models" className="shop-lo-mono" placeholder="命名空间:型号" disabled={!!selectedOffer.templateSnbt}
+                          value={selectedOffer.itemRef || ""} onChange={(e) => updateOffer(selectedOffer.id, { itemRef: e.target.value })} />
+                      </Field>
+                      <datalist id="shop-models">
+                        {catalog.filter(t => t.itemId === selectedOffer.itemId && t.itemRef).map(t =>
+                          <option key={t.catalogKey} value={t.itemRef}>{t.name}</option>)}
+                      </datalist>
+                    </>}
                     <Field label="模板 SNBT（可选，枪械/带组件物品）">
                       <textarea rows={3} className="shop-lo-mono" value={selectedOffer.templateSnbt || ""} onChange={(e) => updateOffer(selectedOffer.id, { templateSnbt: e.target.value })} />
                     </Field>
@@ -2046,9 +2086,32 @@ export default function ShopManagement({ client, user }) {
         </aside>
       </div>
 
+      {pricing && (
+        <Modal title="设置商品售价" close={() => setPricing(null)}>
+          <form style={{ display: "grid", gap: 12 }} onSubmit={(event) => {
+            event.preventDefault();
+            const amount = fromDisplayPrice(pricing.value, pricing.meta.cents);
+            if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 100000000) return;
+            addOfferFromCatalog(pricing.tpl, amount);
+            setPricing(null);
+          }}>
+            <div>{pricing.tpl.name}<div className="shop-lo-mono">{pricing.tpl.itemRef}</div></div>
+            <Field label={`售价（${pricing.meta.currencyLabel}）`}>
+              <input autoFocus required type="number" step={pricing.meta.cents ? 0.01 : 1}
+                min={pricing.meta.cents ? 0.01 : 1} max={pricing.meta.cents ? 1000000 : 100000000}
+                value={pricing.value} onChange={(e) => setPricing({ ...pricing, value: e.target.value })} />
+            </Field>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <Button type="button" secondary onClick={() => setPricing(null)}>取消</Button>
+              <Button type="submit" disabled={!pricing.value || busy}>添加到草稿</Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
       {/* Publish modal */}
       {publishOpen && (
-        <Modal title="发布采购中心 LiveOps 配置" onClose={() => setPublishOpen(false)}>
+        <Modal title="发布采购中心 LiveOps 配置" close={() => setPublishOpen(false)}>
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <p style={{ margin: 0, fontSize: 13 }}>
               发布后将保存当前草稿、生成新的不可变版本快照并写入审计日志。所有在线游戏服将在 30 秒内自动热同步，无需重启。
@@ -2071,7 +2134,7 @@ export default function ShopManagement({ client, user }) {
 
       {/* Revisions modal */}
       {revisionsOpen && (
-        <Modal title="历史发布版本与一键回滚" onClose={() => setRevisionsOpen(false)}>
+        <Modal title="历史发布版本与一键回滚" close={() => setRevisionsOpen(false)}>
           <table className="shop-lo-table">
             <thead>
               <tr><th>版本</th><th>发布时间</th><th>发布人</th><th>说明</th><th>操作</th></tr>

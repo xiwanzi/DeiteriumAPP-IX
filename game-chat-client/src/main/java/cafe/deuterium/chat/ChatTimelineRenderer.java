@@ -56,8 +56,13 @@ final class ChatTimelineRenderer {
     private String filterKind = "all";
     private int wrapWidth = -1;
     private float scroll, targetScroll, totalHeight;
+    private ChatScrollbar bar;
+    private float grabOffset = -1;
+    private float dragY;
     private long previousFrame = System.nanoTime();
     private Style lastHoverStyle;
+    private final ChatItemTooltip itemTooltip = new ChatItemTooltip();
+    private float bubbleLeft, bubbleRight;
     private int lastHoverScreenX, lastHoverScreenY;
 
     ChatTimelineRenderer(boolean hud) { this.hud = hud; }
@@ -77,6 +82,8 @@ final class ChatTimelineRenderer {
     }
 
     void resetScroll() {
+        bar = null;
+        endDrag(0);
         saveScroll();
         scroll = targetScroll = ChatStore.INSTANCE.scrolls.getOrDefault(ChatStore.INSTANCE.current, 0f);
         scope = "";
@@ -85,12 +92,34 @@ final class ChatTimelineRenderer {
     void followLatest() { targetScroll = 0; }
     boolean awayFromLatest() { return Math.max(scroll, targetScroll) > 1.5f; }
     void jumpToLatest() {
+        endDrag(0);
         scroll = targetScroll = 0;
         if (!scope.isEmpty()) ChatStore.INSTANCE.scrolls.put(scope, 0f);
     }
 
     void scrollBy(double dy) {
+        if (grabOffset >= 0) return;
         targetScroll = Math.clamp(targetScroll + (float) dy * 36f, 0f, Math.max(0f, totalHeight - 40f));
+    }
+
+    boolean beginDrag(float x, float y, int button) {
+        if (button != 0 || bar == null || !bar.contains(x, y)) return false;
+        grabOffset = bar.grab(scroll, y);
+        clearHover();
+        return drag(y, button);
+    }
+
+    boolean drag(float y, int button) {
+        if (button != 0 || grabOffset < 0 || bar == null) return false;
+        dragY = y;
+        scroll = targetScroll = bar.scrollAt(y, grabOffset);
+        return true;
+    }
+
+    boolean endDrag(int button) {
+        if (button != 0 || grabOffset < 0) return false;
+        grabOffset = -1;
+        return true;
     }
 
     private float avatarSize() { return hud ? 24f : 34f; }
@@ -110,7 +139,12 @@ final class ChatTimelineRenderer {
 
     /** Renders the timeline into the current Skija canvas in logical coordinates. */
     void paint(Canvas canvas, float x, float y, float width, float height, float mouseLogicalX, float mouseLogicalY) {
-        if (width <= 20 || height <= 20) return;
+        if (width <= 20 || height <= 20) {
+            bar = null;
+            endDrag(0);
+            hits.clear();
+            return;
+        }
         var rt = ChatAtomRuntime.get();
         var store = ChatStore.INSTANCE;
         boolean quick = Minecraft.getInstance().screen instanceof ChatScreen;
@@ -145,7 +179,13 @@ final class ChatTimelineRenderer {
         long now = System.nanoTime();
         float dt = Math.min(0.05f, (now - previousFrame) / 1e9f);
         previousFrame = now;
+        if (!hud) {
+            bar = ChatScrollbar.layout(x + width, y, height, totalHeight);
+            if (bar == null) endDrag(0);
+            else if (grabOffset >= 0) drag(dragY, 0);
+        }
         targetScroll = Math.clamp(targetScroll, 0f, Math.max(0f, totalHeight - height));
+        scroll = Math.clamp(scroll, 0f, Math.max(0f, totalHeight - height));
         scroll += (targetScroll - scroll) * (1f - (float) Math.exp(-22.0 * dt));
         if (Math.abs(scroll - targetScroll) < 0.05f) scroll = targetScroll;
         if (hud && !quick) scroll = targetScroll = 0;
@@ -176,14 +216,11 @@ final class ChatTimelineRenderer {
                     : (store.status.isEmpty() ? "暂无消息" : store.status);
                 rt.drawText(canvas, empty, rt.uiFont(), 13.5f, ChatStyle.MUTED, x + 6f, y + 18f);
             }
-            // Subtle scrollbar thumb in Full Chat when scrollable
-            if (!hud && totalHeight > height + 4f) {
-                float ratio = height / totalHeight;
-                float thumbH = Math.max(24f, height * ratio);
-                float maxScroll = Math.max(1f, totalHeight - height);
-                float frac = 1f - Math.clamp(scroll / maxScroll, 0f, 1f);
-                float thumbY = y + frac * (height - thumbH);
-                ChatAtomRuntime.fillRRect(canvas, x + width - 4f, thumbY, 3.2f, thumbH, 1.6f, 0x38D2DCDA);
+            if (bar != null) {
+                boolean hot = grabOffset >= 0 || bar.contains(mouseLogicalX, mouseLogicalY);
+                float sw = hot ? 6f : 3.2f;
+                int tint = grabOffset >= 0 ? ChatAppearance.accentArgb() : hot ? 0x96D2DCDA : 0x48D2DCDA;
+                ChatAtomRuntime.fillRRect(canvas, bar.right() - sw - 1f, bar.thumbTop(scroll), sw, bar.thumbHeight(), sw / 2, tint);
             }
         } finally {
             canvas.restoreToCount(saved);
@@ -197,7 +234,7 @@ final class ChatTimelineRenderer {
             if ("media".equals(filterKind) && m.media == null) continue;
             if ("rich".equals(filterKind) && !m.system && !ChatLegacy.hasItem(m.content)) continue;
             if (!searchQuery.isEmpty()) {
-                String plain = (m.content.getString() + " " + m.name).toLowerCase(Locale.ROOT);
+                String plain = (ChatLegacy.display(m.content).getString() + " " + m.name).toLowerCase(Locale.ROOT);
                 if (!plain.contains(searchQuery)) continue;
             }
             out.add(m);
@@ -213,7 +250,8 @@ final class ChatTimelineRenderer {
         float fontSize = emoji ? 28f : bodyFontSize();
         float lineH = emoji ? 36f : lineHeight();
         float maxTextW = Math.max(40f, availWidth - (emoji ? 0f : padX() * 2f));
-        Component styled = m.system ? ChatStyle.systemBody(m.content) : ChatStyle.body(m.content);
+        Component display = ChatLegacy.display(m.content);
+        Component styled = m.system ? ChatStyle.systemBody(display) : ChatStyle.body(display);
         boolean onlyMedia = m.media != null && (m.content.getString().equals("[图片]") || m.content.getString().equals("[贴纸]") || m.content.getString().isBlank());
         List<WrappedLine> lines = onlyMedia ? List.of() : wrapComponent(rt, styled, fontSize, maxTextW, m.system ? 0xFFDCE2DF : 0xFFEFF1EE);
 
@@ -286,7 +324,7 @@ final class ChatTimelineRenderer {
 
                 // Keep [item] spans atomic so the pill never tears in half
                 if (isItem) {
-                    float w = rt.layoutSingle(seg, font, fontSize, color).size().width() + 12f;
+                    float w = Math.min(maxWidth - 2f, rt.layoutSingle(seg, font, fontSize, color).size().width() + 12f);
                     if (curX[0] > 0 && curX[0] + w > maxWidth) {
                         lines.add(new WrappedLine(List.copyOf(current), curX[0]));
                         current.clear();
@@ -441,7 +479,7 @@ final class ChatTimelineRenderer {
                     if (span.isItem) {
                         // Generic neutral inline item pill — works cleanly for ANY vanilla or mod item!
                         ChatAtomRuntime.fillRRect(c, sx, ty + 1f, span.width, lineH - 2f, (lineH - 2f) * 0.5f, mulAlpha(0x18FFFFFF, alpha));
-                        rt.drawText(c, span.text, rt.uiFont(), fontSize - 0.5f, col, sx + 6f, ty + baselineOffset);
+                        rt.drawTextEllipsis(c, span.text, rt.uiFont(), fontSize - 0.5f, col, sx + 6f, ty + baselineOffset, span.width - 12f);
                     } else {
                         rt.drawText(c, span.text, rt.uiFont(), fontSize, col, sx, ty + baselineOffset);
                         if (span.isLink) {
@@ -502,8 +540,9 @@ final class ChatTimelineRenderer {
     }
 
     /** Updates hover tooltip state for the current frame; call renderTooltip() after drawFrame finishes. */
-    void updateHover(float logicalX, float logicalY, int screenMouseX, int screenMouseY) {
+    void updateHover(float logicalX, float logicalY, int screenMouseX, int screenMouseY, float canvasScale) {
         lastHoverStyle = null;
+        if (grabOffset >= 0 || (bar != null && bar.contains(logicalX, logicalY))) return;
         lastHoverScreenX = screenMouseX;
         lastHoverScreenY = screenMouseY;
         for (var h : hits) {
@@ -511,14 +550,21 @@ final class ChatTimelineRenderer {
                 Style s = styleAt(h, logicalX, logicalY);
                 if (s != null && s.getHoverEvent() != null) {
                     lastHoverStyle = s;
+                    bubbleLeft = h.bubbleX * canvasScale;
+                    bubbleRight = (h.bubbleX + h.row.bodyW) * canvasScale;
                     return;
                 }
             }
         }
     }
 
-    /** Renders native Minecraft HoverEvent tooltips (including vanilla & mod ItemStack tooltips) outside Skija pass. */
+    void clearHover() {
+        lastHoverStyle = null;
+        itemTooltip.clear();
+    }
+
     void renderTooltip(GuiGraphics g) {
+        if (itemTooltip.render(g, lastHoverStyle, lastHoverScreenX, lastHoverScreenY, bubbleLeft, bubbleRight)) return;
         if (lastHoverStyle != null && lastHoverStyle.getHoverEvent() != null) {
             g.renderComponentHoverEffect(Minecraft.getInstance().font, lastHoverStyle, lastHoverScreenX, lastHoverScreenY);
         }
@@ -528,7 +574,7 @@ final class ChatTimelineRenderer {
     void hover(GuiGraphics g, int mouseX, int mouseY) {
         float ppu = ChatBackdrop.pixelsPerUnit();
         float canvasScale = ChatBackdrop.physicalBaseDensity() * Math.min(ChatAppearance.uiScale(), 1.35f);
-        updateHover((mouseX * ppu) / canvasScale, (mouseY * ppu) / canvasScale, mouseX, mouseY);
+        updateHover((mouseX * ppu) / canvasScale, (mouseY * ppu) / canvasScale, mouseX, mouseY, canvasScale);
         renderTooltip(g);
     }
 

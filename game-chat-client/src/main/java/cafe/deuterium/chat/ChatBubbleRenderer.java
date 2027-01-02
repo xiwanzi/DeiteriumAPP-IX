@@ -155,7 +155,7 @@ final class ChatBubbleRenderer {
         private final boolean sticker;
 
         Card(ChatMessage message, ChatAtomRuntime rt) {
-            String text = message.content.getString().strip();
+            String text = ChatLegacy.display(message.content).getString().strip();
             if (message.media != null && (text.equals("[图片]") || text.equals("[贴纸]"))) text = "";
             body = text.isEmpty() ? null : rt.layoutWrapped(text, rt.uiFont(), 18, 0xFFF7FAF8, 244, 4);
             String channel = switch (message.channel) {

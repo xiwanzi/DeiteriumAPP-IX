@@ -1,1 +1,17 @@
-{"key.deuterium_chat.full":"打开完整聊天"}
+{
+  "key.deuterium_chat.full": "打开完整聊天",
+  "emxmors.gun.emx_mg338_stars1.name": "MG338 “肃正” Ⅱ",
+  "deuterium_chat.fallback.item.tacz.modern_kinetic_gun": "枪械",
+  "deuterium_chat.fallback.item.tacz.ammo": "弹药",
+  "deuterium_chat.fallback.item.tacz.attachment": "枪械配件",
+  "deuterium_chat.fallback.item.lrtactical.melee": "近战武器",
+  "deuterium_chat.fallback.item.lrtactical.throwable": "投掷物",
+  "deuterium_chat.fallback.item.lrtactical.consumable": "消耗品",
+  "deuterium_chat.fallback.item.modernui.project_builder": "项目构建器",
+  "deuterium_chat.fallback.block.tacz.workbench_a": "枪械工作台 A",
+  "deuterium_chat.fallback.block.tacz.workbench_b": "枪械工作台 B",
+  "deuterium_chat.fallback.block.tacz.workbench_c": "枪械工作台 C",
+  "deuterium_chat.fallback.item.lrtactical.melee_tab_icon": "近战武器",
+  "deuterium_chat.fallback.item.lrtactical.throwable_tab_icon": "投掷物",
+  "deuterium_chat.fallback.item.lrtactical.consumable_tab_icon": "消耗品"
+}

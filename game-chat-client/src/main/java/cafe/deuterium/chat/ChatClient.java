@@ -19,7 +19,9 @@ final class ChatClient {
     final ChatMediaClient media = new ChatMediaClient(this);
     volatile ChatApi api;
     private long nextHello, nextPoll, nameCursor;
+    private String worldHead = "";
     private boolean polling, loaded, namesPending = true;
+    private boolean foreground;
     private final Map<String, String> readThrough = new HashMap<>();
     long epoch;
     private Object connection;
@@ -43,7 +45,14 @@ final class ChatClient {
         }
         lateRich.removeIf(p -> p.expires() < now);
         if ((api == null || !api.valid()) && now >= nextHello) { nextHello = now + 15000; packet("hello", new JsonObject()); }
-        if (api != null && api.valid() && !polling && now >= nextPoll) { nextPoll = now + 1500; poll(); }
+        boolean open = mc.screen instanceof ChatScreenFull || mc.screen instanceof ChatScreen;
+        if (open && !foreground && !polling && nextPoll - now > 8000) nextPoll = now;
+        foreground = open;
+        if (api != null && api.valid() && !polling && now >= nextPoll) {
+            nextPoll = now + (open ? ThreadLocalRandom.current().nextLong(7000,9001)
+                    : ThreadLocalRandom.current().nextLong(17000,22001));
+            poll();
+        }
     }
 
     void receive(String json) {
@@ -54,6 +63,7 @@ final class ChatClient {
                 case "player-names" -> { if (ChatStore.INSTANCE.applyNames(p.getAsJsonArray("items"))) ChatAvatars.clear(); }
                 case "session" -> {
                     api = new ChatApi(p);
+                    worldHead = "";
                     node = api.server;
                     ChatStore.INSTANCE.server = node;
                     ChatStore.INSTANCE.selfRef = api.owner;
@@ -349,13 +359,16 @@ final class ChatClient {
 
     private void poll() {
         polling = true;
+        String head = worldHead;
+        ChatApi session = api;
         boolean historical = !loaded, fetchNames = namesPending;
         submit(a -> {
             var o = new JsonObject();
             if (fetchNames) try { o.add("names", a.request("GET", "/api/v1/chat/player-names?after=" + nameCursor, null)); } catch (Exception ignored) {}
-            o.add("messages", a.request("GET", "/api/v1/chat/messages?limit=100", null));
+            o.add("messages", ChatHistory.read(head, limit ->
+                a.request("GET", "/api/v1/chat/messages?limit=" + limit, null)));
             o.add("conversations", a.request("GET", "/api/v1/chat/conversations", null));
-            try { o.add("onlinePlayers", a.request("GET", "/api/v1/chat/online-players", null)); } catch (Exception ignored) {}
+            try { o.add("onlinePlayers", a.onlinePlayers()); } catch (Exception ignored) {}
             try {
                 o.add("friends", a.request("GET", "/api/v1/chat/friends", null));
                 o.add("friendRequests", a.request("GET", "/api/v1/chat/friend-requests", null));
@@ -373,12 +386,13 @@ final class ChatClient {
                 if (ChatStore.INSTANCE.applyNames(array(names))) ChatAvatars.clear();
                 if (names.has("cursor")) nameCursor = names.get("cursor").getAsLong();
                 namesPending = names.has("hasMore") && names.get("hasMore").getAsBoolean();
-                if (namesPending) nextPoll = 0;
+                // Continue name pagination on the next regular poll.
             }
             var list = array(o.get("messages"));
             for (int i = list.size() - 1; i >= 0; i--) {
                 ChatStore.INSTANCE.add(ChatMessage.fromJson(list.get(i).getAsJsonObject(), historical, "world", ""));
             }
+            if (api == session) worldHead = ChatHistory.head(list);
             Set<String> onlineNames = new HashSet<>();
             Set<String> onlineRefs = new HashSet<>();
             if (o.has("onlinePlayers")) {
@@ -534,7 +548,9 @@ final class ChatClient {
         connection = null;
         polling = false;
         loaded = false;
+        foreground = false;
         nextHello = nextPoll = nameCursor = 0;
+        worldHead = "";
         node = "";
         nativePending.clear();
         lateRich.clear();
