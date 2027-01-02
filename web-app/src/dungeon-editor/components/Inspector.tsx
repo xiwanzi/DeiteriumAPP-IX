@@ -17,7 +17,7 @@ const TAB_SECTIONS: Record<string, string[]> = {
   '基础': ['基本', '视口', '实体', '绑定', '只读', '阶段', '路线', '说明', '模板', '运行规则', '基础', '保存规则', '内容', '完成规则'],
   '变换': ['坐标（模板局部坐标）'], '引用': ['引用'], '内容': ['内容'],
   '指引': ['指引', 'HUD 指引'], '触发': ['触发'], '完成': ['完成'], '前置': ['执行前置'],
-  '动作': ['激活动作', '完成动作'], '入口': ['入口展示', '推荐元素'], '版本': ['版本状态'],
+  '动作': ['激活动作', '完成动作'], '入口': ['入口展示', '推荐配装'], '版本': ['版本状态'],
   '属性': ['实体属性', '击杀经验'], '承伤规则': ['承伤说明', '固有元素', '元素倍率', '枪械类别', '具体枪械'],
   '掉落': ['掉落方式', '实体掉落'], '高级': ['NBT 补丁', '引用'],
   '奖励': ['首通奖励', '后续通关', '结算']
@@ -107,7 +107,7 @@ function inspectorMeta(content: TemplateContent, selection: Selection): { icon: 
       return { icon: 'display', title: display?.displayName || '展示对象', kind: `展示对象 · ${selection.id}` };
     }
     default:
-      return { icon: 'cube', title: '副本属性', kind: 'STAGE_ROUTES · 工作副本' };
+      return { icon: 'cube', title: '副本属性', kind: (content.orchestrationMode || 'STAGE_ROUTES') + ' · 工作副本' };
   }
 }
 

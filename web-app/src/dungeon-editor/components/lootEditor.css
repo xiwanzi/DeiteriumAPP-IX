@@ -1,0 +1,80 @@
+.dungeon-editor-studio.mission-modal.loot-editor[open] {
+  display:flex;
+  flex-direction:column;
+  width:min(1130px,96vw);
+  height:min(810px,93vh);
+  max-height:96vh;
+  font:500 14px/1.5 var(--font);
+  color:var(--text);
+  background:var(--panel);
+}
+.loot-editor .loot-advanced {padding:16px;margin:12px 0;border:1px solid var(--line-strong);border-radius:8px}
+.loot-editor .loot-advanced h4 {margin-top:0}
+.loot-editor .loot-advanced .reward-list {max-width:100%}
+.loot-editor .loot-layout {
+  flex:1;
+  display:grid;
+  grid-template-columns:255px minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr);
+  border:none;
+  padding:0;
+  margin:0;
+  min-height:0;
+  min-width:0;
+}
+.loot-editor .loot-layout aside,.loot-editor .loot-content {
+  padding:20px;
+  min-height:0;
+  overflow:auto;
+  scrollbar-gutter:stable;
+}
+.loot-editor .loot-layout aside {background:var(--bg);border-right:1px solid var(--line-strong)}
+.loot-editor .loot-layout h3 {margin:0 0 14px;font-size:17px;font-weight:600;overflow-wrap:anywhere}
+.loot-editor .loot-layout h4 {font-size:14px;margin:17px 0 10px}
+.loot-editor .loot-layout label {display:block;margin:18px 0 8px;color:var(--muted)}
+.loot-editor .loot-layout label select {margin-top:5px;width:100%}
+.loot-editor .loot-layout input,.loot-editor .loot-layout select {
+  min-width:0;
+  height:36px;
+  color:var(--text);
+  background:var(--field);
+  border:1px solid var(--line-strong);
+  border-radius:5px;
+  padding:0 9px;
+  font-size:14px;
+}
+.loot-editor .loot-layout p,.loot-editor .loot-status {font-size:13px;color:var(--muted);line-height:1.75;margin:10px 0}
+.loot-editor .loot-layout small {display:block;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.loot-editor .loot-tiers,.loot-editor .loot-choices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.loot-editor .loot-tabs,.loot-editor .loot-search,.loot-editor .loot-chips,.loot-editor .loot-status {display:flex;gap:8px;align-items:center}
+.loot-editor .loot-search input {flex:1}
+.loot-editor .loot-chips {flex-wrap:wrap}
+.loot-editor .loot-tiers button,.loot-editor .loot-tabs button,.loot-editor .loot-chips button,.loot-editor .loot-choices button {
+  padding:7px 12px;
+  background:var(--panel-alt);
+  color:var(--text);
+  border:1px solid var(--line-strong);
+  border-radius:5px;
+}
+.loot-editor .loot-chips button {font-size:13px;padding:4px 8px}
+.loot-editor .loot-layout button:hover:not(:disabled) {background:var(--hover)}
+.loot-editor .loot-layout button[aria-pressed=true]:not(:disabled) {background:var(--accent);color:var(--bg)}
+.loot-editor .loot-tiers button[aria-pressed=true] small {color:var(--panel-alt)}
+.loot-editor .loot-table {padding-bottom:10px}
+.loot-editor .loot-line {display:grid;grid-template-columns:minmax(0,1fr) 92px 110px 50px;align-items:center;gap:12px;padding:9px 5px;border-bottom:1px solid var(--line-strong)}
+.loot-editor .loot-line.labels {font-size:13px;color:var(--muted);background:var(--raised);padding-left:12px}
+.loot-editor .loot-id,.loot-editor .loot-choices button {display:flex;gap:10px;align-items:center;text-align:left;overflow-wrap:anywhere}
+.loot-editor .loot-id img,.loot-editor .loot-id svg {width:32px;height:32px;flex:none;object-fit:contain}
+.loot-editor .loot-id strong {font-weight:500}
+.loot-editor .loot-remove,.loot-editor .loot-status .bad {color:var(--danger)}
+.loot-editor .loot-source {padding:1px 14px 14px;background:var(--bg);border-radius:6px}
+.loot-editor .loot-choices {margin-top:10px}
+.loot-editor .loot-status {margin:0;gap:14px}
+.loot-editor .loot-empty {margin:auto;padding:20px;color:var(--muted)}
+@media(max-width:850px) {
+  .loot-editor .loot-layout {grid-template-columns:200px minmax(0,1fr)}
+  .loot-editor .loot-layout aside,.loot-editor .loot-content {padding:10px}
+  .loot-editor .loot-line {grid-template-columns:minmax(0,1fr) 66px 72px 42px;gap:4px}
+  .loot-editor .loot-choices {grid-template-columns:1fr}
+  .loot-editor .loot-tabs button {padding:6px}
+}

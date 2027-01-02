@@ -16,6 +16,20 @@ import static org.mockito.Mockito.*;
 
 class PlayerInventoryImageTest {
     @Test
+    void neverArchiveOrOverwriteAnIsolatedDungeonKit() {
+        Player player = mock(Player.class);
+        when(player.getScoreboardTags()).thenReturn(java.util.Set.of("deuterium_pve_isolated"));
+        assertTrue(PlayerInventoryImage.isolated(player));
+        assertThrows(cafe.deuterium.core.util.CoreFailure.class, () -> PlayerInventoryImage.capture(player));
+        assertThrows(cafe.deuterium.core.util.CoreFailure.class,
+                () -> PlayerInventoryImage.apply(player, new ItemStack[PlayerInventoryImage.SLOTS]));
+        verify(player, never()).getInventory();
+        verify(player, never()).getEnderChest();
+        when(player.getScoreboardTags()).thenReturn(java.util.Set.of("quest"));
+        assertDoesNotThrow(() -> PlayerInventoryImage.requireOriginal(player));
+    }
+
+    @Test
     void preservesLiveExternalSlotsAndSkipsHistoricalBackpacks() throws Exception {
         byte[] backpack = item("sophisticatedbackpacks:backpack");
         var empty = new PlayerInventoryImage.Slot(null, false);

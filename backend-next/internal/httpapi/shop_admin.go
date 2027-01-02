@@ -326,12 +326,6 @@ func (s *Server) adminListMonthlyGrants(w http.ResponseWriter, r *http.Request) 
 	v2Success(w, r, map[string]any{"items": grants})
 }
 
-func shopLedgerAsset(key string) string {
-	if strings.EqualFold(strings.TrimSpace(key), store.WarzonePoints) {
-		return store.WarzonePoints
-	}
-	return store.DefaultQuotaAssetKey
-}
 func (s *Server) adminListQuotaAccounts(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.admin(r, "platform.admin"); err != nil {
 		failError(w, r, err)
@@ -346,12 +340,28 @@ func (s *Server) adminListQuotaAccounts(w http.ResponseWriter, r *http.Request) 
 			playerUUID = uid
 		}
 	}
-	items, err := s.Store.ListQuotaAccounts(r.Context(), shopLedgerAsset(r.URL.Query().Get("assetKey")), playerUUID, 50)
+	asset, ok := shopLedgerAsset(r.URL.Query().Get("assetKey"))
+	if !ok {
+		failure(w, r, 400, "SHOP_QUOTA_INVALID", "未知账本")
+		return
+	}
+	items, err := s.Store.ListQuotaAccounts(r.Context(), asset, playerUUID, 50)
 	if err != nil {
 		shopAdminFail(w, r, err)
 		return
 	}
 	v2Success(w, r, map[string]any{"items": items})
+}
+
+func shopLedgerAsset(asset string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(asset)) {
+	case "", store.DefaultQuotaAssetKey:
+		return store.DefaultQuotaAssetKey, true
+	case store.WarzonePoints:
+		return store.WarzonePoints, true
+	default:
+		return "", false
+	}
 }
 
 func (s *Server) adminAdjustQuota(w http.ResponseWriter, r *http.Request) {
@@ -370,6 +380,11 @@ func (s *Server) adminAdjustQuota(w http.ResponseWriter, r *http.Request) {
 	}
 	if socialBodyV2(w, r, &in, 8192) != nil {
 		socialFailureV2(w, r, store.ErrSocialInvalid)
+		return
+	}
+	asset, ok := shopLedgerAsset(in.AssetKey)
+	if !ok {
+		failure(w, r, 400, "SHOP_QUOTA_INVALID", "未知账本")
 		return
 	}
 	if in.Amount < 1 || in.Amount > 1_000_000 {
@@ -391,14 +406,14 @@ func (s *Server) adminAdjustQuota(w http.ResponseWriter, r *http.Request) {
 	}
 	reason := strings.TrimSpace(in.Reason)
 	if reason == "" {
-		if shopLedgerAsset(in.AssetKey) == store.WarzonePoints {
+		if asset == store.WarzonePoints {
 			reason = "后台手动调整战区点数"
 		} else {
 			reason = "后台手动调整武库配额"
 		}
 	}
 	acct, replay, err := s.Store.MutateQuota(r.Context(), "adm_q_"+store.Digest([]byte(reqID))[:36],
-		playerUUID, shopLedgerAsset(in.AssetKey), delta, "ADMIN_ADJUST", reason, actor.ID, "web-admin")
+		playerUUID, asset, delta, "ADMIN_ADJUST", reason, actor.ID, "web-admin")
 	if err != nil {
 		shopAdminFail(w, r, err)
 		return

@@ -32,6 +32,7 @@ interface Props {
   onSelect: (selection: Selection) => void;
   onPickBlock: (block: Vec3, hit?: VoxelFaceHit) => void;
   choosingTaskRegion?: boolean;
+  patrolRoute?: import('../openZone').PatrolRoute;
   canQuickPlace: boolean;
   onQuickPlace: (kind: 'point' | 'region', block: Vec3) => void;
   canResizeRegions: boolean;
@@ -345,17 +346,49 @@ export function SceneView(props: Props) {
       const helper = new THREE.Box3Helper(box, new THREE.Color('#505b66'));
       overlay.add(helper);
     }
+    const path = props.patrolRoute;
+    const pointIndices = new Map(path?.pointRefs.map((id,i)=>[id,i]));
+    if (path) {
+      const all = path.loop && path.pointRefs.length > 2 ? [...path.pointRefs, path.pointRefs[0]] : path.pointRefs;
+      const legs: THREE.Vector3[] = [];
+      let previous: THREE.Vector3 | undefined;
+      for (const id of all) {
+        const r = regionPreview?.id===id ? regionPreview : content.regions[id];
+        if (!r || r.unplaced || r.type !== 'POINT' || hiddenRegions?.has(id) || (cutY!=null && r.min.y>cutY)) {
+          previous=undefined;
+          continue;
+        }
+        const at = new THREE.Vector3(r.min.x+.5,r.min.y+.25,r.min.z+.5);
+        if (previous) legs.push(previous,at);
+        previous=at;
+      }
+      if (legs.length) {
+        const line = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(legs),
+          new THREE.LineBasicMaterial({color:'#73f7dd',depthTest:false,transparent:true,opacity:.94,depthWrite:false}));
+        line.renderOrder=5;
+        overlay.add(line);
+      }
+    }
     for (const original of Object.values(content.regions || {})) {
       const region = regionPreview?.id === original.id ? regionPreview : original;
       if (region.id === 'template_bounds' || region.unplaced || hiddenRegions?.has(region.id) || (cutY != null && region.min.y > cutY)) continue;
       const key = selectionKey({ kind: 'region', id: region.id });
-      const color = key === selected ? new THREE.Color('#f0e2b6') : new THREE.Color('#8db6d9');
+      const order = pointIndices.get(region.id);
+      const color = new THREE.Color(order===0 ? '#ffcf88' : order!==undefined ? '#73f7dd' :
+        key===selected ? '#f0e2b6' : '#8db6d9');
       if (region.type === 'POINT') {
         const marker = new THREE.Group();
         marker.position.set(region.min.x+.5,region.min.y+.035,region.min.z+.5);
         const ring = new THREE.Mesh(new THREE.RingGeometry(.22,.32,24),new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide}));
         ring.rotation.x=-Math.PI/2;
         marker.add(ring);
+        if (order !== undefined) {
+          const node = new THREE.Mesh(new THREE.SphereGeometry(.25,10,6),
+            new THREE.MeshBasicMaterial({color,depthTest:false,transparent:true,depthWrite:false}));
+          node.renderOrder=6;
+          node.position.y=.22;
+          marker.add(node);
+        }
         const yaw=THREE.MathUtils.degToRad(region.yaw || 0);
         marker.add(new THREE.ArrowHelper(new THREE.Vector3(-Math.sin(yaw),0,Math.cos(yaw)),new THREE.Vector3(0,.05,0),1.25,color,.38,.27));
         if(key===selected){
@@ -401,7 +434,7 @@ export function SceneView(props: Props) {
       marker.position.set(regionStart.x + 0.5, regionStart.y + 0.5, regionStart.z + 0.5);
       overlay.add(marker);
     }
-  }, [content, selection, regionStart, regionPreview, hiddenRegions, cutY]);
+  }, [content, selection, regionStart, regionPreview, hiddenRegions, cutY, props.patrolRoute]);
 
   // Camera commands.
   useEffect(() => {

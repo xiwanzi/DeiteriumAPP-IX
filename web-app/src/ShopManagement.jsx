@@ -579,6 +579,8 @@ export default function ShopManagement({ client, user }) {
   const [grantKey, setGrantKey] = useState("");
 
   // Quota ledger view & adjust
+  const [ledgerAsset, setLedgerAsset] = useState("weapon_chip_credit");
+  const ledgerName = ledgerAsset === "warzone_points" ? "战区点数" : "武库配额";
   const [quotaQuery, setQuotaQuery] = useState("");
   const [quotaAccounts, setQuotaAccounts] = useState([]);
   const [adjPlayer, setAdjPlayer] = useState("");
@@ -609,17 +611,17 @@ export default function ShopManagement({ client, user }) {
 
   const loadQuotaAccounts = async (q = quotaQuery) => {
     try {
-      const qs = q.trim() ? `?player=${encodeURIComponent(q.trim())}` : "";
+      const qs = "?assetKey=" + ledgerAsset + (q.trim() ? `&player=${encodeURIComponent(q.trim())}` : "");
       const res = await client.request(`/api/v1/admin/shop/quota/accounts${qs}`);
       setQuotaAccounts((res.data || res).items || []);
     } catch (e) {
-      setError(e.message || "查询武库配额账本失败");
+      setError(e.message || "查询账本失败");
     }
   };
 
   useEffect(() => {
     if (channel === "quota-ledger") loadQuotaAccounts();
-  }, [channel]);
+  }, [channel, ledgerAsset]);
 
   const dirty = useMemo(() => {
     if (!draft || !state?.draft) return false;
@@ -1036,19 +1038,20 @@ export default function ShopManagement({ client, user }) {
       const res = await client.request("/api/v1/admin/shop/quota/adjust", {
         method: "POST",
         body: {
+          assetKey: ledgerAsset,
           player: adjPlayer.trim(),
           action: adjAction,
           amount: Number(adjAmount),
-          reason: adjReason.trim() || "后台调整武库配额",
+          reason: adjReason.trim() || "后台调整" + ledgerName,
           clientRequestId: makeId(),
         },
       });
       const acct = (res.data || res).account;
-      setNotice(`调账成功：${acct.playerUuid} 当前武库配额余额为 ${acct.balance}。`);
+      setNotice(`调账成功：${acct.playerUuid} 当前${ledgerName}余额为 ${acct.balance}。`);
       setAdjPlayer("");
       await loadQuotaAccounts();
     } catch (err) {
-      setError(err.message || "调整武库配额失败");
+      setError(err.message || "调整余额失败");
     } finally {
       setBusy(false);
     }
@@ -1082,7 +1085,7 @@ export default function ShopManagement({ client, user }) {
       <PageHead
         eyebrow="PROCUREMENT CENTER LIVEOPS"
         title="采购中心"
-        subtitle="所见即所得管理 6 大栏位显隐与改名、精选月卡（LP 权限 + 180 天叠加上限 + 多通道直发）、武库配额交易货架及热发布版本。"
+        subtitle="所见即所得管理 7 大栏位显隐与改名、精选月卡（LP 权限 + 180 天叠加上限 + 多通道直发）、武库配额交易货架及热发布版本。"
       >
         <Button secondary disabled={busy} onClick={() => loadState(false)}>
           <RefreshCw size={15} />刷新
@@ -1189,7 +1192,7 @@ export default function ShopManagement({ client, user }) {
               onClick={() => setChannel("quota-ledger")}
             >
               <div className="shop-lo-chan-main">
-                <span className="shop-lo-chan-name">武库配额账本</span>
+                <span className="shop-lo-chan-name">虚拟资产账本</span>
                 <span className="shop-lo-chan-sub">查询与手动调账</span>
               </div>
               <Coins size={15} />
@@ -1736,7 +1739,15 @@ export default function ShopManagement({ client, user }) {
           {/* QUOTA LEDGER WORKSPACE */}
           {channel === "quota-ledger" && (
             <div className="shop-lo-card">
-              <h3>武库配额账本（weapon_chip_credit · 通行证与采购中心共享）</h3>
+              <h3>{ledgerName}账本</h3>
+              <Field label="账户类型">
+                <select disabled={busy} value={ledgerAsset} onChange={(e) => {
+                  setQuotaAccounts([]); setLedgerAsset(e.target.value); setNotice("");
+                }}>
+                  <option value="weapon_chip_credit">武库配额</option>
+                  <option value="warzone_points">战区点数</option>
+                </select>
+              </Field>
               <form onSubmit={submitQuotaAdjust} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8 }}>
                 <Field label="玩家游戏 ID / UUID">
                   <input value={adjPlayer} onChange={(e) => setAdjPlayer(e.target.value)} placeholder="玩家名或 UUID" />
@@ -1762,7 +1773,7 @@ export default function ShopManagement({ client, user }) {
                 <input
                   className="shop-lo-inline-input"
                   style={{ flex: 1 }}
-                  placeholder="按玩家名或 UUID 筛选配额账户…"
+                  placeholder="按玩家名或 UUID 筛选账户…"
                   value={quotaQuery}
                   onChange={(e) => setQuotaQuery(e.target.value)}
                 />
@@ -1770,7 +1781,7 @@ export default function ShopManagement({ client, user }) {
               </div>
 
               {quotaAccounts.length === 0 ? (
-                <Empty title="暂无武库配额流水账户" subtitle="玩家领取协议通行证配额奖励或后台调账后将在此显示。" />
+                <Empty title="暂无账户" subtitle="首笔入账后将在此显示。" />
               ) : (
                 <table className="shop-lo-table">
                   <thead>

@@ -159,7 +159,7 @@ func (s *Server) shopQuotaCredit(w http.ResponseWriter, r *http.Request) {
 		assetKey = store.DefaultQuotaAssetKey
 	}
 	source := strings.TrimSpace(in.Source)
-	if assetKey == store.WarzonePoints && source != "PVE_ZONE" {
+	if (assetKey == store.WarzonePoints) != (source == "PVE_ZONE") {
 		failure(w, r, 400, "SHOP_QUOTA_INVALID", "战区点数仅由战区结算入账。")
 		return
 	}

@@ -8,6 +8,7 @@ import { EntityAttributePreview } from '../EntityAttributePreview';
 import { entityAttributePreview, type EntityAttributeOverrides } from '../../entityAttributes';
 import { RewardList } from '../RewardEditor';
 import { DamageRules } from '../DamageRules';
+import { PrefabParameters } from '../PrefabParameters';
 import { EnemyCombatEditor } from '../EnemyCombatEditor';
 import { SceneReferences } from '../SceneReferences';
 
@@ -65,6 +66,8 @@ export function EntityPresetInspector(props: ObjectInspectorProps<'entityPreset'
         <TextArea label="展示介绍" value={preset.displayDescription || ''}
           onChange={value => onChange(draft => { draft.entityPresets[selection.id].displayDescription = value; })} />
       </Section>
+      <PrefabParameters key={selection.id} preset={preset}
+        onChange={patch => onChange(draft => { draft.entityPresets[selection.id].nbtPatch = patch; })} />
       <Section title="实体属性">
         {preset.mmoCombat && <p className="hint">已启用MMO战斗，生命、攻击、护甲和移速以“MMO”页参数为准。下方保留停用MMO后的原生预设。</p>}
         <EntityAttributePreview entity={entityDefinition} values={appliedAttributes} hasNbtPatch={Boolean(preset.nbtPatch?.trim())} />
@@ -95,21 +98,31 @@ export function EntityPresetInspector(props: ObjectInspectorProps<'entityPreset'
         <NumberField label="玩家经验" value={preset.playerExperience ?? 0}
           onChange={value => onChange(draft => { draft.entityPresets[selection.id].playerExperience = Math.round(value); })} />
       </Section>
-      <Section title="MMO战斗参数"><EnemyCombatEditor preset={preset} onChange={value => onChange(draft => { draft.entityPresets[selection.id].mmoCombat = value; })} /></Section>
+      <Section title="MMO战斗参数">
+        <EnemyCombatEditor preset={preset} entityDefinition={entityDefinition}
+          onChange={value => onChange(draft => { draft.entityPresets[selection.id].mmoCombat = value; })} />
+      </Section>
       <Section title="承伤说明">
         <p className="hint">这里配置其他攻击打到这个实体时的伤害，不是实体的攻击力。实体自身攻击在“属性”的攻击倍率或“MMO”战斗参数中设置。</p>
-        <p className="hint">{preset.mmoCombat ? '已启用MMO战斗：使用四属性、三层生命池、防御力与减伤，本页旧PVE承伤规则不参与结算；历史配置保留。'
-          : '此页用于普通PVE实体。具体枪械规则优先于枪械类别规则，随后应用元素倍率及后续防御结算。'}</p>
+        <p className="hint">{preset.mmoCombat
+          ? '已启用 D9 MMO 战斗：由护盾、多部位护甲等级与穿透减伤规则权威结算，本页普通 PVE 规则不参与结算。'
+          : '此页用于未启用 MMO 的普通 PVE 实体。具体枪械规则优先于枪械类别规则。'}</p>
       </Section>
-      {!preset.mmoCombat && <><Section title="固有元素">
-        <Select label="元素" value={damage.intrinsicElement} options={[['', '无'], ...ELEMENTS]} onChange={intrinsicElement => updateDamage({ intrinsicElement })} />
-      </Section>
-      <Section title="元素倍率"><DamageRules kind="element" options={ELEMENTS} values={damage.elementMultipliers}
-        onChange={elementMultipliers => updateDamage({ elementMultipliers })} /></Section>
-      <Section title="枪械类别"><DamageRules kind="category" values={damage.gunCategoryRules}
-        onChange={gunCategoryRules => updateDamage({ gunCategoryRules })} /></Section>
-      <Section title="具体枪械"><DamageRules kind="gun" values={damage.gunIdRules}
-        onChange={gunIdRules => updateDamage({ gunIdRules })} /></Section>
+      {!preset.mmoCombat && <>
+        <Section title="枪械类别"><DamageRules kind="category" values={damage.gunCategoryRules}
+          onChange={gunCategoryRules => updateDamage({ gunCategoryRules })} /></Section>
+        <Section title="具体枪械"><DamageRules kind="gun" values={damage.gunIdRules}
+          onChange={gunIdRules => updateDamage({ gunIdRules })} /></Section>
+        {(damage.intrinsicElement || Object.keys(damage.elementMultipliers).length > 0) && (
+          <>
+            <Section title="固有元素">
+              <p className="hint">历史旧元素字段（已退役，仅保留兼容只读编辑）。</p>
+              <Select label="元素" value={damage.intrinsicElement} options={[['', '无'], ...ELEMENTS]} onChange={intrinsicElement => updateDamage({ intrinsicElement })} />
+            </Section>
+            <Section title="元素倍率"><DamageRules kind="element" options={ELEMENTS} values={damage.elementMultipliers}
+              onChange={elementMultipliers => updateDamage({ elementMultipliers })} /></Section>
+          </>
+        )}
       </>}
       <Section title="掉落方式">
         <Select label="模式" value={drops.mode} options={[['VANILLA', '保留原版掉落'], ['REPLACE', '替换原版掉落'], ['APPEND', '追加到原版掉落']]}

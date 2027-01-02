@@ -663,7 +663,7 @@ func validateShopRewardSpec(r ShopRewardSpec, label string) (ShopRewardSpec, err
 		r.PermissionDurationSeconds = 0
 	case "VIRTUAL_ASSET":
 		r.AssetKey = strings.ToLower(strings.TrimSpace(r.AssetKey))
-		if !shopAssetKeyRe.MatchString(r.AssetKey) {
+		if r.AssetKey == WarzonePoints || !shopAssetKeyRe.MatchString(r.AssetKey) {
 			return r, fmt.Errorf("%w: %s 请选择有效的虚拟资产（如限定武器补给券 supply_ticket_limited）", ErrShopInvalid, label)
 		}
 		r.ItemID = ""

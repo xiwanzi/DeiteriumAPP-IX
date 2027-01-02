@@ -18,14 +18,30 @@ type EntityAttributes struct {
 	MovementSpeed *float64 `json:"movementSpeed"`
 }
 
+type AnatomyPart struct {
+	ID                  string  `json:"id"`
+	Name                string  `json:"name"`
+	Surface             string  `json:"surface"`
+	Detachable          bool    `json:"detachable"`
+	MeltdownOnBreak     bool    `json:"meltdownOnBreak"`
+	Vital               bool    `json:"vital"`
+	DefaultArmorLevel   int     `json:"defaultArmorLevel"`
+	DefaultTransferRate float64 `json:"defaultTransferRate"`
+	DefaultPartHp       float64 `json:"defaultPartHp"`
+	DefaultFatal        bool    `json:"defaultFatal"`
+	DefaultWeakPoint    bool    `json:"defaultWeakPoint"`
+}
+
 type EntityEntry struct {
-	ID            string            `json:"id"`
-	Name          string            `json:"name"`
-	Category      string            `json:"category"`
-	Source        string            `json:"source"`
-	Attributes    *EntityAttributes `json:"attributes"`
-	Preview       string            `json:"preview,omitempty"`
-	PreviewSource string            `json:"previewSource,omitempty"`
+	ID                 string            `json:"id"`
+	Name               string            `json:"name"`
+	Category           string            `json:"category"`
+	Source             string            `json:"source"`
+	Attributes         *EntityAttributes `json:"attributes"`
+	Preview            string            `json:"preview,omitempty"`
+	PreviewSource      string            `json:"previewSource,omitempty"`
+	AnatomyParts       []AnatomyPart     `json:"anatomyParts,omitempty"`
+	DefaultDamageTypes []string          `json:"defaultDamageTypes,omitempty"`
 }
 
 type EntityCategory struct {
@@ -121,6 +137,9 @@ func (c *ClientCatalog) loadEntities(keys map[string]struct{}) error {
 			c.entities[id] = entityDefinition{EntityEntry: entity, recipe: recipe, texture: recipe.Texture}
 		}
 	}
+	if err := c.loadDeuteriumEntities(keys); err != nil {
+		return err
+	}
 	for path := range keys {
 		if !strings.HasSuffix(path, "_spawn_egg.json") {
 			continue
@@ -170,6 +189,126 @@ func (r *clientResources) matchesMod(marker, want string) bool {
 		}
 	}
 	return false
+}
+
+var deuteriumPartNames = map[string]string{
+	"head":                 "头部",
+	"chest":                "躯干",
+	"abdomen":              "腹部",
+	"left_arm":             "左臂",
+	"right_arm":            "右臂",
+	"left_leg":             "左腿",
+	"right_leg":            "右腿",
+	"backpack":             "散热背包",
+	"left_shoulder_armor":  "左肩甲",
+	"right_shoulder_armor": "右肩甲",
+}
+
+func (c *ClientCatalog) loadDeuteriumEntities(keys map[string]struct{}) error {
+	var catalog struct {
+		SchemaVersion int    `json:"schemaVersion"`
+		Namespace     string `json:"namespace"`
+		Entities      []struct {
+			ID                 string            `json:"id"`
+			Name               string            `json:"name"`
+			Category           string            `json:"category"`
+			Attributes         *EntityAttributes `json:"attributes"`
+			AnatomyParts       []AnatomyPart     `json:"anatomyParts"`
+			DefaultDamageTypes []string          `json:"defaultDamageTypes"`
+			Preview            string            `json:"preview"`
+		} `json:"entities"`
+	}
+	if err := readEmbeddedCatalog("deuterium-entities-static.json.gz", &catalog); err != nil {
+		return err
+	}
+	for _, mob := range catalog.Entities {
+		// The picker adds the data URI prefix for all static previews.
+		mob.Preview = strings.TrimPrefix(mob.Preview, "data:image/png;base64,")
+		previewSource := ""
+		if mob.Preview != "" {
+			previewSource = "static"
+		}
+		category := firstText(mob.Category, "monster")
+		entry := EntityEntry{
+			ID:                 mob.ID,
+			Name:               c.entityName(mob.ID, mob.Name),
+			Category:           category,
+			Source:             "asset",
+			Attributes:         mob.Attributes,
+			Preview:            mob.Preview,
+			PreviewSource:      previewSource,
+			AnatomyParts:       mob.AnatomyParts,
+			DefaultDamageTypes: mob.DefaultDamageTypes,
+		}
+		c.entities[mob.ID] = entityDefinition{EntityEntry: entry}
+	}
+	// Dynamically merge any machine_rigs/*.json bounds mounted from client/server JARs.
+	const rigPrefix = "data/deuterium_mmo_vfx/machine_rigs/"
+	for path := range keys {
+		if !strings.HasPrefix(path, rigPrefix) || !strings.HasSuffix(path, ".json") {
+			continue
+		}
+		shortID := strings.TrimSuffix(strings.TrimPrefix(path, rigPrefix), ".json")
+		if shortID == "" || strings.Contains(shortID, "/") {
+			continue
+		}
+		var rig struct {
+			Bounds map[string][]float64 `json:"bounds"`
+		}
+		if err := decodeResource(c.res.resource(path), &rig); err != nil || len(rig.Bounds) == 0 {
+			continue
+		}
+		fullID := "deuterium_mmo_vfx:" + shortID
+		def, exists := c.entities[fullID]
+		if !exists {
+			def = entityDefinition{EntityEntry: EntityEntry{
+				ID:       fullID,
+				Name:     c.entityName(fullID, shortID),
+				Category: "monster",
+				Source:   "asset",
+			}}
+		}
+		seen := map[string]bool{}
+		for _, part := range def.AnatomyParts {
+			seen[part.ID] = true
+		}
+		var extra []string
+		for rawName := range rig.Bounds {
+			partID := strings.ToLower(strings.TrimSpace(rawName))
+			if partID != "" && !seen[partID] {
+				seen[partID] = true
+				extra = append(extra, partID)
+			}
+		}
+		sort.Strings(extra)
+		for _, partID := range extra {
+			name := deuteriumPartNames[partID]
+			if name == "" {
+				name = partID
+			}
+			surface := "metal"
+			if partID == "head" || partID == "backpack" {
+				surface = "weakspot"
+			} else if strings.Contains(partID, "armor") {
+				surface = "armor"
+			}
+			def.AnatomyParts = append(def.AnatomyParts, AnatomyPart{
+				ID:                  partID,
+				Name:                name,
+				Surface:             surface,
+				Detachable:          partID != "chest" && partID != "abdomen",
+				MeltdownOnBreak:     partID == "backpack",
+				Vital:               partID == "head" || partID == "chest",
+				DefaultArmorLevel:   3,
+				DefaultTransferRate: 1.0,
+				DefaultPartHp:       100,
+				DefaultFatal:        partID == "head",
+				DefaultWeakPoint:    surface == "weakspot",
+			})
+		}
+		c.entities[fullID] = def
+	}
+	return nil
 }
 
 func (c *ClientCatalog) entityName(id, fallback string) string {
@@ -261,6 +400,9 @@ func (c *ClientCatalog) EntityRevision() string { return "resources:" + strconv.
 func (c *ClientCatalog) presentEntity(mob entityDefinition) EntityEntry {
 	out := mob.EntityEntry
 	if mob.texture == "" {
+		if out.Preview != "" && out.PreviewSource == "" {
+			out.PreviewSource = "static"
+		}
 		return out
 	}
 	key := "entity " + mob.ID
