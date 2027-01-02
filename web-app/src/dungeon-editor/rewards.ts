@@ -52,6 +52,11 @@ export function validateRewards(content: TemplateContent, error: (path: string, 
     });
   }
   Object.entries(content.entityPresets).forEach(([id, preset]) => list(`EntityPresets/${id}/dropPolicy`, preset.dropPolicy?.entries ?? []));
+  content.openZone?.outposts.forEach((post, i) => {
+    list('OpenZone/outposts/' + i + '/securedRewards', post.securedRewards);
+    list('OpenZone/outposts/' + i + '/bonusRewards', post.bonusRewards);
+  });
+  content.openZone?.boxes.forEach((box, i) => list('OpenZone/boxes/' + i + '/rewards', box.rewards));
   for (const milestone of content.endless?.milestones || []) list(`Endless/rewards/${milestone.id}`, milestone.rewards);
   const policy = content.completionRewards;
   if (!policy) return;

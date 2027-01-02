@@ -1,7 +1,8 @@
 import type { Problem, Region, TemplateContent, Vec3 } from './types';
 import { snbtProblem } from './snbt.ts';
 import { taskProblems } from './taskGraph.ts';
-import { validateRewards } from './rewards';
+import { validateRewards } from './rewards.ts';
+import { zoneProblems } from './openZone.ts';
 import { validateEndless } from './endless.ts';
 import { enemyCombatErrors } from './entityCombat.ts';
 import { validateSceneEntries } from './sceneOrganization.ts';
@@ -10,7 +11,7 @@ export function validateContent(content: TemplateContent): Problem[] {
   const problems: Problem[] = [];
   const error = (path: string, message: string) => problems.push({ severity: 'ERROR', path, message });
 
-  if (content.orchestrationMode && !['STAGE_ROUTES', 'ENDLESS'].includes(content.orchestrationMode)) {
+  if (content.orchestrationMode && !['STAGE_ROUTES', 'ENDLESS', 'OPEN_ZONE', 'WAVE_ARENA'].includes(content.orchestrationMode)) {
     return [{ severity: 'WARNING', path: 'Template', message: '当前模式保留只读，本轮暂缓专用编排迁移' }];
   }
   validateScene(content, error);
@@ -25,7 +26,49 @@ export function validateContent(content: TemplateContent): Problem[] {
     problems.push({severity:'ERROR', code:'START_POINT_INVALID', path:'Tasks/$start/spawnPointRef',
       message:'进入副本节点必须绑定已放置的定位点'});
   }
+  if (content.orchestrationMode === 'OPEN_ZONE') return [...problems, ...zoneProblems(content)];
+  if (content.orchestrationMode === 'WAVE_ARENA') validateWaves(content, error);
   return [...problems,...taskProblems(content)];
+}
+
+function validateWaves(content: TemplateContent, error: (path: string, message: string) => void) {
+  const graph = content.taskGraph!;
+  if (content.openZone || content.runPolicy?.maxPlayers !== 1 || content.stages?.length || content.stageRoutes)
+    error('Template', '波次挑战仅支持单人，不能混入战区或旧版阶段规则');
+  const next = new Map<string,string>();
+  const pending = new Set(graph.tasks.map(t => t.id));
+  for (const edge of graph.edges) {
+    if (edge.optional || edge.route || next.has(edge.from)) error('Tasks', '每波只允许一条必经连线');
+    next.set(edge.from,edge.to);
+  }
+  let node = '$start';
+  while (next.has(node)) {
+    const to = next.get(node)!;
+    next.delete(node);
+    if (to !== '$end' && !pending.delete(to)) break;
+    node = to;
+  }
+  if (!graph.tasks.length || pending.size || next.size || node !== '$end' || Object.keys(graph.rules ?? {}).length !== graph.tasks.length)
+    error('Tasks', '起点、各波及终点必须依次连通');
+  for (const task of graph.tasks) {
+    const rule = graph.rules?.[task.id];
+    if (task.kind !== 'KILL' || task.optional || task.expireOn || rule?.trigger?.type !== 'IMMEDIATE'
+        || rule.completion?.type !== 'ALL_EVENT_SPAWNED_ENTITIES_DEAD' || rule.onComplete?.length
+        || rule.carry || rule.release?.length || rule.visible === false || !rule.onStart?.length) {
+      error('Tasks/'+task.id, '每波须立即出敌并在全部击败后结束');
+      continue;
+    }
+    const positions = new Set<string>();
+    for (const action of rule.onStart) {
+      const region = content.regions[action.regionRef];
+      const pos = region?.min;
+      const key = [pos?.x,pos?.y,pos?.z].join(',');
+      if (action.type !== 'SPAWN_ENTITY' || action.count !== 1 || !placedPoint(region) || !pos
+          || !content.entityPresets[action.entityRef] || positions.has(key))
+        error('Tasks/'+task.id, '每名敌人需要独立的有效出生点和岗位');
+      positions.add(key);
+    }
+  }
 }
 
 function placedPoint(region: Region | undefined) {
@@ -92,6 +135,19 @@ function validateScene(content: TemplateContent, error: (path: string, message: 
   }
   if (content.presentation?.coverVisualRef && !content.visualAssets?.[content.presentation.coverVisualRef]) {
     error('Template', '封面视觉资源不存在');
+  }
+  const ap = content.presentation?.recommendedArmorPenetration;
+  if (ap != null && (!Number.isInteger(ap) || ap < 0 || ap > 10)) {
+    error('Template', '推荐穿甲等级必须是 0 到 10 的整数');
+  }
+  const damageTypes = content.presentation?.recommendedDamageTypes;
+  if (Array.isArray(damageTypes)) {
+    const allowed = new Set(['BALLISTIC', 'EXPLOSIVE', 'LASER', 'STREAM', 'MELEE', 'DOT']);
+    for (const dt of damageTypes) {
+      if (typeof dt !== 'string' || !allowed.has(dt.toUpperCase())) {
+        error('Template', `未知的推荐伤害类型：${String(dt)}`);
+      }
+    }
   }
   for (const time of [content.timeLimitSeconds, content.cleanupSeconds]) {
     if (time != null && time !== 0 && (!Number.isInteger(time) || time < 1 || time > 86400)) {

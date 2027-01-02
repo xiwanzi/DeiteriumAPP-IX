@@ -118,3 +118,31 @@ func TestNewDefaultShopConfigAndValidation(t *testing.T) {
 		t.Fatalf("expected stale cross-kind fields to be cleared, got: %+v", gotRw)
 	}
 }
+
+func TestWarzoneIsolation(t *testing.T) {
+	c := NewDefaultShopConfig()
+	c.Tabs = c.Tabs[:6]
+	if clean, err := NormalizeAndValidateShopConfig(c); err != nil || len(clean.Tabs) != 7 || clean.Tabs[6].Visible {
+		t.Fatal("old config must not open a new shelf", err)
+	}
+	for _, m := range zoneCatalog {
+		if m.ItemID == "tacz:attachment" {
+			continue
+		}
+		o := ShopOffer{ID: "warzone." + m.CatalogKey, Name: m.Name, Kind: m.Kind, ItemID: m.ItemID, Quantity: 1, Price: 17, Channel: "warzone", Currency: WarzonePoints}
+		c.Warzone.Offers = []ShopOffer{o}
+		if _, err := NormalizeAndValidateShopConfig(c); err != nil {
+			t.Fatal(err)
+		}
+		if validateWarzoneOffer(o, "quota") == nil {
+			t.Fatal("mixed shelf")
+		}
+		for _, edit := range []func(*ShopOffer){func(x *ShopOffer) { x.Currency = DefaultQuotaAssetKey }, func(x *ShopOffer) { x.ItemID = "minecraft:diamond" }, func(x *ShopOffer) { x.Price = 0 }, func(x *ShopOffer) { x.TemplateSnbt = "{}" }, func(x *ShopOffer) { x.Rewards = []ShopRewardSpec{{Kind: "CURRENCY"}} }} {
+			bad := o
+			edit(&bad)
+			if validateWarzoneOffer(bad, "warzone") == nil {
+				t.Fatalf("accepted %+v", bad)
+			}
+		}
+	}
+}

@@ -1,0 +1,162 @@
+{
+  "orchestrationMode": "OPEN_ZONE",
+  "regions": {
+    "template_bounds": {
+      "id": "template_bounds",
+      "displayName": "template_bounds",
+      "type": "VOLUME",
+      "min": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "max": {
+        "x": 5,
+        "y": 3,
+        "z": 2
+      }
+    },
+    "spawn": {
+      "id": "spawn",
+      "displayName": "spawn",
+      "type": "POINT",
+      "min": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "max": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      }
+    },
+    "area": {
+      "id": "area",
+      "displayName": "area",
+      "type": "VOLUME",
+      "min": {
+        "x": 1,
+        "y": 0,
+        "z": 0
+      },
+      "max": {
+        "x": 1,
+        "y": 0,
+        "z": 0
+      }
+    },
+    "objective": {
+      "id": "objective",
+      "displayName": "objective",
+      "type": "POINT",
+      "min": {
+        "x": 1,
+        "y": 0,
+        "z": 0
+      },
+      "max": {
+        "x": 1,
+        "y": 0,
+        "z": 0
+      }
+    },
+    "cache": {
+      "id": "cache",
+      "displayName": "cache",
+      "type": "POINT",
+      "min": {
+        "x": 2,
+        "y": 0,
+        "z": 0
+      },
+      "max": {
+        "x": 2,
+        "y": 0,
+        "z": 0
+      }
+    },
+    "exit": {
+      "id": "exit",
+      "displayName": "exit",
+      "type": "VOLUME",
+      "min": {
+        "x": 3,
+        "y": 0,
+        "z": 0
+      },
+      "max": {
+        "x": 3,
+        "y": 0,
+        "z": 0
+      }
+    }
+  },
+  "entityPresets": {},
+  "taskGraph": {
+    "start": {
+      "spawnPointRef": "spawn"
+    },
+    "tasks": [],
+    "edges": [],
+    "folders": [],
+    "rules": {},
+    "positions": {}
+  },
+  "runPolicy": {
+    "maxPlayers": 1,
+    "reviveLimit": 1
+  },
+  "timeLimitSeconds": 300,
+  "cleanupSeconds": 15,
+  "openZone": {
+    "extractionSeconds": 8,
+    "extractionRefs": [
+      "exit"
+    ],
+    "outposts": [
+      {
+        "id": "post",
+        "name": "测试",
+        "regionRef": "area",
+        "objectiveRef": "objective",
+        "guards": [],
+        "reinforcementChance": 0,
+        "reinforcementDelaySeconds": 15,
+        "reinforcements": [],
+        "securedRewards": [
+          {
+            "itemId": "minecraft:iron_ingot",
+            "stackData": "",
+            "mode": "FIXED",
+            "minCount": 2,
+            "maxCount": 2,
+            "chance": 1
+          }
+        ],
+        "bonusRewards": []
+      }
+    ],
+    "boxes": [
+      {
+        "id": "loot",
+        "kind": "OUTPOST",
+        "outpostId": "post",
+        "drawCount": 1,
+        "pointRefs": [
+          "cache"
+        ],
+        "rewards": [
+          {
+            "itemId": "minecraft:iron_ingot",
+            "stackData": "",
+            "mode": "FIXED",
+            "minCount": 3,
+            "maxCount": 3,
+            "chance": 1
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -152,6 +152,7 @@ export interface TemplateContent {
   presentation?: Record<string, any>;
   completionRewards?: CompletionRewards;
   endless?: EndlessDefinition;
+  openZone?: import('./openZone').OpenZone;
   [key: string]: any;
 }
 
@@ -167,6 +168,23 @@ export type Selection =
   | { kind: 'visual'; id: string }
   | { kind: 'endless'; section: 'general' | 'rule' | 'growth' | 'rewards' | 'exit'; id?: string };
 
+export type GunDamageType = 'BALLISTIC' | 'EXPLOSIVE' | 'LASER' | 'STREAM' | 'MELEE' | 'DOT';
+
+export interface MmoEnemySurface {
+  armorLevel: number;
+  transferRate: number;
+  pierceCost?: number | null;
+}
+
+export interface MmoEnemyHitPart {
+  surface: MmoEnemySurface;
+  partHp: number;
+  maxTransferDamage?: number | null;
+  fatal?: boolean;
+  weakPoint?: boolean;
+  postBreakOverride?: MmoEnemySurface | null;
+}
+
 export interface MmoEnemySpec {
   schemaVersion: 1;
   revision: string;
@@ -179,6 +197,8 @@ export interface MmoEnemySpec {
     weakPointMultiplier: number; controlResistance: number; attackIntervalTicks: number; attackRange: number;
     growth: { health: number; shield: number; armor: number; defense: number; attack: number };
     recovery: { delayTicks: number; brokenDelayTicks: number; intervalTicks: number; shieldFraction: number };
+    parts?: Record<string, MmoEnemyHitPart>;
+    baseDamageByType?: Record<string, number>;
   };
 }
 

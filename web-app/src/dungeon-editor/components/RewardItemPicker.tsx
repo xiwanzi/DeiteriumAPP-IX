@@ -39,8 +39,27 @@ function nativeSample(stack: RewardStack) {
   }
 }
 
+// A dedicated node without the optional client catalogue can only return translation keys.
+// Prefer the live resource name. These labels mirror the MMO client language files.
+const itemLabels:Record<string,string>={
+  'deuterium_pve:weapon_xp_card_basic':'初级武器经验卡',
+  'deuterium_pve:weapon_xp_card_advanced':'中级武器经验卡',
+  'deuterium_pve:weapon_xp_card_rare':'高级武器经验卡',
+  'deuterium_pve:weapon_core_nuclear_chain':'连环核爆',
+  'deuterium_pve:weapon_core_infinite_frenzy':'无限狂热',
+  'deuterium_pve:weapon_core_reaper_execution':'死神处决',
+  'deuterium_materials:weapon_exp_module':'武器经验模块',
+  'deuterium_materials:weapon_exp_module_high':'高级武器经验模块',
+  'deuterium_materials:weapon_inspector':'武器检查装置',
+  'deuterium_materials:weapon_inspector_high':'高级武器检查装置',
+  'deuterium_materials:blue_iron_ore':'蓝铁矿',
+  'deuterium_materials:advanced_promotion_material':'高级晋升材料',
+  'deuterium_materials:skill_mastery_material':'技能专精材料'
+};
+
 export function rewardItemName(stack: RewardStack, preview?: ItemPreview) {
-  return nativeSample(stack)?.name || preview?.name || stack.itemId;
+  const name = nativeSample(stack)?.name || preview?.name;
+  return name && name!==stack.itemId && !/^(?:item|block)\./.test(name) ? name : itemLabels[stack.itemId] ?? stack.itemId;
 }
 
 export function rewardItemTitle(stack: RewardStack, preview?: ItemPreview) {

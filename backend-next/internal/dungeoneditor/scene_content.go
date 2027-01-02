@@ -3,7 +3,7 @@ package dungeoneditor
 // normalizeStageScene folds the retired template-level spawn into the task graph.
 // CHECKPOINT tasks and their region references remain part of the mission.
 func normalizeStageScene(object map[string]any) {
-	if mode := object["orchestrationMode"]; mode != nil && mode != "STAGE_ROUTES" {
+	if mode := object["orchestrationMode"]; mode != nil && mode != "STAGE_ROUTES" && mode != "WAVE_ARENA" {
 		return
 	}
 	if graph, ok := object["taskGraph"].(map[string]any); ok {

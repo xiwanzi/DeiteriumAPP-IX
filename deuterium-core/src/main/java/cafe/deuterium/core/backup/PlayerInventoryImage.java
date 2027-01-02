@@ -24,6 +24,7 @@ final class PlayerInventoryImage {
 
     private PlayerInventoryImage() {}
 
+    // The PVE authority owns the temporary kit until the original inventory has been put back.
     static boolean isolated(Player player) {
         return player.getScoreboardTags().contains("deuterium_pve_isolated");
     }

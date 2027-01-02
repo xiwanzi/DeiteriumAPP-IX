@@ -108,6 +108,19 @@ func (c *AuthorityClient) request(ctx context.Context, method, path string, quer
 		return nil, ErrNotFound
 	case http.StatusConflict:
 		return nil, ErrConflict
+	case http.StatusBadRequest:
+		if strings.HasSuffix(path, "/encounters") || strings.HasSuffix(path, "/loot/base") {
+			var reason struct {
+				Message string `json:"message"`
+			}
+			if json.NewDecoder(io.LimitReader(response.Body, 2048)).Decode(&reason) == nil && len(reason.Message) > 0 && len(reason.Message) <= 640 {
+				return nil, fmt.Errorf("%w: %s", ErrInvalid, reason.Message)
+			}
+			return nil, fmt.Errorf("%w: 请检查副本参数、出生点数量和掉落范围", ErrInvalid)
+		}
+		if strings.HasSuffix(path, "/loot") {
+			return nil, fmt.Errorf("%w: 请检查副本类型、已发布的箱池、物品、数量和概率", ErrInvalid)
+		}
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return nil, fmt.Errorf("%w: HTTP %d", ErrUnavailable, response.StatusCode)
@@ -183,7 +196,7 @@ func (c *AuthorityClient) Apply(ctx context.Context, payload json.RawMessage) (R
 
 func (c *AuthorityClient) Catalog(ctx context.Context, method, resource string, query url.Values, body []byte) ([]byte, error) {
 	switch resource {
-	case "entities", "entities/status", "entities/lookup", "entities/names", "item-catalog", "item-compatible-guns", "item-previews":
+	case "prefabs", "entities", "entities/status", "entities/lookup", "entities/names", "item-catalog", "item-compatible-guns", "item-previews":
 		return c.request(ctx, method, "/catalog/"+resource, query, body, 16<<20)
 	default:
 		return nil, ErrNotFound
