@@ -91,6 +91,7 @@ export default function Messenger({
   onSend,
   onRetry,
   onLoadEarlier,
+  onReading,
   hasMore = false,
   loadingEarlier = false,
   onProfile,
@@ -157,6 +158,16 @@ export default function Messenger({
           .includes(query.toLowerCase()),
       )
     : all;
+  // Keep scrolling native. Move the mounted range by overlapping blocks,
+  // compensating with an actual row's position (images and quotes vary in height).
+  const [firstRow, setFirstRow] = useState(null);
+  const move = useRef(null);
+  const windowSize = 80;
+  const tail = Math.max(0, visible.length - windowSize);
+  const start = query || channel === "assistant" ? 0 :
+    firstRow ? Math.max(0, visible.findIndex(m => m.id === firstRow)) : tail;
+  const rows = query || channel === "assistant" ? visible : visible.slice(start, start + windowSize);
+  const hasLater = start + rows.length < visible.length;
   const visibleById = new Map(visible.map(message => [message.id, message]));
   const actionMessage = visibleById.get(actionsId);
   const threadVisible = !compact || mobileThread;
@@ -170,10 +181,30 @@ export default function Messenger({
     return () => viewport.removeEventListener("change", update);
   }, []);
   const toBottom = () => {
+    move.current = null;
+    setFirstRow(null);
+    onReading?.(channel, false);
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
     atBottom.current = true;
     setNewBelow(false);
     setAwayFromBottom(false);
+  };
+  useLayoutEffect(() => {
+    const el = scroll.current, target = move.current;
+    move.current = null;
+    if (target?.locate) {
+      el.querySelector(`[data-message-id="${CSS.escape(target.locate)}"]`)?.scrollIntoView({block: "center", behavior: "instant"});
+    } else if (target?.anchor?.isConnected) {
+      el.scrollTop += target.anchor.getBoundingClientRect().top - target.top;
+    } else if (!firstRow && atBottom.current && !query) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [firstRow, channel, lastId]);
+  const moveWindow = next => {
+    const el = scroll.current, top = el.getBoundingClientRect().top;
+    const anchor = Array.from(stack.current.querySelectorAll("[data-message-id]")).find(row => row.getBoundingClientRect().bottom > top);
+    if (anchor) move.current = { anchor, top: anchor.getBoundingClientRect().top };
+    setFirstRow(visible[next].id);
   };
   const rememberSelection = () => { if (input.current) selection.current = {start: input.current.selectionStart, end: input.current.selectionEnd}; };
   const insertEmoji = value => {
@@ -290,6 +321,8 @@ export default function Messenger({
     beforeSearch.current = null;
     scrollInteraction.current++;
     onDraft?.(channel, text);
+    move.current = null;
+    setFirstRow(null);
     setActive(c.id);
     onConversationChange?.(c.id);
     setText(drafts[`${user.id}:${c.channel}`] || "");
@@ -372,7 +405,16 @@ export default function Messenger({
   };
   const locate = messageId => {
     const row = scroll.current?.querySelector(`[data-message-id="${CSS.escape(messageId)}"]`);
-    if (!row) return;
+    if (!row) {
+      const index = visible.findIndex(m => m.id === messageId);
+      if (index < 0) return;
+      atBottom.current = false;
+      onReading?.(channel, true);
+      move.current = { locate: messageId };
+      setFirstRow(visible[Math.max(0, Math.min(tail, index - 32))].id);
+      setLocatedId(messageId);
+      return;
+    }
     row.scrollIntoView({block: "center", behavior: "instant"});
     setLocatedId(messageId);
   };
@@ -566,8 +608,14 @@ export default function Messenger({
           onScroll={() => {
             const el = scroll.current;
             if (!el.clientHeight) return;
-            atBottom.current =
-              el.scrollHeight - el.scrollTop - el.clientHeight < 90;
+            if (query) return;
+            const below = el.scrollHeight - el.scrollTop - el.clientHeight;
+            atBottom.current = !hasLater && below < 90;
+            onReading?.(channel, !atBottom.current);
+            if (start > 0 && el.scrollTop < 320) moveWindow(Math.max(0, start - 32));
+            else if (hasLater && below < 320) moveWindow(Math.min(tail, start + 32));
+            else if (atBottom.current) setFirstRow(null);
+            else if (!firstRow && rows.length && channel !== "assistant") setFirstRow(rows[0].id);
             setAwayFromBottom(!atBottom.current);
             if (atBottom.current) {
               setNewBelow(false);
@@ -575,7 +623,7 @@ export default function Messenger({
             }
           }}
         >
-          {hasMore && (
+          {hasMore && !start && (
             <button
               className="load-earlier"
               disabled={loadingEarlier}
@@ -584,7 +632,12 @@ export default function Messenger({
                 const interaction = scrollInteraction.current;
                 const anchor = Array.from(stack.current.querySelectorAll('[data-message-id]')).find(row => row.getBoundingClientRect().bottom > el.getBoundingClientRect().top);
                 const top = anchor?.getBoundingClientRect().top;
-                await onLoadEarlier?.();
+                const first = await onLoadEarlier?.();
+                if (first && !query && interaction === scrollInteraction.current && activeRef.current === channel) {
+                  atBottom.current = false;
+                  move.current = { anchor, top };
+                  setFirstRow(first);
+                }
                 requestAnimationFrame(() => {
                   if (interaction === scrollInteraction.current && anchor?.isConnected) el.scrollTop += anchor.getBoundingClientRect().top - top;
                 });
@@ -612,7 +665,8 @@ export default function Messenger({
               }
             />
           ) : (
-            visible.map((m, i) => {
+            rows.map((m, offset) => {
+              const i = start + offset;
               const mine = m.sender === user.id || m.mine,
                 name =
                   m.senderName ||
@@ -626,6 +680,7 @@ export default function Messenger({
               const quote = m.reply && <><strong>{quotedName}</strong><span>{m.reply.availability === "UNAVAILABLE" ? "原消息暂不可见" : messageExcerpt(original || m.reply) || "引用消息暂不可见"}</span></>;
               return (
                 <React.Fragment key={m.id}>
+                {m.gapBefore && i > 0 && !query && <div className="pc-date-divider"><span>部分消息已折叠，回到最新消息后可上翻查看</span></div>}
                 {date && date !== messageDate(visible[i - 1]?.sentAt, today) && <div className="pc-date-divider"><span>{date}</span></div>}
                 <div
                   data-message-id={m.id}
