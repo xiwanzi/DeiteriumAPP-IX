@@ -4,7 +4,8 @@ import React, { useEffect, useRef, useState } from "react";
 import Messenger from "./Messenger.jsx";
 import { conversationPages, applyReadReceipt } from "./conversation-pages.js";
 import { Button, Field, Modal, Avatar, Empty } from "./components.jsx";
-import { normalizeMessage, mergeMessages, recoveryCursor } from "./api.js";
+import { normalizeMessage, mergeMessages } from "./api.js";
+import { channelRows, mergeChat, readChatPage, retainChat } from "./chat-window.js";
 import { EventRefresh } from "./event-refresh.js";
 import { id } from "./format.js";
 import useAiConversation from "./AiConversation.jsx";
@@ -46,10 +47,21 @@ export default function ConnectedChat({ client, user, onProfile, onUnavailable, 
     const quote = (value) => value && client.erasedPlayerRefs.has(value.sender) ? { ...value, text: "", senderName: "已注销用户", availability: "UNAVAILABLE" } : value;
     return { ...message, reply: quote(message.reply), forwarded: quote(message.forwarded), text: client.erasedPlayerRefs.has(message.forwarded?.sender) ? "原消息不可见" : message.text };
   };
-  const integrate = (incoming) => {
+  const reading = useRef(null);
+  const setReading = (channel, away) => {
+    if (channel === "assistant" || channel !== selectedRef.current) return;
+    if (away) {
+      if (!reading.current) reading.current = new Set(channelRows(messagesRef.current, channel).map(m => m.id));
+    } else if (reading.current) {
+      reading.current = null;
+      setMessages(old => retainChat(old, channel, null));
+    }
+  };
+  const integrate = (incoming, resetChannel) => {
     incoming = applyPlayerNames(incoming, client.playerNames).filter((message) => !client.erasedPlayerRefs.has(message.sender) && !erasedChannels.current.has(message.channel)).map(cleanMessage);
     for (const message of incoming) if (message.mine && message.clientMessageId && pending.current[message.clientMessageId]) { delete pending.current[message.clientMessageId]; savePending(); }
-    setMessages((old) => mergeMessages(old, incoming));
+    const active = selectedRef.current, held = reading.current;
+    setMessages(old => mergeChat(old, incoming, active, held, resetChannel));
   };
   const loadConversations = async () => {
     if (loading.current.has("conversations")) return;
@@ -69,15 +81,31 @@ export default function ConnectedChat({ client, user, onProfile, onUnavailable, 
     if (channel === "assistant" || loading.current.has(channel)) return;
     loading.current.add(channel); if (more) setLoadingEarlier(true);
     try {
-      const r = channel === "public" ? await client.history(more ? cursorsRef.current.public : undefined) : await client.directMessages(channel, more ? cursorsRef.current[channel] : undefined);
-      if (!alive.current) return;
-      const values = channel === "public" ? r.data.messages : r.data;
-      if (!Array.isArray(values)) throw new Error("消息列表格式不正确，请重试。");
-      const incoming = values.slice().reverse().map((m) => normalizeMessage(m, user)), previous = messagesRef.current.filter((m) => m.channel === channel);
-      integrate(incoming);
-      setCursors((old) => ({ ...old, [channel]: more ? r.page?.nextCursor : recoveryCursor(previous, incoming, old[channel], r.page?.nextCursor) }));
+      const previous = channelRows(messagesRef.current, channel);
+      const held = reading.current;
+      const page = await readChatPage(async cursor => {
+        const r = channel === "public" ? await client.history(cursor) : await client.directMessages(channel, cursor);
+        return { rows: channel === "public" ? r.data.messages : r.data, next: r.page?.nextCursor };
+      }, more, cursorsRef.current[channel], previous[0], () => alive.current && !erasedChannels.current.has(channel)
+        && (!more || (selectedRef.current === channel && held === reading.current)));
+      if (!page) return;
+      const incoming = page.rows.slice().reverse().map(m => normalizeMessage(m, user));
+      if (more) reading.current = new Set([...(held || previous.map(m => m.id)), ...incoming.map(m => m.id)]);
+      const overlap = !more && previous.length && incoming.some(m => m.id === previous.at(-1).id);
+      // Keep a valid older boundary on overlapping recovery. Never reuse a
+      // cursor across a disconnected slice or after eviction of its first ID.
+      const disconnected = !more && !overlap && previous.length && incoming.length &&
+        Date.parse(previous.at(-1).sentAt) < Date.parse(incoming[0].sentAt);
+      if (disconnected && held && channel === selectedRef.current) incoming[0].gapBefore = true;
+      integrate(incoming, disconnected ? channel : undefined);
+      setCursors(old => {
+        if (overlap && old[channel] && !incoming.some(m => m.id === previous[0].id)) return old;
+        const firstId = incoming[0]?.id || previous[0]?.id;
+        return { ...old, [channel]: { firstId, next: page.next } };
+      });
       if (channel !== "public" && selectedRef.current === channel) setDirectConnection("connected");
       setError("");
+      return incoming[0]?.id;
     } catch (e) {
       if (alive.current && e.status === 404 && channel !== "public" && channel !== "assistant") { forgetChannels([channel]); return; }
       if (alive.current) { setError(e.message); if (channel !== "public" && selectedRef.current === channel) setDirectConnection("disconnected"); }
@@ -107,6 +135,8 @@ export default function ConnectedChat({ client, user, onProfile, onUnavailable, 
     return () => { alive.current = false; refresh.close(); stops.forEach(stop => stop()); };
   }, [user.userId]);
   useEffect(() => {
+    reading.current = null;
+    setMessages(old => retainChat(old, activeConversation, null));
     if (activeConversation !== "public" && activeConversation !== "assistant") { setDirectConnection("connecting"); loadMessages(activeConversation); }
   }, [activeConversation]);
   useEffect(() => client.onAccountDeletions((refs) => {
@@ -128,7 +158,12 @@ export default function ConnectedChat({ client, user, onProfile, onUnavailable, 
         if (!r.data?.messageId) throw new Error("消息结果尚未确认，请使用原消息重试。");
         authoritative = normalizeMessage(r.data, user);
       }
-      if (alive.current) { delete pending.current[clientMessageId]; savePending(); setMessages((old) => mergeMessages(old.filter((m) => m.id !== pendingId), erasedChannels.current.has(authoritative.channel) ? [] : [cleanMessage(authoritative)])); loadConversations(); }
+      if (alive.current) {
+        delete pending.current[clientMessageId];
+        savePending();
+        integrate([{ ...authoritative, mine: true, clientMessageId }]);
+        loadConversations();
+      }
       return true;
     } catch (e) {
       if (alive.current) setMessages((old) => old.map((message) => message.id === pendingId ? { ...message, status: e.status >= 400 && e.status < 500 ? "failed" : "unknown", error: e.message } : message));
@@ -164,13 +199,20 @@ export default function ConnectedChat({ client, user, onProfile, onUnavailable, 
   useEffect(() => {
     // Public chat intentionally carries a small identity. Resolve each player's
     // current signed avatar once, separately from message loading and sending.
-    const refs = [...new Set(messages.filter((m) => m.sender && m.sender !== "assistant" && m.senderProfile?.registered !== false).map((m) => m.sender))].filter((ref) => (profileRequests.current.get(ref) || 0) < Date.now() - 5 * 60 * 1000);
+    const current = new Set(messages.filter(m => m.sender && m.sender !== "assistant" && m.senderProfile?.registered !== false).map(m => m.sender));
+    let pruned = false;
+    for (const ref of profileRequests.current.keys()) if (!current.has(ref)) {
+      profileRequests.current.delete(ref);
+      pruned = true;
+    }
+    if (pruned) setProfiles(old => Object.fromEntries(Object.entries(old).filter(([ref]) => current.has(ref))));
+    const refs = [...current].filter((ref) => (profileRequests.current.get(ref) || 0) < Date.now() - 5 * 60 * 1000);
     refs.forEach((ref) => profileRequests.current.set(ref, Date.now()));
     (async () => {
       for (let i = 0; i < refs.length && alive.current; i += 4) {
-        const batch = refs.slice(i, i + 4);
+        const batch = refs.slice(i, i + 4).filter(ref => profileRequests.current.has(ref));
         const results = await Promise.allSettled(batch.map((ref) => client.profile(ref)));
-        if (alive.current) setProfiles((old) => ({ ...old, ...Object.fromEntries(results.flatMap((result, n) => result.status === "fulfilled" ? [[batch[n], result.value.data]] : [])) }));
+        if (alive.current) setProfiles((old) => ({ ...old, ...Object.fromEntries(results.flatMap((result, n) => result.status === "fulfilled" && profileRequests.current.has(batch[n]) ? [[batch[n], result.value.data]] : [])) }));
       }
     })();
   }, [messages, client]);
@@ -184,6 +226,9 @@ export default function ConnectedChat({ client, user, onProfile, onUnavailable, 
     if (forward) await submitEntry({ channel: conversation.conversationId, clientMessageId: forward.clientMessageId, text: forward.message.text, sentAt: new Date().toISOString(), forward: { sourceMessageId: forward.message.id, ...(forward.message.channel !== "public" ? { sourceConversationId: forward.message.channel } : {}) } });
     setModal(null);
   };
+  const boundary = cursors[activeConversation];
+  const oldest = channelRows(messages, activeConversation)[0]?.id;
+  const hasEarlier = !!boundary?.next || !!(oldest && boundary && oldest !== boundary.firstId);
   return <>
     {(activeConversation === "assistant" ? ai.error : error) && <div className="connected-history-error" role="alert"><span>{activeConversation === "assistant" ? ai.error : error}</span><button onClick={() => { if (activeConversation === "assistant") ai.load(); else { loadConversations(); loadMessages(activeConversation); } }}>重新连接</button></div>}
     <Messenger user={{ ...user, id: user.playerRef, name: user.displayName || user.gameId }} contacts={contacts} messages={mergeMessages([...messages.map((message) => ({ ...message, senderName: profiles[message.sender]?.displayName || message.senderName, senderProfile: applyPlayerNames(profiles[message.sender],client.playerNames) || message.senderProfile })), ...ai.messages], mediaPending)} onSend={send} onRetry={retry} mediaService={mediaService} mediaState={mediaState}
@@ -191,7 +236,7 @@ export default function ConnectedChat({ client, user, onProfile, onUnavailable, 
       canReply={activeConversation !== "assistant"} onForwardMessage={activeConversation === "assistant" ? undefined : (message) => setModal({ type: "forward", message, clientMessageId: id() })}
       connection={activeConversation === "public" ? publicConnection : activeConversation === "assistant" ? ai.connection : directConnection} onReconnect={() => activeConversation === "public" ? client.realtime?.reconnect() : activeConversation === "assistant" ? ai.load() : loadMessages(activeConversation)}
       drafts={drafts} onDraft={(channel, text) => setDrafts((old) => ({ ...old, [`${user.playerRef}:${channel}`]: text }))} readPositions={readPositions} onRead={markRead}
-      hasMore={Boolean(cursors[activeConversation])} onLoadEarlier={() => loadMessages(activeConversation, true)} loadingEarlier={loadingEarlier} maxLength={activeConversation === "assistant" ? 2000 : 256} threadActions={activeConversation === "assistant" ? ai.actions : null} conversationStatus={activeConversation === "assistant" ? ai.status : ""}
+      onReading={setReading} hasMore={hasEarlier} onLoadEarlier={() => { setReading(activeConversation, true); return loadMessages(activeConversation, true); }} loadingEarlier={loadingEarlier} maxLength={activeConversation === "assistant" ? 2000 : 256} threadActions={activeConversation === "assistant" ? ai.actions : null} conversationStatus={activeConversation === "assistant" ? ai.status : ""}
       onProfile={(playerRef) => { const m = [...messages,...ai.messages].find((m) => m.sender === playerRef); if (m) onProfile({ id: playerRef, name: m.senderName }); }} onAnnouncement={onUnavailable} onAnnouncements={onUnavailable} />
     {modal && <Modal title={modal.type === "forward" ? "转发给玩家" : "发起私聊"} close={() => setModal(null)}><PlayerPicker client={client} user={user} onChoose={(player) => startConversation(player, modal.type === "forward" ? modal : null)} /></Modal>}
     {ai.plansModal}
