@@ -28,7 +28,7 @@ var passBuiltinMetrics = []passMetricOption{
 	{Metric: "pve_clears", Label: "【跨服】通关危险区副本", Unit: "次"},
 	{Metric: "supply_draws", Label: "【跨服】累计寻访（抽卡）", Unit: "次"},
 	{Metric: "credit_earned", Label: "【跨服】累计赚取信用点", Unit: "点"},
-	{Metric: "mod_upgrades", Label: "【文案占位】模组提升等级", Unit: "次"},
+	{Metric: "mod_upgrades", Label: "升级不同模组", Unit: "个"},
 }
 
 func (s *Server) registerPassAdmin(mux *http.ServeMux) {
